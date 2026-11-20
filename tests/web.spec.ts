@@ -5,11 +5,12 @@ import type { Page } from '@playwright/test'
 
 import { isMobile, showTasks } from './viewport.js'
 
-test('shows the host as text in the header', async ({ page }) => {
+test('shows Moxy home without the host in the header', async ({ page }) => {
   await page.goto('/')
   const header = page.getByRole('banner')
   const host = hostname()
-  await expect(header.getByText(host, { exact: true })).toBeVisible()
+  await expect(header.getByText(host, { exact: true })).toHaveCount(0)
+  await expect(header.getByRole('button', { name: 'Moxy', exact: true })).toBeVisible()
   await expect(header.getByRole('button').filter({ hasText: host })).toHaveCount(0)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Settings' })

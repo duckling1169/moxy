@@ -1,5 +1,8 @@
 import { useState } from 'react'
 
+import type { LeaderSettings } from '@contracts/api'
+import { Composer } from '@/components/composer'
+import { LocalMessageAttachment } from '@/components/attachments'
 import { customTrack, samples } from '@/components/learn-preview-data'
 import type { PreviewTrack } from '@/components/learn-preview-data'
 const button =
@@ -118,29 +121,30 @@ export function LearnPane({
   focus,
   onFocus,
   onBack,
+  leader,
 }: {
   track: PreviewTrack
   review: boolean
   focus: boolean
   onFocus: () => void
   onBack: () => void
+  leader: LeaderSettings
 }) {
   const [concept, setConcept] = useState('')
   const [panel, setPanel] = useState('')
-  const [draft, setDraft] = useState('')
-  const [messages, setMessages] = useState<{ learner: string; reply: string }[]>([])
+  const [error, setError] = useState('')
+  const [messages, setMessages] = useState<{ learner: string; files: File[]; reply: string }[]>([])
   const isMain = track.id === 'markov'
-  function send() {
-    if (!draft.trim()) return
-    const unsure = /don.t know|no idea|unsure/i.test(draft)
+  const showHelp = !review || messages.length > 0
+  function send(text: string, files: File[]) {
+    const unsure = /don.t know|no idea|unsure/i.test(text)
     const reply = unsure ? track.foothold : track.next
-    setMessages([...messages, { learner: draft, reply }])
-    setDraft('')
+    setMessages(current => [...current, { learner: text, files, reply }])
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <button type="button" className={`${button} md:hidden`} onClick={onBack}>
+        <button type="button" className={button} onClick={onBack}>
           Back to tracks
         </button>
         <span className="text-xs text-muted-foreground">Learn · Preview</span>
@@ -171,47 +175,52 @@ export function LearnPane({
               Model: <span className="text-muted-foreground">{track.model}</span>
             </p>
           )}
-          <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
-            {track.concepts.map(item => (
-              <button
-                type="button"
-                key={item.name}
-                onClick={() => setConcept(concept === item.name ? '' : item.name)}
-                className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
-              >
-                {item.name} · {item.state}
-              </button>
-            ))}
-          </div>
-          {concept && (
-            <div className="mt-3 rounded-md border p-3 text-sm">
-              <strong>Evidence</strong>
-              <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
-            </div>
-          )}
-          <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
-            <button
-              className="underline underline-offset-4"
-              onClick={() => setPanel(panel === 'Reference' ? '' : 'Reference')}
-              type="button"
-            >
-              Reference
-            </button>
-            <button
-              className="underline underline-offset-4"
-              onClick={() => setPanel(panel === 'Misconceptions' ? '' : 'Misconceptions')}
-              type="button"
-            >
-              Misconceptions
-            </button>
-          </div>
-          {panel && (
-            <div className="mt-4 text-sm">
-              <strong>{panel}</strong>
-              <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
-            </div>
+          {showHelp && (
+            <>
+              <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
+                {track.concepts.map(item => (
+                  <button
+                    type="button"
+                    key={item.name}
+                    onClick={() => setConcept(concept === item.name ? '' : item.name)}
+                    className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
+                  >
+                    {item.name} · {item.state}
+                  </button>
+                ))}
+              </div>
+              {concept && (
+                <div className="mt-3 rounded-md border p-3 text-sm">
+                  <strong>Evidence</strong>
+                  <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
+                </div>
+              )}
+              <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
+                <button
+                  className="underline underline-offset-4"
+                  onClick={() => setPanel(panel === 'Reference' ? '' : 'Reference')}
+                  type="button"
+                >
+                  Reference
+                </button>
+                <button
+                  className="underline underline-offset-4"
+                  onClick={() => setPanel(panel === 'Misconceptions' ? '' : 'Misconceptions')}
+                  type="button"
+                >
+                  Misconceptions
+                </button>
+              </div>
+              {panel && (
+                <div className="mt-4 text-sm">
+                  <strong>{panel}</strong>
+                  <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
+                </div>
+              )}
+            </>
           )}
           <div className="space-y-5 py-6 text-[15px] leading-[1.6]">
+            {showHelp && track.id === 'bayes' && <BayesVisualization />}
             {review ? (
               <>
                 <p>{track.reviewQuestion}</p>
@@ -249,6 +258,9 @@ export function LearnPane({
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Learner</p>
                   <p>{message.learner}</p>
+                  {message.files.map((file, fileIndex) => (
+                    <LocalMessageAttachment key={fileIndex} file={file} />
+                  ))}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Sample feedback</p>
@@ -259,30 +271,46 @@ export function LearnPane({
           </div>
         </div>
       </div>
-      <form
-        className="border-t p-4"
-        onSubmit={event => {
-          event.preventDefault()
-          send()
-        }}
-      >
-        <div className="mx-auto flex max-w-[72ch] gap-2">
-          <textarea
-            aria-label="Your response"
-            placeholder="Write your response…"
-            value={draft}
-            onChange={event => setDraft(event.target.value)}
-            className="min-h-12 min-w-0 flex-1 resize-y rounded-md border bg-background p-3 text-sm"
-          />
-          <button
-            disabled={!draft.trim()}
-            className="self-end rounded-md bg-foreground px-3 py-2 text-sm text-background disabled:opacity-40"
-            type="submit"
-          >
-            Send response
-          </button>
-        </div>
-      </form>
+      {error && (
+        <p role="alert" className="px-4 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <Composer leader={leader} running={false} offline={false} onError={setError} preview={{ onSend: send }} />
     </div>
+  )
+}
+
+function BayesVisualization() {
+  const [prior, setPrior] = useState(1)
+  const positiveWith = prior * 0.9
+  const positiveWithout = (100 - prior) * 0.1
+  const posterior = (positiveWith / (positiveWith + positiveWithout)) * 100
+  return (
+    <section className="space-y-3 rounded-md border p-4 text-sm" aria-label="Bayes probability example">
+      <strong>How a positive test changes probability</strong>
+      <p className="text-muted-foreground">Assume 90% sensitivity and a 10% false positive rate.</p>
+      <label className="block">
+        Prior probability: {prior}%
+        <input
+          className="mt-2 block w-full"
+          type="range"
+          min="1"
+          max="50"
+          value={prior}
+          onChange={event => setPrior(Number(event.target.value))}
+          aria-label="Prior probability"
+        />
+      </label>
+      <p>
+        Expected positives: {positiveWith.toFixed(1)} with the condition and {positiveWithout.toFixed(1)} without it per 100 people.
+      </p>
+      <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="h-full bg-foreground" style={{ width: `${posterior}%` }} />
+      </div>
+      <p>
+        Probability of the condition after a positive test: <strong>{Number(posterior.toFixed(1))}%</strong>.
+      </p>
+    </section>
   )
 }

@@ -1,4 +1,4 @@
-import { BookOpen, Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -46,6 +46,7 @@ export function App() {
   const [learnTrack, setLearnTrack] = useState<string | null>(null)
   const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
   const [focus, setFocus] = useState(false)
+  const [learning, setLearning] = useState(false)
 
   useEffect(() => {
     if (linkedTask) setInspectorOpen(true)
@@ -61,17 +62,26 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
-  const inspecting = (selection !== null || learnTrack !== null) && inspectorOpen
+  const inspecting = !learning && selection !== null && inspectorOpen
   const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
   const selectLearn = (id: string) => {
     setLearnTrack(id)
+    setLearning(true)
     setSelection(null)
     setView('conversation')
-    setInspectorOpen(true)
     setTab('learn')
+  }
+  const home = () => {
+    setLearning(false)
+    setLearnTrack(null)
+    setSelection(null)
+    setFocus(false)
+    setView('conversation')
+    setTab('moxy')
   }
   const select = (next: Selection) => {
     setLearnTrack(null)
+    setLearning(false)
     setFocus(false)
     setView('conversation')
     setSelection(next)
@@ -97,11 +107,21 @@ export function App() {
       <Header
         host={snapshot.host}
         connection={connection}
+        learnPreview={learnPreview}
+        learning={learning && view === 'conversation'}
+        onMoxy={home}
+        onLearn={() => {
+          setLearning(true)
+          setLearnTrack(null)
+          setFocus(false)
+          setView('conversation')
+          setTab('learn')
+        }}
         side={side}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         inspectorOpen={inspecting}
-        canInspect={selection !== null || learnTrack !== null}
+        canInspect={!learning && selection !== null}
         onToggleInspector={() => {
           if (inspectorOpen) setFocus(false)
           setInspectorOpen(!inspectorOpen)
@@ -113,19 +133,19 @@ export function App() {
       />
       <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
         <Column
-          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(sidebarOpen, tab === 'tasks'))}
+          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(sidebarOpen && !(learning && focus), tab === 'tasks'))}
           width={sidebarWidth}
           label="Tasks and workers"
         >
-          {learnPreview && (
-            <LearnList
-              tracks={learnTracks}
-              onCreate={track => setLearnTracks([...learnTracks, track])}
-              selected={learnTrack}
-              onSelect={selectLearn}
-            />
-          )}
-          <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
+          <Sidebar
+            tasks={snapshot.tasks}
+            workers={snapshot.workers}
+            selection={selection}
+            onSelect={select}
+            learnTracks={learnPreview ? [...samples, ...learnTracks] : []}
+            selectedLearn={learning ? learnTrack : null}
+            onSelectLearn={selectLearn}
+          />
           <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
             <Quota quota={snapshot.quota} offline={offline} onError={setError} />
           </div>
@@ -136,7 +156,9 @@ export function App() {
             onCollapse={() => setSidebarOpen(false)}
           />
         </Column>
-        <main className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation' && !focus, tab === 'moxy'))}>
+        <main
+          className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation' && !learning, tab === 'moxy'))}
+        >
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
           {error && (
             <div className={cn(composerGutter, 'pt-1.5')} role="alert">
@@ -157,17 +179,14 @@ export function App() {
         />
         {learnPreview && (
           <section
-            className={cn(
-              cn('min-w-0 flex-col bg-background', side === 'right' ? 'border-r' : 'border-l'),
-              focus ? 'md:flex-1' : 'md:w-[min(640px,48%)]',
-              shown(!!learnTrack && inspectorOpen && view === 'conversation', tab === 'learn'),
-            )}
+            className={cn('min-w-0 flex-1 flex-col bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
             {activeLearn ? (
               <LearnPane
                 key={learnTrack}
                 track={activeLearn}
+                leader={snapshot.leader}
                 review={learnTrack === 'review'}
                 focus={focus}
                 onFocus={() => setFocus(!focus)}
@@ -186,7 +205,7 @@ export function App() {
             )}
           </section>
         )}
-        {selection && !learnTrack && (
+        {selection && !learning && (
           <Column
             className={cn(side === 'left' ? 'border-l' : 'border-r', shown(inspectorOpen, tab === 'inspect'))}
             width={inspectorWidth}
@@ -207,15 +226,11 @@ export function App() {
         )}
       </div>
       <nav
-        className={cn(
-          'grid flex-none border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden',
-          learnPreview ? 'grid-cols-5' : 'grid-cols-4',
-        )}
+        className={cn('grid flex-none border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden', 'grid-cols-4')}
         aria-label="Sections"
       >
-        <TabButton on={tab === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => setTab('moxy')} />
+        <TabButton on={tab === 'moxy' || tab === 'learn'} icon={<MessageSquare />} label="Moxy" onClick={home} />
         <TabButton on={tab === 'tasks' || tab === 'inspect'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
-        {learnPreview && <TabButton on={tab === 'learn'} icon={<BookOpen />} label="Learn" onClick={() => setTab('learn')} />}
         <TabButton on={tab === 'quota'} icon={<Gauge />} label="Quota" onClick={() => setTab('quota')} />
         <TabButton on={tab === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setTab('settings')} />
       </nav>
@@ -226,6 +241,10 @@ export function App() {
 function Header({
   host,
   connection,
+  learnPreview,
+  learning,
+  onMoxy,
+  onLearn,
   side,
   sidebarOpen,
   onToggleSidebar,
@@ -236,6 +255,10 @@ function Header({
 }: {
   host: string
   connection: Connection
+  learnPreview: boolean
+  learning: boolean
+  onMoxy: () => void
+  onLearn: () => void
   side: Side
   sidebarOpen: boolean
   onToggleSidebar: () => void
@@ -266,8 +289,25 @@ function Header({
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
       {side === 'left' && sidebarToggle}
       {side === 'right' && inspectorToggle}
-      <span className="pr-1.5 pl-1 text-sm font-semibold tracking-tight">Moxy</span>
-      <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground" title={hostTip}>
+      <button
+        className={cn(ghost, 'px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
+        type="button"
+        aria-current={!learning || undefined}
+        onClick={onMoxy}
+      >
+        Moxy
+      </button>
+      {learnPreview && (
+        <button
+          className={cn(ghost, 'px-2 text-sm', !learning && 'text-muted-foreground')}
+          type="button"
+          aria-current={learning || undefined}
+          onClick={onLearn}
+        >
+          Learn
+        </button>
+      )}
+      <span className="inline-flex items-center gap-1.5 px-1 text-xs text-muted-foreground" title={hostTip}>
         {(offline || reconnecting) && (
           <span
             className={cn(
@@ -277,7 +317,6 @@ function Header({
             aria-hidden="true"
           />
         )}
-        {host}
       </span>
       <span className="flex-1" />
       {side === 'left' && inspectorToggle}

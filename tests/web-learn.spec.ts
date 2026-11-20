@@ -1,25 +1,119 @@
-﻿import { expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-test('Learn preview is isolated and supports practice', async ({ page }, testInfo) => {
-  await page.goto('/')
-  await expect(page.getByText('Learn preview')).toHaveCount(0)
+test('fresh recall withholds help until a learner attempt', async ({ page }) => {
   await page.goto('/?preview=learn')
-  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  await page.getByRole('button', { name: /Perron/ }).click()
-  await expect(page.getByText('Understand when repeated transitions converge')).toBeVisible()
-  await page.getByRole('button', { name: /Steady distribution/ }).click()
-  await expect(page.getByText('Evidence', { exact: true })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Your response' }).fill("I don't know")
-  await page.getByRole('button', { name: 'Send response' }).click()
-  await expect(page.getByText(/Start with one step/)).toBeVisible()
-  if (testInfo.project.name === 'desktop') {
-    await page.getByRole('button', { name: 'Focus', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Exit focus' })).toBeVisible()
-    await page.getByRole('button', { name: 'Exit focus' }).click()
-  } else {
-    await page.getByRole('button', { name: 'Back to tracks' }).click()
-    await expect(page.getByRole('region', { name: 'Learn preview' }).getByText('Due review')).toBeVisible()
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  await pane.getByRole('button', { name: /Bayes.*Recall/ }).click()
+  await expect(pane.getByText('Fresh recall')).toBeVisible()
+  await expect(pane.getByRole('region', { name: 'Bayes probability example' })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'Reference' })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'Misconceptions' })).toHaveCount(0)
+  await expect(pane.getByLabel('Concept frontier')).toHaveCount(0)
+  await page.screenshot({ path: `test-results/recall-${test.info().project.name}.png` })
+  await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I think the prior matters.')
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane.getByText('Sample feedback')).toBeVisible()
+  await expect(pane.getByRole('region', { name: 'Bayes probability example' })).toBeVisible()
+  await expect(pane.getByRole('button', { name: 'Reference' })).toBeVisible()
+})
+
+test('Moxy home clears the previously selected inspector', async ({ page }, testInfo) => {
+  await page.goto('/?preview=learn')
+  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  if (testInfo.project.name === 'desktop') await expect(page.getByRole('button', { name: 'Show inspector' })).toBeDisabled()
+  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+  await page.screenshot({ path: `test-results/home-${testInfo.project.name}.png` })
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
+    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
   }
+})
+
+test('custom tracks with duplicate goals retain distinct context and topic', async ({ page }) => {
+  await page.goto('/?preview=learn')
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  for (const background of ['First background', 'Second background']) {
+    await pane.getByRole('button', { name: '+ New track' }).click()
+    await pane.getByLabel('Goal', { exact: true }).fill('Learn pottery')
+    await pane.getByLabel(/Background/).fill(background)
+    await pane.getByLabel(/Source/).fill('Clay notes')
+    await pane.getByRole('button', { name: 'Create track' }).click()
+    await expect(pane.getByText(background)).toBeVisible()
+    await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I am unsure')
+    await pane.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(pane.getByText('Sample feedback')).toBeVisible()
+    await expect(pane.getByText(/transition matrix|Steady distribution/i)).toHaveCount(0)
+    await pane.getByRole('button', { name: 'Back to tracks' }).click()
+  }
+  const tracks = pane.getByRole('button', { name: 'Learn pottery', exact: true })
+  await expect(tracks).toHaveCount(2)
+  await tracks.first().click()
+  await expect(pane.getByText('First background')).toBeVisible()
+  await expect(pane.getByText('Clay notes')).toBeVisible()
+})
+
+test('top navigation opens Learn and returns home from settings and focus', async ({ page }, testInfo) => {
+  await page.goto('/?preview=learn')
+  if (testInfo.project.name === 'desktop') {
+    const sidebar = page.getByLabel('Tasks and workers')
+    await expect(sidebar.getByText('Working', { exact: true })).toBeVisible()
+    await expect(sidebar.getByText('Reviewing', { exact: true })).toBeVisible()
+    await expect(sidebar.getByText('Done', { exact: true })).toBeVisible()
+    await expect(sidebar.getByText('Standalone workers', { exact: true })).toBeVisible()
+    await expect(sidebar.getByRole('button', { name: /Perron/ })).toBeVisible()
+    await expect(sidebar.getByText('Learn', { exact: true })).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  await page
+    .getByRole('button', { name: /Perron/ })
+    .first()
+    .click()
+  if (testInfo.project.name === 'desktop') await page.getByRole('button', { name: 'Focus', exact: true }).click()
+  await page.getByRole('button', { name: 'Moxy', exact: true }).first().click()
+  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Learn preview' })).toBeVisible()
+})
+
+test('Learn attachments stay local and Bayes visualization updates', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', request => {
+    if (request.method() !== 'GET' && /\/api\/(messages|uploads|leader\/settings)/.test(request.url())) writes.push(request.url())
+  })
+  await page.goto('/?preview=learn')
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  await page
+    .getByRole('button', { name: /Understanding Bayes/ })
+    .first()
+    .click()
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  await expect(pane.getByText(/8.3%/)).toBeVisible()
+  await pane.getByLabel('Prior probability').fill('10')
+  await expect(pane.getByText(/50%/).first()).toBeVisible()
+  const composer = pane.getByTestId('message-box')
+  await composer.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('test') })
+  await composer.getByRole('button', { name: 'Remove notes.txt' }).click()
+  const dropped = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['test'], 'dropped.txt', { type: 'text/plain' }))
+    return transfer
+  })
+  await composer.dispatchEvent('drop', { dataTransfer: dropped })
+  await composer.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane.getByText('dropped.txt')).toBeVisible()
+  expect(writes).toEqual([])
 })
 
 test('captures Learn at desktop and phone widths', async ({ page }, testInfo) => {
@@ -27,78 +121,12 @@ test('captures Learn at desktop and phone widths', async ({ page }, testInfo) =>
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/?preview=learn')
-    if (width < 768) await page.getByRole('button', { name: 'Learn', exact: true }).click()
-    await page.getByRole('button', { name: /Perron/ }).click()
-    await expect(page.getByText('Understand when repeated transitions converge')).toBeVisible()
+    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page
+      .getByRole('button', { name: /Understanding Bayes/ })
+      .first()
+      .click()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: `test-results/learn-${width}.png` })
   }
-})
-
-test('Bayes practice and recall stay on topic without grading answers', async ({ page }, testInfo) => {
-  await page.goto('/?preview=learn')
-  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  await page.getByRole('button', { name: /Understanding Bayes/ }).click()
-  const pane = page.getByRole('region', { name: 'Learn preview' })
-  await expect(pane.getByText('Active practice', { exact: true })).toBeVisible()
-  await expect(pane.getByText(/prior probability/i).first()).toBeVisible()
-  await pane.getByRole('button', { name: 'Reference' }).click()
-  await expect(pane.getByText(/transition matrix/i)).toHaveCount(0)
-  await pane.getByRole('textbox', { name: 'Your response' }).fill('makes sense')
-  await pane.getByRole('button', { name: 'Send response' }).click()
-  await expect(pane.getByText('Sample feedback')).toBeVisible()
-  await expect(pane.getByText(/Good start|Recall due tomorrow/)).toHaveCount(0)
-  if (testInfo.project.name === 'mobile') await pane.getByRole('button', { name: 'Back to tracks' }).click()
-  await page
-    .getByRole('button', { name: /Bayes.*Recall/ })
-    .filter({ visible: true })
-    .click()
-  await expect(pane.getByText('Fresh recall', { exact: true })).toBeVisible()
-  await expect(pane.getByText(/Steady distribution|transition matrix/i)).toHaveCount(0)
-})
-
-test('custom tracks retain fields and duplicate goals separately', async ({ page }, testInfo) => {
-  await page.goto('/?preview=learn')
-  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  const list =
-    testInfo.project.name === 'mobile' ? page.getByRole('region', { name: 'Learn preview' }) : page.getByLabel('Tasks and workers')
-  for (const background of ['First background', 'Second background']) {
-    await list.getByRole('button', { name: '+ New track' }).click()
-    await list.getByLabel('Goal', { exact: true }).fill('Learn pottery')
-    await list.getByLabel(/Background/).fill(background)
-    await list.getByLabel(/Source/).fill('Clay notes')
-    await list.getByRole('combobox').selectOption({ label: 'Preview model · lighter' })
-    await list.getByRole('button', { name: 'Create track' }).click()
-    const pane = page.getByRole('region', { name: 'Learn preview' })
-    await expect(pane.getByText(background)).toBeVisible()
-    await expect(pane.getByText('Clay notes')).toBeVisible()
-    await expect(pane.getByText('Preview model · lighter')).toBeVisible()
-    await pane.getByRole('textbox', { name: 'Your response' }).fill('anything')
-    await pane.getByRole('button', { name: 'Send response' }).click()
-    await expect(pane.getByText(/transition matrix|Steady distribution|Good start/i)).toHaveCount(0)
-    if (testInfo.project.name === 'mobile') await pane.getByRole('button', { name: 'Back to tracks' }).click()
-  }
-  const choices = list.getByRole('button', { name: 'Learn pottery', exact: true })
-  await expect(choices).toHaveCount(2)
-  await choices.first().click()
-  await expect(page.getByRole('region', { name: 'Learn preview' }).getByText('First background')).toBeVisible()
-})
-
-test('desktop Learn navigation resets focus and settings', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop')
-  await page.goto('/?preview=learn')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: /Perron/ }).click()
-  await expect(page.getByRole('region', { name: 'Settings' })).toBeHidden()
-  await page.getByRole('button', { name: 'Focus', exact: true }).click()
-  await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
-  await expect(page.getByRole('button', { name: 'Exit focus' })).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
-  await page.getByRole('button', { name: /Perron/ }).click()
-  await page.getByRole('button', { name: 'Focus', exact: true }).click()
-  await page.getByRole('button', { name: 'Hide inspector' }).click()
-  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
-  await page.getByRole('button', { name: 'Show inspector' }).click()
-  await expect(page.getByRole('button', { name: 'Focus', exact: true })).toBeVisible()
 })
