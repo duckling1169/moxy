@@ -11,6 +11,8 @@ import { Settings } from '@/components/settings'
 import { Quota } from '@/components/quota'
 import { Sidebar } from '@/components/sidebar'
 import { LearnList, LearnPane } from '@/components/learn-preview'
+import { samples } from '@/components/learn-preview-data'
+import type { PreviewTrack } from '@/components/learn-preview-data'
 import type { Connection } from '@/lib/live'
 import { useLiveState } from '@/lib/live'
 import type { Selection } from '@/lib/selection'
@@ -42,7 +44,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [learnPreview] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'learn')
   const [learnTrack, setLearnTrack] = useState<string | null>(null)
-  const [learnTracks, setLearnTracks] = useState<string[]>([])
+  const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
   const [focus, setFocus] = useState(false)
 
   useEffect(() => {
@@ -59,10 +61,19 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
-  const inspecting = selection !== null && inspectorOpen
+  const inspecting = (selection !== null || learnTrack !== null) && inspectorOpen
+  const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
+  const selectLearn = (id: string) => {
+    setLearnTrack(id)
+    setSelection(null)
+    setView('conversation')
+    setInspectorOpen(true)
+    setTab('learn')
+  }
   const select = (next: Selection) => {
     setLearnTrack(null)
     setFocus(false)
+    setView('conversation')
     setSelection(next)
     setInspectorOpen(true)
     setTab('inspect')
@@ -90,9 +101,15 @@ export function App() {
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         inspectorOpen={inspecting}
-        canInspect={selection !== null}
-        onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
-        onSettings={() => setView(view === 'settings' ? 'conversation' : 'settings')}
+        canInspect={selection !== null || learnTrack !== null}
+        onToggleInspector={() => {
+          if (inspectorOpen) setFocus(false)
+          setInspectorOpen(!inspectorOpen)
+        }}
+        onSettings={() => {
+          setFocus(false)
+          setView(view === 'settings' ? 'conversation' : 'settings')
+        }}
       />
       <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
         <Column
@@ -105,11 +122,7 @@ export function App() {
               tracks={learnTracks}
               onCreate={track => setLearnTracks([...learnTracks, track])}
               selected={learnTrack}
-              onSelect={id => {
-                setLearnTrack(id)
-                setInspectorOpen(true)
-                setTab('learn')
-              }}
+              onSelect={selectLearn}
             />
           )}
           <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
@@ -145,26 +158,30 @@ export function App() {
         {learnPreview && (
           <section
             className={cn(
-              'min-w-0 flex-col bg-background',
+              cn('min-w-0 flex-col bg-background', side === 'right' ? 'border-r' : 'border-l'),
               focus ? 'md:flex-1' : 'md:w-[min(640px,48%)]',
-              shown(!!learnTrack && inspectorOpen, tab === 'learn'),
+              shown(!!learnTrack && inspectorOpen && view === 'conversation', tab === 'learn'),
             )}
             aria-label="Learn preview"
           >
-            {learnTrack ? (
+            {activeLearn ? (
               <LearnPane
                 key={learnTrack}
-                track={learnTrack}
+                track={activeLearn}
+                review={learnTrack === 'review'}
                 focus={focus}
                 onFocus={() => setFocus(!focus)}
-                onBack={() => setLearnTrack(null)}
+                onBack={() => {
+                  setLearnTrack(null)
+                  setFocus(false)
+                }}
               />
             ) : (
               <LearnList
                 tracks={learnTracks}
                 onCreate={track => setLearnTracks([...learnTracks, track])}
                 selected={learnTrack}
-                onSelect={setLearnTrack}
+                onSelect={selectLearn}
               />
             )}
           </section>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
-const main = 'Perron–Frobenius for Markov chains'
-const bayes = 'Understanding Bayes’ rule'
+import { customTrack, samples } from '@/components/learn-preview-data'
+import type { PreviewTrack } from '@/components/learn-preview-data'
 const button =
   'rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
 
@@ -13,11 +13,14 @@ export function LearnList({
 }: {
   selected: string | null
   onSelect: (track: string) => void
-  tracks: string[]
-  onCreate: (track: string) => void
+  tracks: PreviewTrack[]
+  onCreate: (track: PreviewTrack) => void
 }) {
   const [creating, setCreating] = useState(false)
   const [goal, setGoal] = useState('')
+  const [background, setBackground] = useState('')
+  const [source, setSource] = useState('')
+  const [model, setModel] = useState('Preview model')
   return (
     <div className="border-b p-3 text-sm">
       <div className="mb-3 flex items-center justify-between">
@@ -34,9 +37,12 @@ export function LearnList({
           onSubmit={event => {
             event.preventDefault()
             if (goal.trim()) {
-              onCreate(goal.trim())
-              onSelect(goal.trim())
+              const track = customTrack(goal.trim(), background.trim(), source.trim(), model)
+              onCreate(track)
+              onSelect(track.id)
               setGoal('')
+              setBackground('')
+              setSource('')
               setCreating(false)
             }
           }}
@@ -52,15 +58,28 @@ export function LearnList({
           </label>
           <label className="block">
             Background <span className="text-muted-foreground">(optional)</span>
-            <textarea className="mt-1 w-full rounded-md border bg-background p-2" />
+            <textarea
+              value={background}
+              onChange={event => setBackground(event.target.value)}
+              className="mt-1 w-full rounded-md border bg-background p-2"
+            />
           </label>
           <label className="block">
             Source <span className="text-muted-foreground">(optional)</span>
-            <input placeholder="Title or link" className="mt-1 w-full rounded-md border bg-background p-2" />
+            <input
+              value={source}
+              onChange={event => setSource(event.target.value)}
+              placeholder="Title or link"
+              className="mt-1 w-full rounded-md border bg-background p-2"
+            />
           </label>
           <label className="block">
             Model
-            <select className="mt-1 w-full rounded-md border bg-background p-2">
+            <select
+              value={model}
+              onChange={event => setModel(event.target.value)}
+              className="mt-1 w-full rounded-md border bg-background p-2"
+            >
               <option>Preview model</option>
               <option>Preview model · lighter</option>
             </select>
@@ -76,15 +95,15 @@ export function LearnList({
             Bayes’ rule · Recall
           </button>
           <p className="mt-3 text-xs text-muted-foreground">Active tracks</p>
-          {[main, bayes, ...tracks].map(track => (
+          {[...samples, ...tracks].map(track => (
             <button
-              aria-current={selected === track || undefined}
-              className={`${button} w-full ${selected === track ? 'bg-accent' : ''}`}
-              key={track}
-              onClick={() => onSelect(track)}
+              aria-current={selected === track.id || undefined}
+              className={`${button} w-full ${selected === track.id ? 'bg-accent' : ''}`}
+              key={track.id}
+              onClick={() => onSelect(track.id)}
               type="button"
             >
-              {track}
+              {track.title}
             </button>
           ))}
         </>
@@ -93,37 +112,33 @@ export function LearnList({
   )
 }
 
-export function LearnPane({ track, focus, onFocus, onBack }: { track: string; focus: boolean; onFocus: () => void; onBack: () => void }) {
+export function LearnPane({
+  track,
+  review,
+  focus,
+  onFocus,
+  onBack,
+}: {
+  track: PreviewTrack
+  review: boolean
+  focus: boolean
+  onFocus: () => void
+  onBack: () => void
+}) {
   const [concept, setConcept] = useState('')
   const [panel, setPanel] = useState('')
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<{ learner: string; reply: string }[]>([])
-  const review = track === 'review'
-  const isMain = track === main
-  const title = review ? bayes : track
-  const goal = isMain
-    ? 'Understand when repeated transitions converge to one steady distribution.'
-    : review || track === bayes
-      ? 'Understand how evidence changes a probability.'
-      : track
+  const isMain = track.id === 'markov'
   function send() {
     if (!draft.trim()) return
     const unsure = /don.t know|no idea|unsure/i.test(draft)
-    const reply =
-      review || track === bayes
-        ? unsure
-          ? 'Start with one step: the prior is what you believe before seeing the new evidence. What might change after a positive test?'
-          : 'The prior is the starting probability. New evidence updates it; try explaining how a rare condition affects the meaning of a positive test.'
-        : unsure
-          ? 'Start with one step: the next distribution is a weighted average of the possible transitions. If everyone starts in A, what fraction moves to B?'
-          : messages.length === 0
-            ? 'Good start. The key is that probability can move in both directions. Now suppose the transition probabilities stay the same: what would a steady distribution need to satisfy?'
-            : 'A steady distribution stays unchanged after a transition. Try applying that idea to a different starting distribution. Recall due tomorrow.'
+    const reply = unsure ? track.foothold : track.next
     setMessages([...messages, { learner: draft, reply }])
     setDraft('')
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-l max-md:border-0">
+    <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
         <button type="button" className={`${button} md:hidden`} onClick={onBack}>
           Back to tracks
@@ -136,29 +151,42 @@ export function LearnPane({ track, focus, onFocus, onBack }: { track: string; fo
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-6">
         <div className="mx-auto max-w-[72ch]">
-          <h1 className="text-lg font-semibold">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{goal}</p>
+          <h1 className="text-lg font-semibold">{track.title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{track.goal}</p>
+          <p className={`mt-3 text-xs ${review ? 'text-warning' : 'text-muted-foreground'}`}>
+            {review ? 'Fresh recall' : 'Active practice'}
+          </p>
+          {track.background && (
+            <p className="mt-2 text-sm">
+              Background: <span className="text-muted-foreground">{track.background}</span>
+            </p>
+          )}
+          {track.source && (
+            <p className="mt-1 text-sm">
+              Source: <span className="text-muted-foreground">{track.source}</span>
+            </p>
+          )}
+          {track.model && (
+            <p className="mt-1 text-sm">
+              Model: <span className="text-muted-foreground">{track.model}</span>
+            </p>
+          )}
           <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
-            {['Transitions', 'Steady distribution', 'Convergence'].map((name, index) => (
+            {track.concepts.map(item => (
               <button
                 type="button"
-                key={name}
-                onClick={() => setConcept(concept === name ? '' : name)}
-                className={`rounded-md border px-2.5 py-1.5 text-xs ${index === 1 ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
+                key={item.name}
+                onClick={() => setConcept(concept === item.name ? '' : item.name)}
+                className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
               >
-                {index === 0 ? '✓ ' : index === 1 ? '● ' : '○ '}
-                {name}
+                {item.name} · {item.state}
               </button>
             ))}
           </div>
           {concept && (
             <div className="mt-3 rounded-md border p-3 text-sm">
               <strong>Evidence</strong>
-              <p className="mt-1 text-muted-foreground">
-                {concept === 'Transitions'
-                  ? 'You traced a single transition between the two states.'
-                  : 'This concept is ready for more practice; no mastery has been recorded.'}
-              </p>
+              <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
             </div>
           )}
           <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
@@ -180,18 +208,13 @@ export function LearnPane({ track, focus, onFocus, onBack }: { track: string; fo
           {panel && (
             <div className="mt-4 text-sm">
               <strong>{panel}</strong>
-              <p className="mt-1 text-muted-foreground">
-                {panel === 'Reference'
-                  ? 'A transition matrix describes the probability of moving from each state to the next.'
-                  : 'A steady distribution does not mean that each individual state stops changing.'}
-              </p>
+              <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
             </div>
           )}
           <div className="space-y-5 py-6 text-[15px] leading-[1.6]">
             {review ? (
               <>
-                <p className="text-warning">Fresh recall</p>
-                <p>Without looking back, how would you explain the role of prior probability in Bayes’ rule?</p>
+                <p>{track.reviewQuestion}</p>
               </>
             ) : isMain ? (
               <>
@@ -208,7 +231,7 @@ export function LearnPane({ track, focus, onFocus, onBack }: { track: string; fo
                   </div>
                   <p className="mt-2 text-muted-foreground">A → A: 80% &nbsp; · &nbsp; B → B: 60%</p>
                 </div>
-                <p>If we start entirely in A, will the distribution stay there? What do you expect after many steps, and why?</p>
+                <p>{track.question}</p>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Learner</p>
                   <p>Some of it moves to B, but some can move back.</p>
@@ -219,7 +242,7 @@ export function LearnPane({ track, focus, onFocus, onBack }: { track: string; fo
                 </div>
               </>
             ) : (
-              <p>Think of a familiar example. What do you already know, and what would you like to work out first?</p>
+              <p>{track.question}</p>
             )}
             {messages.map((message, index) => (
               <div className="space-y-4" key={index}>
@@ -228,7 +251,7 @@ export function LearnPane({ track, focus, onFocus, onBack }: { track: string; fo
                   <p>{message.learner}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground">Tutor</p>
+                  <p className="text-xs font-medium text-muted-foreground">Sample feedback</p>
                   <p>{message.reply}</p>
                 </div>
               </div>
