@@ -1,0 +1,62 @@
+export type Topic = { id: string; title: string; description: string; parent: string | null; related: string[]; track?: string }
+
+export const initial: Topic[] = [
+  { id: 'math', title: 'Math', description: 'Explore mathematical ideas and their connections.', parent: null, related: [] },
+  { id: 'probability', title: 'Probability', description: 'Reason about uncertainty and evidence.', parent: 'math', related: ['markov'] },
+  {
+    id: 'conditional',
+    title: 'Conditional probability',
+    description: 'Understand probability in light of known information.',
+    parent: 'probability',
+    related: [],
+  },
+  {
+    id: 'bayes',
+    title: 'Bayes’ rule',
+    description: 'Update a probability when evidence arrives.',
+    parent: 'conditional',
+    related: ['distributions'],
+    track: 'bayes',
+  },
+  { id: 'base-rates', title: 'Base rates', description: 'Use prior frequencies when interpreting evidence.', parent: 'bayes', related: [] },
+  {
+    id: 'likelihood',
+    title: 'Likelihood',
+    description: 'Compare how evidence fits different possibilities.',
+    parent: 'bayes',
+    related: [],
+  },
+  {
+    id: 'distributions',
+    title: 'Distributions',
+    description: 'Describe how probability is spread across outcomes.',
+    parent: 'probability',
+    related: ['markov'],
+  },
+  { id: 'random', title: 'Random variables', description: 'Represent uncertain outcomes numerically.', parent: 'probability', related: [] },
+  { id: 'linear', title: 'Linear algebra', description: 'Work with vectors and transformations.', parent: 'math', related: [] },
+  { id: 'vectors', title: 'Vectors', description: 'Represent quantities with ordered components.', parent: 'linear', related: [] },
+  { id: 'matrices', title: 'Matrices', description: 'Represent transformations and transitions.', parent: 'linear', related: [] },
+  {
+    id: 'markov',
+    title: 'Markov chains',
+    description: 'Study systems that move between states.',
+    parent: 'matrices',
+    related: [],
+    track: 'markov',
+  },
+  {
+    id: 'steady',
+    title: 'Steady distribution',
+    description: 'Find a distribution unchanged by transitions.',
+    parent: 'markov',
+    related: ['distributions'],
+  },
+  {
+    id: 'convergence',
+    title: 'Convergence',
+    description: 'Explore when repeated transitions approach a limit.',
+    parent: 'markov',
+    related: [],
+  },
+]

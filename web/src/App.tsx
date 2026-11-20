@@ -10,7 +10,8 @@ import type { ColumnWidth } from '@/components/resize-handle'
 import { Settings } from '@/components/settings'
 import { Quota } from '@/components/quota'
 import { Sidebar } from '@/components/sidebar'
-import { LearnList, LearnPane } from '@/components/learn-preview'
+import { LearnList } from '@/components/learn-list'
+import { LearnPane } from '@/components/learn-preview'
 import { samples } from '@/components/learn-preview-data'
 import type { PreviewTrack } from '@/components/learn-preview-data'
 import type { Connection } from '@/lib/live'
@@ -45,6 +46,7 @@ export function App() {
   const [learnPreview] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'learn')
   const [learnTrack, setLearnTrack] = useState<string | null>(null)
   const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
+  const [learnSessions, setLearnSessions] = useState<string[]>([])
   const [focus, setFocus] = useState(false)
   const [learning, setLearning] = useState(false)
 
@@ -65,6 +67,7 @@ export function App() {
   const inspecting = !learning && selection !== null && inspectorOpen
   const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
   const selectLearn = (id: string) => {
+    setLearnSessions(current => (current.includes(id) ? current : [...current, id]))
     setLearnTrack(id)
     setLearning(true)
     setSelection(null)
@@ -182,27 +185,34 @@ export function App() {
             className={cn('min-w-0 flex-1 flex-col bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
-            {activeLearn ? (
-              <LearnPane
-                key={learnTrack}
-                track={activeLearn}
-                leader={snapshot.leader}
-                review={learnTrack === 'review'}
-                focus={focus}
-                onFocus={() => setFocus(!focus)}
-                onBack={() => {
-                  setLearnTrack(null)
-                  setFocus(false)
-                }}
-              />
-            ) : (
+            {learnSessions.map(id => {
+              const track = [...samples, ...learnTracks].find(item => item.id === (id === 'review' ? 'bayes' : id))
+              return (
+                track && (
+                  <div key={id} className={cn('min-h-0 flex-1 flex-col', id === learnTrack ? 'flex' : 'hidden')}>
+                    <LearnPane
+                      track={track}
+                      leader={snapshot.leader}
+                      review={id === 'review'}
+                      focus={focus}
+                      onFocus={() => setFocus(!focus)}
+                      onBack={() => {
+                        setLearnTrack(null)
+                        setFocus(false)
+                      }}
+                    />
+                  </div>
+                )
+              )
+            })}
+            <div className={cn('min-h-0 flex-1 flex-col', activeLearn ? 'hidden' : 'flex')}>
               <LearnList
                 tracks={learnTracks}
                 onCreate={track => setLearnTracks([...learnTracks, track])}
                 selected={learnTrack}
                 onSelect={selectLearn}
               />
-            )}
+            </div>
           </section>
         )}
         {selection && !learning && (

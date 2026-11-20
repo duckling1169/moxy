@@ -1,6 +1,6 @@
 # Moxy Learn Mode — v1 design
 
-Status: proposal; no application changes. One reliable learning loop inside the
+Status: runtime proposal, with a local UI preview described in [learn-preview.md](learn-preview.md). One reliable learning loop inside the
 existing daemon, SQLite database, Claw execution path and React interface.
 Well defined and well made code is better than ambitious but failing code.
 
@@ -61,6 +61,25 @@ Store tracks flat by generated ID at `~/.moxy/learn/<track-id>/`; honor a custom
 Moxy home from `src/paths.ts`. Titles and tags never form filesystem paths.
 Each track has a short title, one-sentence goal, optional domain tag such as Math,
 Systems or ML, and optional `parentTrackId`. Parent links explain origin, not folders.
+
+Browse topics as a linked knowledge map inside Learn, inspired by Obsidian’s
+linked-note graph and readable local neighborhoods. Topics have stable generated
+IDs independent of titles; duplicate titles remain distinct. A topic may have one
+parent, child topics, related links and attached learning tracks. The hierarchy
+must be acyclic; related links connect existing IDs and reject self, duplicate and
+dangling links. Render related links bidirectionally for backlink navigation.
+Use an expandable outline and a bounded neighborhood map with shared selection,
+ancestor breadcrumbs and readable topic details. Distinguish hierarchy edges from
+related edges. New tracks choose their parent location, defaulting to the selected
+topic. Broad topics remain browseable without launching a tutor; arbitrary goals
+start with a neutral assessment.
+
+This browse graph organizes subjects; it is separate from each track’s small
+prerequisite/evidence DAG and never grants mastery. Keep topic and track IDs flat;
+hierarchy and cross-links are metadata, never taxonomy folders or title paths.
+The current UI preview keeps these relationships and per-track drafts, messages
+and attachments in memory across navigation; persistence belongs to the future
+runtime, not the preview.
 
 | File           | Role                                                                               |
 | -------------- | ---------------------------------------------------------------------------------- |
@@ -303,14 +322,14 @@ effort (a crash after marking may lose a notification); the durable badge remain
 
 ## Scope and implementation acceptance
 
-| v1                                               | v2 / non-goals                                           |
-| ------------------------------------------------ | -------------------------------------------------------- |
-| One agent, small DAG, direct chat, evidence gate | Multi-agent grading pipelines, autonomous courses        |
-| Flat tracks, tags, linked prerequisites          | Nested taxonomy and drag-and-drop DAG editors            |
-| Simple spaced recall and due badges              | Custom FSRS scheduling/deck editors and optimization     |
-| Reference grounding and bounded checks           | General proof certification or guaranteed tutor accuracy |
-| Existing Windows trust model                     | OS sandboxing, isolated interpreter service              |
-| Explicit per-track model choice                  | Automatic stage-based model routing                      |
+| v1                                                                    | v2 / non-goals                                           |
+| --------------------------------------------------------------------- | -------------------------------------------------------- |
+| One agent, small DAG, direct chat, evidence gate                      | Multi-agent grading pipelines, autonomous courses        |
+| Flat IDs/files, browse hierarchy, related links, linked prerequisites | Taxonomy folders and drag-and-drop DAG editors           |
+| Simple spaced recall and due badges                                   | Custom FSRS scheduling/deck editors and optimization     |
+| Reference grounding and bounded checks                                | General proof certification or guaranteed tutor accuracy |
+| Existing Windows trust model                                          | OS sandboxing, isolated interpreter service              |
+| Explicit per-track model choice                                       | Automatic stage-based model routing                      |
 
 Before implementation, focused fake-backed tests must fail for invalid mastery,
 forged timestamps, early/hinted recall, cross-track message bypass, home/junction
