@@ -1,4 +1,4 @@
-import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
+import { BookOpen, Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -10,6 +10,9 @@ import type { ColumnWidth } from '@/components/resize-handle'
 import { Settings } from '@/components/settings'
 import { Quota } from '@/components/quota'
 import { Sidebar } from '@/components/sidebar'
+import { LearnList, LearnPane } from '@/components/learn-preview'
+import { samples } from '@/components/learn-preview-data'
+import type { PreviewTrack } from '@/components/learn-preview-data'
 import type { Connection } from '@/lib/live'
 import { useLiveState } from '@/lib/live'
 import type { Selection } from '@/lib/selection'
@@ -19,7 +22,7 @@ import { composerGutter, ghost, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export type Side = 'left' | 'right'
-type MobileTab = 'moxy' | 'tasks' | 'settings' | 'inspect' | 'quota'
+type MobileTab = 'moxy' | 'tasks' | 'settings' | 'inspect' | 'quota' | 'learn'
 
 const ERROR_SHOWN_MS = 6000
 
@@ -39,6 +42,10 @@ export function App() {
   const [view, setView] = useState<'conversation' | 'settings'>('conversation')
   const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : 'moxy')
   const [error, setError] = useState<string | null>(null)
+  const [learnPreview] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'learn')
+  const [learnTrack, setLearnTrack] = useState<string | null>(null)
+  const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
+  const [focus, setFocus] = useState(false)
 
   useEffect(() => {
     if (linkedTask) setInspectorOpen(true)
@@ -54,8 +61,19 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
-  const inspecting = selection !== null && inspectorOpen
+  const inspecting = (selection !== null || learnTrack !== null) && inspectorOpen
+  const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
+  const selectLearn = (id: string) => {
+    setLearnTrack(id)
+    setSelection(null)
+    setView('conversation')
+    setInspectorOpen(true)
+    setTab('learn')
+  }
   const select = (next: Selection) => {
+    setLearnTrack(null)
+    setFocus(false)
+    setView('conversation')
     setSelection(next)
     setInspectorOpen(true)
     setTab('inspect')
@@ -75,7 +93,7 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full flex-col" data-offline={offline || undefined}>
+    <div className={cn('flex h-full flex-col', learnPreview && 'dark bg-background text-foreground')} data-offline={offline || undefined}>
       <Header
         host={snapshot.host}
         connection={connection}
@@ -83,9 +101,15 @@ export function App() {
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         inspectorOpen={inspecting}
-        canInspect={selection !== null}
-        onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
-        onSettings={() => setView(view === 'settings' ? 'conversation' : 'settings')}
+        canInspect={selection !== null || learnTrack !== null}
+        onToggleInspector={() => {
+          if (inspectorOpen) setFocus(false)
+          setInspectorOpen(!inspectorOpen)
+        }}
+        onSettings={() => {
+          setFocus(false)
+          setView(view === 'settings' ? 'conversation' : 'settings')
+        }}
       />
       <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
         <Column
@@ -93,6 +117,14 @@ export function App() {
           width={sidebarWidth}
           label="Tasks and workers"
         >
+          {learnPreview && (
+            <LearnList
+              tracks={learnTracks}
+              onCreate={track => setLearnTracks([...learnTracks, track])}
+              selected={learnTrack}
+              onSelect={selectLearn}
+            />
+          )}
           <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
           <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
             <Quota quota={snapshot.quota} offline={offline} onError={setError} />
@@ -104,7 +136,7 @@ export function App() {
             onCollapse={() => setSidebarOpen(false)}
           />
         </Column>
-        <main className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation', tab === 'moxy'))}>
+        <main className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation' && !focus, tab === 'moxy'))}>
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
           {error && (
             <div className={cn(composerGutter, 'pt-1.5')} role="alert">
@@ -123,7 +155,38 @@ export function App() {
           theme={theme}
           side={[side, setSide]}
         />
-        {selection && (
+        {learnPreview && (
+          <section
+            className={cn(
+              cn('min-w-0 flex-col bg-background', side === 'right' ? 'border-r' : 'border-l'),
+              focus ? 'md:flex-1' : 'md:w-[min(640px,48%)]',
+              shown(!!learnTrack && inspectorOpen && view === 'conversation', tab === 'learn'),
+            )}
+            aria-label="Learn preview"
+          >
+            {activeLearn ? (
+              <LearnPane
+                key={learnTrack}
+                track={activeLearn}
+                review={learnTrack === 'review'}
+                focus={focus}
+                onFocus={() => setFocus(!focus)}
+                onBack={() => {
+                  setLearnTrack(null)
+                  setFocus(false)
+                }}
+              />
+            ) : (
+              <LearnList
+                tracks={learnTracks}
+                onCreate={track => setLearnTracks([...learnTracks, track])}
+                selected={learnTrack}
+                onSelect={selectLearn}
+              />
+            )}
+          </section>
+        )}
+        {selection && !learnTrack && (
           <Column
             className={cn(side === 'left' ? 'border-l' : 'border-r', shown(inspectorOpen, tab === 'inspect'))}
             width={inspectorWidth}
@@ -144,11 +207,15 @@ export function App() {
         )}
       </div>
       <nav
-        className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden"
+        className={cn(
+          'grid flex-none border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden',
+          learnPreview ? 'grid-cols-5' : 'grid-cols-4',
+        )}
         aria-label="Sections"
       >
         <TabButton on={tab === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => setTab('moxy')} />
         <TabButton on={tab === 'tasks' || tab === 'inspect'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
+        {learnPreview && <TabButton on={tab === 'learn'} icon={<BookOpen />} label="Learn" onClick={() => setTab('learn')} />}
         <TabButton on={tab === 'quota'} icon={<Gauge />} label="Quota" onClick={() => setTab('quota')} />
         <TabButton on={tab === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setTab('settings')} />
       </nav>
