@@ -42,6 +42,22 @@ export function Conversation({
     if (pinned.current && stream.current) stream.current.scrollTop = stream.current.scrollHeight
   }, [entries])
 
+  useLayoutEffect(() => {
+    const element = stream.current
+    if (!element) return
+    let visible = false
+    const observer = new ResizeObserver(() => {
+      const nextVisible = element.clientHeight > 0 && element.clientWidth > 0
+      if (nextVisible && (!visible || pinned.current)) {
+        pinned.current = true
+        element.scrollTop = element.scrollHeight
+      }
+      visible = nextVisible
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   const act = reportingTo(onError)
 
   return (

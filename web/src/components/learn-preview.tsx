@@ -3,117 +3,9 @@ import { useState } from 'react'
 import type { LeaderSettings } from '@contracts/api'
 import { Composer } from '@/components/composer'
 import { LocalMessageAttachment } from '@/components/attachments'
-import { customTrack, samples } from '@/components/learn-preview-data'
 import type { PreviewTrack } from '@/components/learn-preview-data'
 const button =
   'rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
-
-export function LearnList({
-  selected,
-  onSelect,
-  tracks,
-  onCreate,
-}: {
-  selected: string | null
-  onSelect: (track: string) => void
-  tracks: PreviewTrack[]
-  onCreate: (track: PreviewTrack) => void
-}) {
-  const [creating, setCreating] = useState(false)
-  const [goal, setGoal] = useState('')
-  const [background, setBackground] = useState('')
-  const [source, setSource] = useState('')
-  const [model, setModel] = useState('Preview model')
-  return (
-    <div className="border-b p-3 text-sm">
-      <div className="mb-3 flex items-center justify-between">
-        <strong>
-          Learn <span className="ml-1 text-xs font-normal text-muted-foreground">Preview</span>
-        </strong>
-        <button className={button} onClick={() => setCreating(!creating)} type="button">
-          {creating ? 'Cancel' : '+ New track'}
-        </button>
-      </div>
-      {creating ? (
-        <form
-          className="space-y-3"
-          onSubmit={event => {
-            event.preventDefault()
-            if (goal.trim()) {
-              const track = customTrack(goal.trim(), background.trim(), source.trim(), model)
-              onCreate(track)
-              onSelect(track.id)
-              setGoal('')
-              setBackground('')
-              setSource('')
-              setCreating(false)
-            }
-          }}
-        >
-          <label className="block">
-            Goal
-            <textarea
-              required
-              value={goal}
-              onChange={event => setGoal(event.target.value)}
-              className="mt-1 w-full rounded-md border bg-background p-2"
-            />
-          </label>
-          <label className="block">
-            Background <span className="text-muted-foreground">(optional)</span>
-            <textarea
-              value={background}
-              onChange={event => setBackground(event.target.value)}
-              className="mt-1 w-full rounded-md border bg-background p-2"
-            />
-          </label>
-          <label className="block">
-            Source <span className="text-muted-foreground">(optional)</span>
-            <input
-              value={source}
-              onChange={event => setSource(event.target.value)}
-              placeholder="Title or link"
-              className="mt-1 w-full rounded-md border bg-background p-2"
-            />
-          </label>
-          <label className="block">
-            Model
-            <select
-              value={model}
-              onChange={event => setModel(event.target.value)}
-              className="mt-1 w-full rounded-md border bg-background p-2"
-            >
-              <option>Preview model</option>
-              <option>Preview model · lighter</option>
-            </select>
-          </label>
-          <button className="rounded-md bg-foreground px-3 py-2 text-background" type="submit">
-            Create track
-          </button>
-        </form>
-      ) : (
-        <>
-          <p className="mt-2 text-xs text-warning">Due review</p>
-          <button className={`${button} w-full`} onClick={() => onSelect('review')} type="button">
-            Bayes’ rule · Recall
-          </button>
-          <p className="mt-3 text-xs text-muted-foreground">Active tracks</p>
-          {[...samples, ...tracks].map(track => (
-            <button
-              aria-current={selected === track.id || undefined}
-              className={`${button} w-full ${selected === track.id ? 'bg-accent' : ''}`}
-              key={track.id}
-              onClick={() => onSelect(track.id)}
-              type="button"
-            >
-              {track.title}
-            </button>
-          ))}
-        </>
-      )}
-    </div>
-  )
-}
 
 export function LearnPane({
   track,
@@ -142,7 +34,7 @@ export function LearnPane({
     setMessages(current => [...current, { learner: text, files, reply }])
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Learning conversation" className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
         <button type="button" className={button} onClick={onBack}>
           Back to tracks
@@ -277,7 +169,7 @@ export function LearnPane({
         </p>
       )}
       <Composer leader={leader} running={false} offline={false} onError={setError} preview={{ onSend: send }} />
-    </div>
+    </section>
   )
 }
 
