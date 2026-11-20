@@ -1,5 +1,5 @@
 import { ArrowUp, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import type { LeaderSettings } from '@contracts/api'
@@ -24,16 +24,21 @@ import { cn } from '@/lib/utils'
 type Choice = { value: string | null; label: string }
 
 export function Composer({
-  leader,
+  leader: actualLeader,
   running,
   offline,
   onError,
+  preview,
 }: {
   leader: LeaderSettings
   running: boolean
   offline: boolean
   onError: (message: string) => void
+  preview?: { onSend: (text: string, files: File[]) => void }
 }) {
+  const messageId = useId()
+  const [previewLeader, setPreviewLeader] = useState(actualLeader)
+  const leader = preview ? previewLeader : actualLeader
   const [text, setText] = useState('')
   const [files, setFiles] = useState<{ id: number; file: File }[]>([])
   const [sending, setSending] = useState(false)
@@ -42,7 +47,10 @@ export function Composer({
   const nextFileId = useRef(0)
   const uploaded = useRef(new WeakMap<File, string>())
   const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
-  const catalog = useFetched(signal => (offline ? Promise.resolve(null) : api.models(leader.engine, signal)), [leader.engine, offline])
+  const catalog = useFetched(
+    signal => (offline || preview ? Promise.resolve(null) : api.models(leader.engine, signal)),
+    [leader.engine, offline, !!preview],
+  )
   const models = catalog.data?.engine === leader.engine ? catalog.data.models : []
   const selectedModel =
     models.find(model => model.id === leader.model) ?? (leader.model === null ? models.find(model => model.isDefault) : undefined)
@@ -70,6 +78,15 @@ export function Composer({
   const submit = async () => {
     if (stopping) return void act(() => api.stop())
     if (empty || offline || sending) return
+    if (preview) {
+      preview.onSend(
+        text.trim(),
+        files.map(item => item.file),
+      )
+      setText('')
+      setFiles([])
+      return
+    }
     setSending(true)
     await act(async () => {
       const message = text.trim()
@@ -142,12 +159,12 @@ export function Composer({
             >
               <Plus />
             </button>
-            <label className="sr-only" htmlFor="message">
-              Message Moxy
+            <label className="sr-only" htmlFor={messageId}>
+              {preview ? 'Message Learn' : 'Message Moxy'}
             </label>
             <textarea
               ref={textarea}
-              id="message"
+              id={messageId}
               rows={1}
               className="block max-h-50 min-h-10 w-full min-w-0 resize-none bg-transparent py-2 text-foreground outline-none field-sizing-content placeholder:text-muted-foreground max-md:text-base"
               value={text}
@@ -181,6 +198,7 @@ export function Composer({
           </div>
         </div>
         <div className="mt-1.5 flex items-center justify-end gap-0.5 text-xs">
+          {preview && <span className="mr-auto text-muted-foreground">Scripted preview</span>}
           <Picker
             label="Next-turn orchestrator"
             trigger={<EngineIcon engine={leader.engine} className="size-3.5" />}
@@ -190,7 +208,11 @@ export function Composer({
             disabled={offline}
             icon={value => value && <EngineIcon engine={value as LeaderSettings['engine']} className="size-3.5" />}
             onChange={engine => {
-              if (engine) void act(() => api.configure({ engine: engine as LeaderSettings['engine'], model: null, effort: null }))
+              if (engine) {
+                const settings = { engine: engine as LeaderSettings['engine'], model: null, effort: null }
+                if (preview) setPreviewLeader(settings)
+                else void act(() => api.configure(settings))
+              }
             }}
           />
           <Picker
@@ -203,7 +225,11 @@ export function Composer({
             )}
             value={leader.model}
             disabled={offline}
-            onChange={model => void act(() => api.configure({ engine: leader.engine, model, effort: null }))}
+            onChange={model => {
+              const settings = { engine: leader.engine, model, effort: null }
+              if (preview) setPreviewLeader(settings)
+              else void act(() => api.configure(settings))
+            }}
           />
           <Picker
             label="Next-turn effort"
@@ -215,7 +241,11 @@ export function Composer({
             )}
             value={leader.effort}
             disabled={offline}
-            onChange={effort => void act(() => api.configure({ engine: leader.engine, model: leader.model, effort }))}
+            onChange={effort => {
+              const settings = { engine: leader.engine, model: leader.model, effort }
+              if (preview) setPreviewLeader(settings)
+              else void act(() => api.configure(settings))
+            }}
           />
         </div>
         {(catalog.error || catalog.data?.error) && (

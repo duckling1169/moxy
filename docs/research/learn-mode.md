@@ -167,22 +167,22 @@ between turns. No automatic model spend or multi-agent grading pipeline.
 
 ## UI: direct learning conversation
 
-Add Learn to `web/src/components/sidebar.tsx`: due reviews first, then active
-tracks grouped by optional tag (untagged together), and `+ New track`.
+Place selectable Moxy and Learn navigation in the top bar. Moxy opens the main
+conversation; Learn opens the learning surface with due reviews, active tracks,
+and `+ New track`.
 The form asks for goal, optional background/tag/source attachment, and engine,
 model and effort from the existing catalog. Suggest a short editable title.
-Do not duplicate Learn workers under Standalone workers.
+Show learning agents in the existing status and Standalone workers groups, with
+a recognizable Learn icon. Selecting one opens its learning conversation.
 
 Extend `web/src/lib/selection.ts` with a Learn selection. In `App.tsx`, selecting
-a track opens a Learn pane directly in the inspector column, without a Moxy turn.
-Reuse the inspector shell from `inspector.tsx`; compose a Learn-specific chat
+a track opens a Learn pane directly, without a Moxy turn. Compose a Learn-specific chat
 instead of `inspector-worker.tsx`'s “Moxy asked”, reverse-ordered turns and Changes
 tab. Show chronological learner/tutor messages, stop, failed-turn retry and an
 attachment composer using existing Markdown/upload components.
 
-The existing sidebar can be on either side. Keep that preference; the Learn pane
-uses the right column in the default layout and the existing inspector position
-when mirrored. Add a clearly labeled Focus toggle that hides Moxy's conversation
+The existing sidebar can be on either side. Keep that preference. Add a clearly
+labeled Focus toggle that hides Moxy's conversation
 and expands Learn to available width; leave a visible Exit focus control. Focus
 does not stop ongoing coding work or send anything to the leader.
 
@@ -191,10 +191,14 @@ due-review count, Reference and Misconceptions links. Use distinct color plus te
 icons for states. Clicking a chip shows its evidence and offers the next probe;
 it never grants mastery. Keep this strip compact and keyboard accessible.
 
-Add a dedicated Learn mobile tab to `App.tsx`'s current four-tab navigation.
-It opens the track list or selected track with Back to tracks, the same compact
-strip, and thumb-friendly chat/composer. Avoid a narrow desktop inspector on mobile.
+Use the same top navigation on mobile, with Back to tracks, the same compact
+strip, and thumb-friendly shared chat composer.
 Preserve drafts across tab changes; disable writes offline and show errors in Learn.
+
+Encourage tutors to choose diagrams, Mermaid, charts or interactive examples when
+they help understanding, state assumptions and verify numerical examples. The
+scripted preview demonstrates code-native charts; Mermaid rendering is a separate
+future capability and must not introduce unsafe HTML or remote execution.
 
 Reviews appear as badges without coding inbox entries. On opening a due node,
 start a fresh native learning session seeded with the recall question and minimal

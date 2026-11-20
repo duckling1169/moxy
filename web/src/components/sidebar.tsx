@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BookOpen } from 'lucide-react'
 
 import type { Task, Worker } from '@contracts/api'
 import { modelFamily, sharedFamily } from '@contracts/engines'
@@ -9,6 +10,7 @@ import type { RowTone, TaskStage } from '@/lib/status'
 import type { Selection } from '@/lib/selection'
 import { ghost, row, rowLabel, rows } from '@/lib/styles'
 import { cn } from '@/lib/utils'
+import type { PreviewTrack } from '@/components/learn-preview-data'
 
 const STAGES: TaskStage[] = ['working', 'reviewing', 'done']
 
@@ -17,11 +19,17 @@ export function Sidebar({
   workers,
   selection,
   onSelect,
+  learnTracks,
+  selectedLearn,
+  onSelectLearn,
 }: {
   tasks: Task[]
   workers: Worker[]
   selection: Selection | null
   onSelect: (selection: Selection) => void
+  learnTracks: PreviewTrack[]
+  selectedLearn: string | null
+  onSelectLearn: (id: string) => void
 }) {
   const byTask = workersByTask(workers)
   const standaloneWorkers = workers.filter(worker => !worker.taskId)
@@ -49,8 +57,8 @@ export function Sidebar({
           </Section>
         )
       })}
-      {standaloneWorkers.length > 0 && (
-        <Section id="standalone-workers" label="Standalone workers" count={standaloneWorkers.length}>
+      {(standaloneWorkers.length > 0 || learnTracks.length > 0) && (
+        <Section id="standalone-workers" label="Standalone workers" count={standaloneWorkers.length + learnTracks.length}>
           {standaloneWorkers.map(worker => (
             <Row
               key={worker.id}
@@ -60,6 +68,17 @@ export function Sidebar({
               tone={rowTone(worker.status)}
               selected={selection?.kind === 'worker' && selection.id === worker.id}
               onOpen={() => onSelect({ kind: 'worker', id: worker.id })}
+            />
+          ))}
+          {learnTracks.map(track => (
+            <Row
+              key={track.id}
+              label={track.title}
+              tip={`${track.title} · Learn preview`}
+              icon={<BookOpen className="size-4 shrink-0" />}
+              tone={null}
+              selected={selectedLearn === track.id}
+              onOpen={() => onSelectLearn(track.id)}
             />
           ))}
         </Section>
