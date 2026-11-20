@@ -1,5 +1,68 @@
 import { expect, test } from '@playwright/test'
 
+test('fresh recall withholds help until a learner attempt', async ({ page }) => {
+  await page.goto('/?preview=learn')
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  await pane.getByRole('button', { name: /Bayes.*Recall/ }).click()
+  await expect(pane.getByText('Fresh recall')).toBeVisible()
+  await expect(pane.getByRole('region', { name: 'Bayes probability example' })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'Reference' })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'Misconceptions' })).toHaveCount(0)
+  await expect(pane.getByLabel('Concept frontier')).toHaveCount(0)
+  await page.screenshot({ path: `test-results/recall-${test.info().project.name}.png` })
+  await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I think the prior matters.')
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane.getByText('Sample feedback')).toBeVisible()
+  await expect(pane.getByRole('region', { name: 'Bayes probability example' })).toBeVisible()
+  await expect(pane.getByRole('button', { name: 'Reference' })).toBeVisible()
+})
+
+test('Moxy home clears the previously selected inspector', async ({ page }, testInfo) => {
+  await page.goto('/?preview=learn')
+  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  if (testInfo.project.name === 'desktop') await expect(page.getByRole('button', { name: 'Show inspector' })).toBeDisabled()
+  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+  await page.screenshot({ path: `test-results/home-${testInfo.project.name}.png` })
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
+    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+  }
+})
+
+test('custom tracks with duplicate goals retain distinct context and topic', async ({ page }) => {
+  await page.goto('/?preview=learn')
+  await page.getByRole('button', { name: 'Learn', exact: true }).click()
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  for (const background of ['First background', 'Second background']) {
+    await pane.getByRole('button', { name: '+ New track' }).click()
+    await pane.getByLabel('Goal', { exact: true }).fill('Learn pottery')
+    await pane.getByLabel(/Background/).fill(background)
+    await pane.getByLabel(/Source/).fill('Clay notes')
+    await pane.getByRole('button', { name: 'Create track' }).click()
+    await expect(pane.getByText(background)).toBeVisible()
+    await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I am unsure')
+    await pane.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(pane.getByText('Sample feedback')).toBeVisible()
+    await expect(pane.getByText(/transition matrix|Steady distribution/i)).toHaveCount(0)
+    await pane.getByRole('button', { name: 'Back to tracks' }).click()
+  }
+  const tracks = pane.getByRole('button', { name: 'Learn pottery', exact: true })
+  await expect(tracks).toHaveCount(2)
+  await tracks.first().click()
+  await expect(pane.getByText('First background')).toBeVisible()
+  await expect(pane.getByText('Clay notes')).toBeVisible()
+})
+
 test('top navigation opens Learn and returns home from settings and focus', async ({ page }, testInfo) => {
   await page.goto('/?preview=learn')
   if (testInfo.project.name === 'desktop') {

@@ -135,6 +135,7 @@ export function LearnPane({
   const [error, setError] = useState('')
   const [messages, setMessages] = useState<{ learner: string; files: File[]; reply: string }[]>([])
   const isMain = track.id === 'markov'
+  const showHelp = !review || messages.length > 0
   function send(text: string, files: File[]) {
     const unsure = /don.t know|no idea|unsure/i.test(text)
     const reply = unsure ? track.foothold : track.next
@@ -174,48 +175,52 @@ export function LearnPane({
               Model: <span className="text-muted-foreground">{track.model}</span>
             </p>
           )}
-          <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
-            {track.concepts.map(item => (
-              <button
-                type="button"
-                key={item.name}
-                onClick={() => setConcept(concept === item.name ? '' : item.name)}
-                className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
-              >
-                {item.name} · {item.state}
-              </button>
-            ))}
-          </div>
-          {concept && (
-            <div className="mt-3 rounded-md border p-3 text-sm">
-              <strong>Evidence</strong>
-              <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
-            </div>
-          )}
-          <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
-            <button
-              className="underline underline-offset-4"
-              onClick={() => setPanel(panel === 'Reference' ? '' : 'Reference')}
-              type="button"
-            >
-              Reference
-            </button>
-            <button
-              className="underline underline-offset-4"
-              onClick={() => setPanel(panel === 'Misconceptions' ? '' : 'Misconceptions')}
-              type="button"
-            >
-              Misconceptions
-            </button>
-          </div>
-          {panel && (
-            <div className="mt-4 text-sm">
-              <strong>{panel}</strong>
-              <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
-            </div>
+          {showHelp && (
+            <>
+              <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
+                {track.concepts.map(item => (
+                  <button
+                    type="button"
+                    key={item.name}
+                    onClick={() => setConcept(concept === item.name ? '' : item.name)}
+                    className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
+                  >
+                    {item.name} · {item.state}
+                  </button>
+                ))}
+              </div>
+              {concept && (
+                <div className="mt-3 rounded-md border p-3 text-sm">
+                  <strong>Evidence</strong>
+                  <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
+                </div>
+              )}
+              <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
+                <button
+                  className="underline underline-offset-4"
+                  onClick={() => setPanel(panel === 'Reference' ? '' : 'Reference')}
+                  type="button"
+                >
+                  Reference
+                </button>
+                <button
+                  className="underline underline-offset-4"
+                  onClick={() => setPanel(panel === 'Misconceptions' ? '' : 'Misconceptions')}
+                  type="button"
+                >
+                  Misconceptions
+                </button>
+              </div>
+              {panel && (
+                <div className="mt-4 text-sm">
+                  <strong>{panel}</strong>
+                  <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
+                </div>
+              )}
+            </>
           )}
           <div className="space-y-5 py-6 text-[15px] leading-[1.6]">
-            {track.id === 'bayes' && <BayesVisualization />}
+            {showHelp && track.id === 'bayes' && <BayesVisualization />}
             {review ? (
               <>
                 <p>{track.reviewQuestion}</p>

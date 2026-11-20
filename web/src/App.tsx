@@ -62,15 +62,22 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
-  const inspecting = selection !== null && inspectorOpen
+  const inspecting = !learning && selection !== null && inspectorOpen
   const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
   const selectLearn = (id: string) => {
     setLearnTrack(id)
     setLearning(true)
     setSelection(null)
     setView('conversation')
-    setInspectorOpen(true)
     setTab('learn')
+  }
+  const home = () => {
+    setLearning(false)
+    setLearnTrack(null)
+    setSelection(null)
+    setFocus(false)
+    setView('conversation')
+    setTab('moxy')
   }
   const select = (next: Selection) => {
     setLearnTrack(null)
@@ -102,12 +109,7 @@ export function App() {
         connection={connection}
         learnPreview={learnPreview}
         learning={learning && view === 'conversation'}
-        onMoxy={() => {
-          setLearning(false)
-          setFocus(false)
-          setView('conversation')
-          setTab('moxy')
-        }}
+        onMoxy={home}
         onLearn={() => {
           setLearning(true)
           setLearnTrack(null)
@@ -119,7 +121,7 @@ export function App() {
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         inspectorOpen={inspecting}
-        canInspect={selection !== null || learnTrack !== null}
+        canInspect={!learning && selection !== null}
         onToggleInspector={() => {
           if (inspectorOpen) setFocus(false)
           setInspectorOpen(!inspectorOpen)
@@ -227,17 +229,7 @@ export function App() {
         className={cn('grid flex-none border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden', 'grid-cols-4')}
         aria-label="Sections"
       >
-        <TabButton
-          on={tab === 'moxy' || tab === 'learn'}
-          icon={<MessageSquare />}
-          label="Moxy"
-          onClick={() => {
-            setLearning(false)
-            setFocus(false)
-            setView('conversation')
-            setTab('moxy')
-          }}
-        />
+        <TabButton on={tab === 'moxy' || tab === 'learn'} icon={<MessageSquare />} label="Moxy" onClick={home} />
         <TabButton on={tab === 'tasks' || tab === 'inspect'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
         <TabButton on={tab === 'quota'} icon={<Gauge />} label="Quota" onClick={() => setTab('quota')} />
         <TabButton on={tab === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setTab('settings')} />

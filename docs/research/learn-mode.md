@@ -179,7 +179,7 @@ Extend `web/src/lib/selection.ts` with a Learn selection. In `App.tsx`, selectin
 a track opens a Learn pane directly, without a Moxy turn. Compose a Learn-specific chat
 instead of `inspector-worker.tsx`'s “Moxy asked”, reverse-ordered turns and Changes
 tab. Show chronological learner/tutor messages, stop, failed-turn retry and an
-attachment composer using existing Markdown/upload components.
+the same Composer used by Moxy, with learning-specific transport and settings.
 
 The existing sidebar can be on either side. Keep that preference. Add a clearly
 labeled Focus toggle that hides Moxy's conversation
@@ -200,7 +200,9 @@ they help understanding, state assumptions and verify numerical examples. The
 scripted preview demonstrates code-native charts; Mermaid rendering is a separate
 future capability and must not introduce unsafe HTML or remote execution.
 
-Reviews appear as badges without coding inbox entries. On opening a due node,
+Reviews appear as badges without coding inbox entries. Withhold answer-revealing
+visualizations, references, misconceptions and concept evidence until the learner
+commits an attempt. On opening a due node,
 start a fresh native learning session seeded with the recall question and minimal
 goal context, withholding reference text and prior answers until the attempt.
 After transfer, schedule at >=24h; successful reviews use simple 3/7/14/30-day
