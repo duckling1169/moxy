@@ -1,175 +1,209 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import type { LeaderSettings } from '@contracts/api'
+import type { ConversationEntry, LeaderSettings } from '@contracts/api'
 import { Composer } from '@/components/composer'
-import { LocalMessageAttachment } from '@/components/attachments'
-import type { PreviewTrack } from '@/components/learn-preview-data'
-const button =
-  'rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
+import { Conversation } from '@/components/conversation'
+import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/components/learn-preview-data'
+import type { Topic } from '@/components/learn-preview-data'
+import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
+import { TopicGraph } from '@/components/topic-graph'
+import { useStoredState } from '@/lib/stored'
+import { ghost } from '@/lib/styles'
+import { cn } from '@/lib/utils'
 
-export function LearnPane({
-  track,
-  review,
-  focus,
-  onFocus,
-  onBack,
-  leader,
-}: {
-  track: PreviewTrack
-  review: boolean
-  focus: boolean
-  onFocus: () => void
-  onBack: () => void
-  leader: LeaderSettings
-}) {
-  const [concept, setConcept] = useState('')
-  const [panel, setPanel] = useState('')
-  const [error, setError] = useState('')
-  const [messages, setMessages] = useState<{ learner: string; files: File[]; reply: string }[]>([])
-  const isMain = track.id === 'markov'
-  const showHelp = !review || messages.length > 0
-  function send(text: string, files: File[]) {
-    const unsure = /don.t know|no idea|unsure/i.test(text)
-    const reply = unsure ? track.foothold : track.next
-    setMessages(current => [...current, { learner: text, files, reply }])
+export function LearnPreview({ leader }: { leader: LeaderSettings }) {
+  const [topics, setTopics] = useState(initialTopics)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<string[]>(['home'])
+  const [mode, setMode] = useState<'graph' | 'list'>('graph')
+  const [query, setQuery] = useState('')
+  const [hidden, setHidden] = useStoredState<'map' | 'chat' | ''>('preview:learn:hidden', value =>
+    value === 'map' || value === 'chat' ? value : '',
+  )
+  const split = useColumnWidth('preview:learn:split', 67, 20, 85)
+  const container = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(600)
+  useEffect(() => {
+    const element = container.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setHeight(element.clientHeight))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const select = (id: string) => {
+    setSelected(id)
+    setSessions(current => (current.includes(id) ? current : [...current, id]))
+    if (hidden === 'chat') setHidden('')
   }
+  const create = (text: string) => {
+    const result = topicRequest(text, topics)
+    if (result.added.length) setTopics(current => [...current, ...result.added])
+    return result.reply
+  }
+  const active = selected ?? 'home'
   return (
-    <section aria-label="Learning conversation" className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <button type="button" className={button} onClick={onBack}>
-          Back to tracks
+    <div ref={container} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b px-3 py-1 text-xs">
+        <span className="mr-auto text-muted-foreground">{topics.length} topics</span>
+        <button type="button" className={ghost} onClick={() => setHidden(hidden === 'map' ? '' : 'map')}>
+          {hidden === 'map' ? 'Show map' : 'Hide map'}
         </button>
-        <span className="text-xs text-muted-foreground">Learn · Preview</span>
-        <span className="flex-1" />
-        <button type="button" className={`${button} max-md:hidden`} onClick={onFocus}>
-          {focus ? 'Exit focus' : 'Focus'}
+        <button type="button" className={ghost} onClick={() => setHidden(hidden === 'chat' ? '' : 'chat')}>
+          {hidden === 'chat' ? 'Show chat' : 'Hide chat'}
         </button>
-      </header>
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-[72ch]">
-          <h1 className="text-lg font-semibold">{track.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{track.goal}</p>
-          <p className={`mt-3 text-xs ${review ? 'text-warning' : 'text-muted-foreground'}`}>
-            {review ? 'Fresh recall' : 'Active practice'}
-          </p>
-          {track.background && (
-            <p className="mt-2 text-sm">
-              Background: <span className="text-muted-foreground">{track.background}</span>
-            </p>
-          )}
-          {track.source && (
-            <p className="mt-1 text-sm">
-              Source: <span className="text-muted-foreground">{track.source}</span>
-            </p>
-          )}
-          {track.model && (
-            <p className="mt-1 text-sm">
-              Model: <span className="text-muted-foreground">{track.model}</span>
-            </p>
-          )}
-          {showHelp && (
-            <>
-              <div className="mt-5 flex flex-wrap gap-2" aria-label="Concept frontier">
-                {track.concepts.map(item => (
+      </div>
+      <section
+        aria-label="Map pane"
+        className={cn('relative min-h-0 flex-col border-b', hidden === 'map' ? 'hidden' : 'flex')}
+        style={{
+          flex: hidden === 'chat' ? '1 1 0' : `0 0 ${split.width}%`,
+          maxHeight: hidden === 'chat' ? undefined : 'calc(100% - 230px)',
+        }}
+      >
+        <div className="flex shrink-0 items-center gap-1 px-3 py-1">
+          {(['graph', 'list'] as const).map(value => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              className={cn(ghost, 'px-2 text-sm', mode !== value && 'text-muted-foreground')}
+              onClick={() => setMode(value)}
+            >
+              {value === 'graph' ? 'Graph' : 'List'}
+            </button>
+          ))}
+          <span className="ml-auto text-xs text-muted-foreground">Score 0–100</span>
+        </div>
+        {mode === 'graph' ? (
+          <TopicGraph topics={topics} selected={selected} query={query} onSelect={select} />
+        ) : (
+          <ul aria-label="Topics" className="min-h-0 flex-1 overflow-auto px-3">
+            {topics
+              .filter(topic => matchesTopic(topic, query))
+              .sort((a, b) => a.title.localeCompare(b.title))
+              .map(topic => (
+                <li key={topic.id}>
                   <button
                     type="button"
-                    key={item.name}
-                    onClick={() => setConcept(concept === item.name ? '' : item.name)}
-                    className={`rounded-md border px-2.5 py-1.5 text-xs ${item.state === 'Current' ? 'border-foreground text-foreground' : 'text-muted-foreground'}`}
+                    className={cn(ghost, 'w-full gap-3 px-2 py-2 text-sm', selected === topic.id && 'bg-accent')}
+                    onClick={() => select(topic.id)}
                   >
-                    {item.name} · {item.state}
+                    <span data-topic-name className="min-w-0 flex-1 truncate text-left">
+                      {topic.title}
+                    </span>
+                    {topic.due && <span aria-label="Review due" title="Review due" className="size-1.5 rounded-full bg-warning" />}
+                    <span
+                      role="meter"
+                      aria-label={`${topic.title} score`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={topicScore(topic, topics)}
+                      className="h-1 w-16 overflow-hidden rounded-full bg-muted"
+                    >
+                      <span className="block h-full bg-foreground/60" style={{ width: `${topicScore(topic, topics)}%` }} />
+                    </span>
+                    <span className="w-6 text-right text-xs tabular-nums text-muted-foreground">{topicScore(topic, topics)}</span>
                   </button>
-                ))}
-              </div>
-              {concept && (
-                <div className="mt-3 rounded-md border p-3 text-sm">
-                  <strong>Evidence</strong>
-                  <p className="mt-1 text-muted-foreground">{track.concepts.find(item => item.name === concept)?.evidence}</p>
-                </div>
-              )}
-              <div className="mt-3 flex gap-3 border-b pb-4 text-sm">
-                <button
-                  className="underline underline-offset-4"
-                  onClick={() => setPanel(panel === 'Reference' ? '' : 'Reference')}
-                  type="button"
-                >
-                  Reference
-                </button>
-                <button
-                  className="underline underline-offset-4"
-                  onClick={() => setPanel(panel === 'Misconceptions' ? '' : 'Misconceptions')}
-                  type="button"
-                >
-                  Misconceptions
-                </button>
-              </div>
-              {panel && (
-                <div className="mt-4 text-sm">
-                  <strong>{panel}</strong>
-                  <p className="mt-1 text-muted-foreground">{panel === 'Reference' ? track.reference : track.misconceptions}</p>
-                </div>
-              )}
-            </>
-          )}
-          <div className="space-y-5 py-6 text-[15px] leading-[1.6]">
-            {showHelp && track.id === 'bayes' && <BayesVisualization />}
-            {review ? (
-              <>
-                <p>{track.reviewQuestion}</p>
-              </>
-            ) : isMain ? (
-              <>
-                <p>
-                  Imagine a system with two states. Each step, 80% of A stays in A and 20% moves to B. From B, 40% moves to A and 60% stays
-                  in B.
-                </p>
-                <div className="rounded-md border p-4 text-sm">
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <strong>A</strong>
-                    <span>A → B: 20%</span>
-                    <strong>B</strong>
-                    <span>B → A: 40%</span>
-                  </div>
-                  <p className="mt-2 text-muted-foreground">A → A: 80% &nbsp; · &nbsp; B → B: 60%</p>
-                </div>
-                <p>{track.question}</p>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Learner</p>
-                  <p>Some of it moves to B, but some can move back.</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Tutor</p>
-                  <p>Exactly. Both flows matter. What would have to be true of those flows when the distribution stops changing?</p>
-                </div>
-              </>
-            ) : (
-              <p>{track.question}</p>
+                </li>
+              ))}
+            {!topics.some(topic => matchesTopic(topic, query)) && (
+              <li className="p-3 text-sm text-muted-foreground">No matching topics.</li>
             )}
-            {messages.map((message, index) => (
-              <div className="space-y-4" key={index}>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Learner</p>
-                  <p>{message.learner}</p>
-                  {message.files.map((file, fileIndex) => (
-                    <LocalMessageAttachment key={fileIndex} file={file} />
-                  ))}
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Sample feedback</p>
-                  <p>{message.reply}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          </ul>
+        )}
+        <div className="shrink-0 px-3 py-2">
+          <input
+            type="search"
+            aria-label="Search topics"
+            placeholder="Search topics and tags"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            className="h-8 w-full rounded-md border bg-transparent px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
         </div>
-      </div>
+        {hidden === '' && (
+          <ResizeHandle
+            column={split}
+            edge="right"
+            axis="vertical"
+            extent={Math.max(1, height / 100)}
+            label="Resize map"
+            onCollapse={() => setHidden('map')}
+          />
+        )}
+      </section>
+      <section aria-label="Chat pane" className={cn('min-h-0 flex-1 flex-col', hidden === 'chat' ? 'hidden' : 'flex')}>
+        {sessions.map(id => (
+          <div key={id} className={cn('min-h-0 flex-1 flex-col', active === id ? 'flex' : 'hidden')}>
+            <TopicChat
+              topic={topics.find(topic => topic.id === id)}
+              topics={topics}
+              leader={leader}
+              onBack={() => setSelected(null)}
+              onCreate={create}
+            />
+          </div>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+function TopicChat({
+  topic,
+  topics,
+  leader,
+  onBack,
+  onCreate,
+}: {
+  topic: Topic | undefined
+  topics: Topic[]
+  leader: LeaderSettings
+  onBack: () => void
+  onCreate: (text: string) => string
+}) {
+  const [entries, setEntries] = useState(() => sampleHistory(topic, leader))
+  const [files, setFiles] = useState<Record<number, File[]>>({})
+  const [error, setError] = useState('')
+  const send = (text: string, attached: File[]) => {
+    const id = entries.length + 1
+    const user: ConversationEntry = {
+      type: 'user',
+      inboxId: id,
+      source: `preview-${id}`,
+      text,
+      at: new Date().toISOString(),
+      leaderTurnId: null,
+    }
+    setFiles(current => ({ ...current, [id]: attached }))
+    const reply = sampleReply(
+      topic ? `Let’s explore ${topic.title}. What would you predict in a small example, and why?` : onCreate(text),
+      id,
+      leader,
+    )
+    setEntries(current => [...current, user, reply])
+  }
+  return (
+    <>
+      <header className="flex shrink-0 items-center gap-2 px-4 py-1.5">
+        {topic && (
+          <button type="button" className={cn(ghost, 'shrink-0 text-xs')} onClick={onBack}>
+            Back to home
+          </button>
+        )}
+        <h1 className="min-w-0 truncate text-sm font-medium">{topic?.title ?? 'What do you want to learn?'}</h1>
+        {topic && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{topicScore(topic, topics)}/100</span>}
+      </header>
+      <Conversation entries={entries} offline={false} onError={setError} localFiles={files}>
+        {topic?.id === 'bayes' && <BayesVisualization />}
+      </Conversation>
       {error && (
         <p role="alert" className="px-4 text-xs text-destructive">
           {error}
         </p>
       )}
       <Composer leader={leader} running={false} offline={false} onError={setError} preview={{ onSend: send }} />
-    </section>
+    </>
   )
 }
 
