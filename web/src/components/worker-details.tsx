@@ -1,4 +1,3 @@
-import { Square } from 'lucide-react'
 import { useState } from 'react'
 
 import type { FileChange, Turn, Worker } from '@contracts/api'
@@ -15,6 +14,7 @@ import {
 import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { ComposerBox, StopIcon } from '@/components/ui/composer-box'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
@@ -24,7 +24,7 @@ import { patchLines } from '@/lib/diff'
 import { reportingTo } from '@/lib/errors'
 import { clockTime } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
-import { field, meta, stack, working } from '@/lib/styles'
+import { meta, stack, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const CHANGES_REFRESH_MS = 15_000
@@ -243,49 +243,57 @@ function FileSummary({ file }: { file: FileChange }) {
   )
 }
 
-const ACTIONS = 'flex items-center gap-2 border-t px-4 py-2.5'
+const ACTIONS = 'border-t px-4 py-2.5'
 
 function WorkerActions({ worker, offline, onError }: { worker: Worker; offline: boolean; onError: (message: string) => void }) {
   const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
   const act = reportingTo(onError)
-  if (worker.status === 'in_progress')
+  if (worker.status === 'in_progress') {
     return (
-      <div className={ACTIONS}>
-        <Button variant="outline" size="sm" disabled={offline} onClick={() => void act(() => api.stopWorker(worker.id))}>
-          <Square className="size-3" />
-          Stop
+      <div className={cn(ACTIONS, 'flex items-center justify-end')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="bg-muted text-foreground hover:bg-border [&_svg]:size-3.5"
+          disabled={offline}
+          onClick={() => void act(() => api.stopWorker(worker.id))}
+        >
+          <StopIcon />
+          Stop worker
         </Button>
-        <Text size="xs" tone="faint">
-          Next turn: {modelLine(worker)}
-        </Text>
       </div>
     )
-  const send = () => {
-    if (!text.trim()) return
-    void act(() => api.messageWorker(worker.id, text.trim()).then(() => setText('')))
+  }
+  const send = async () => {
+    const message = text.trim()
+    if (!message || offline || sending) return
+    setSending(true)
+    await act(async () => {
+      await api.messageWorker(worker.id, message)
+      setText('')
+    })
+    setSending(false)
   }
   return (
-    <form
-      className={ACTIONS}
-      onSubmit={event => {
-        event.preventDefault()
-        send()
-      }}
-    >
-      <label className="sr-only" htmlFor="worker-message">
-        Message this worker
-      </label>
-      <input
-        id="worker-message"
-        className={cn(field, 'flex-1 px-2.5 py-1.25')}
-        placeholder="Message this worker"
+    <div className={ACTIONS}>
+      <ComposerBox
+        testId="worker-message-box"
         value={text}
+        onChange={setText}
+        onSend={() => void send()}
+        canSend={text.trim() !== ''}
+        sending={sending}
         disabled={offline}
-        onChange={event => setText(event.target.value)}
+        label="Message this worker"
+        placeholder="Message this worker"
+        sendLabel="Send"
+        footer={
+          <Text as="div" size="2xs" tone="faint" className="mt-1 px-1 text-right">
+            {modelLine(worker)}
+          </Text>
+        }
       />
-      <Button variant="outline" size="sm" type="submit" disabled={offline || !text.trim()}>
-        Send
-      </Button>
-    </form>
+    </div>
   )
 }

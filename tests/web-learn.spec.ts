@@ -9,12 +9,9 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 test('Learn uses composer hints and shared icon controls', async ({ page }, testInfo) => {
   const pane = page.getByRole('region', { name: 'Learn preview' })
-  expect(
-    await pane
-      .getByRole('button', { name: 'Send', exact: true })
-      .locator('span')
-      .evaluate(element => getComputedStyle(element).backgroundColor),
-  ).toBe('rgb(74, 222, 128)')
+  expect(await pane.getByRole('button', { name: 'Send', exact: true }).evaluate(element => getComputedStyle(element).backgroundColor)).toBe(
+    'rgb(74, 222, 128)',
+  )
   await expect(pane.getByTestId('moxy-message')).toHaveCount(0)
   await expect(pane.getByText('Hi! What would you like to do?', { exact: true })).toHaveCount(0)
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'What do you want to learn about?')
