@@ -1,7 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
 import type { EngineUsage } from '../src/contracts/api.js'
@@ -60,6 +62,9 @@ function previewReply(message: string): string {
 }
 
 const home = await mkdtemp(join(tmpdir(), 'moxy-web-preview-'))
+const staticDir = join(home, 'static')
+await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { recursive: true })
+await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
 const leader = new PreviewLeader()
 let claudeReads = 0
 const usage = (engine: EngineUsage['engine'], usedPercent: number, stale = false): EngineUsage => ({
@@ -76,6 +81,7 @@ const usage = (engine: EngineUsage['engine'], usedPercent: number, stale = false
   ],
 })
 const moxy = await startMoxy({
+  staticDir,
   home,
   clawPort: await freePort(),
   mcpPort: await freePort(),

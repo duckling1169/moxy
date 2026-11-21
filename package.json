@@ -24,7 +24,9 @@
     "test:web": "playwright test",
     "dev": "tsx src/cli.ts",
     "web:build": "vite build --config web/vite.config.ts",
-    "web:preview": "npm run web:build && tsx scripts/web-preview.ts",
+    "web:preview": "npm run web:build && npm run preview:build && tsx scripts/web-preview.ts",
+    "preview:build": "tsx scripts/preview-build.ts",
+    "preview:publish": "tsx scripts/preview-publish.ts",
     "check:workers": "tsx scripts/check-workers.ts"
   },
   "dependencies": {

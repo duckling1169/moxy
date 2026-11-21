@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test'
+import { isMobile } from './viewport.js'
+
+test('remote preview starts in Learn and keeps all actions local', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('moxy:theme', 'light')
+    localStorage.setItem('moxy:sidebar-side', 'right')
+  })
+  const requests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url())
+  })
+  await page.goto('/preview/index.html?preview=learn')
+  await expect(page.getByRole('region', { name: 'Learn preview' })).toBeVisible()
+  await expect(page.getByLabel('Preview build')).toContainText('Preview')
+  await page.screenshot({ path: `test-results/sandbox-learn-${testInfo.project.name}.png` })
+  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await page.getByPlaceholder("What's up?").fill('Only local')
+  await page
+    .getByTestId('message-box')
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'local.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('local'),
+    })
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByTestId('user-message').getByText('Only local')).toBeVisible()
+  await expect(page.getByRole('link', { name: /local.txt/ })).toHaveAttribute('href', /^blob:/)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByLabel('Quota refresh minutes').fill('0')
+  await page.getByRole('button', { name: 'Save quota timer' }).click()
+  await expect(page.getByText('Automatic refresh is off.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await page.getByRole('radio', { name: 'Left', exact: true }).click()
+  expect(await page.evaluate(() => [localStorage.getItem('moxy:theme'), localStorage.getItem('moxy:sidebar-side')])).toEqual([
+    'light',
+    'right',
+  ])
+  await page.getByRole('button', { name: 'Refresh notification status' }).click()
+  await expect(page.getByText('Notifications are unavailable in Preview.')).toBeVisible()
+  if (isMobile(page)) await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  else await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await page.getByRole('button', { name: /Sample feature/ }).click()
+  await page.getByRole('button', { name: /Sample worker/ }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('unavailable in Preview')
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  await page.getByRole('tab', { name: 'Turns' }).click()
+  expect(requests).toEqual([])
+  await page.reload()
+  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await expect(page.getByText('Only local', { exact: true })).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test('preview assets and deep links are prefix safe with connection blocking CSP', async ({ page, request }) => {
+  const response = await page.goto('/preview/index.html?preview=learn&task=sample-task')
+  expect(response!.status()).toBe(200)
+  await expect(page.getByText('Review a sample feature on your phone.')).toBeVisible()
+  const assets = await page
+    .locator('script[src],link[href]')
+    .evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? node.getAttribute('href')!))
+  for (const asset of assets) {
+    expect(asset).toMatch(/^\/preview\/assets\//)
+    expect((await request.get(asset)).status()).toBe(200)
+  }
+  expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("connect-src 'none'")
+  expect(
+    await page.evaluate(async () => {
+      try {
+        await fetch('/api/state')
+        return false
+      } catch {
+        return true
+      }
+    }),
+  ).toBe(true)
+})
+
+test('Learn preview remains usable at short and tall phone sizes', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile')
+  await page.goto('/preview/index.html?preview=learn')
+  const pane = page.getByRole('region', { name: 'Learn preview' })
+  for (const size of [
+    { width: 360, height: 640 },
+    { width: 390, height: 852 },
+    { width: 390, height: 946 },
+  ]) {
+    await page.setViewportSize(size)
+    await expect(pane.getByRole('button', { name: '+ New track', exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
+    await page.screenshot({ path: `test-results/sandbox-learn-${size.width}-${size.height}.png` })
+  }
+  await pane.getByRole('button', { name: /Understanding Bayes/ }).click()
+  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeVisible()
+  await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I predict the prior matters.')
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane.getByText('I predict the prior matters.', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/sandbox-learn-conversation.png' })
+})

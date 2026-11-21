@@ -50,6 +50,7 @@ export function notificationBrowser(): NotificationBrowser {
 }
 
 export function notificationProblem(browser: NotificationBrowser): string | null {
+  if ((import.meta as ImportMeta & { env?: { MODE?: string } }).env?.MODE === 'sandbox') return 'Notifications are unavailable in Preview.'
   if (!browser.secure) return 'Open Moxy through its HTTPS tailnet address to receive notifications.'
   if (browser.appleMobile && !browser.standalone)
     return 'On iPhone and iPad, use Share → Add to Home Screen, then open Moxy from your Home Screen.'

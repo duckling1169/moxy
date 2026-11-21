@@ -32,6 +32,7 @@ export function Conversation({
 }) {
   const stream = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const measuredSize = useRef({ width: 0, height: 0 })
   const turns = new Map(entries.flatMap(entry => (entry.type === 'moxy' ? [[entry.turn.id, entry.turn] as const] : [])))
   const lastUserOfTurn = new Map<number, number>()
   for (const entry of entries)
@@ -48,6 +49,7 @@ export function Conversation({
     let visible = false
     const observer = new ResizeObserver(() => {
       const nextVisible = element.clientHeight > 0 && element.clientWidth > 0
+      measuredSize.current = { width: element.clientWidth, height: element.clientHeight }
       if (nextVisible && (!visible || pinned.current)) {
         pinned.current = true
         element.scrollTop = element.scrollHeight
@@ -66,6 +68,7 @@ export function Conversation({
       className="flex-1 overflow-auto px-7 pt-7 pb-3 max-md:px-4 max-md:pt-5 max-md:pb-2"
       onScroll={event => {
         const element = event.currentTarget
+        if (element.clientHeight !== measuredSize.current.height || element.clientWidth !== measuredSize.current.width) return
         pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40
       }}
     >

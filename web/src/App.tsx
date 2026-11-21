@@ -21,11 +21,13 @@ import { useStoredFlag, useStoredState } from '@/lib/stored'
 import { useTheme } from '@/lib/theme'
 import { composerGutter, ghost, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
+import { PreviewBanner } from '@/preview/banner'
 
 export type Side = 'left' | 'right'
 type MobileTab = 'moxy' | 'tasks' | 'settings' | 'inspect' | 'quota' | 'learn'
 
 const ERROR_SHOWN_MS = 6000
+const sandbox = import.meta.env.MODE === 'sandbox'
 
 export function App() {
   const { snapshot, connection, denial } = useLiveState()
@@ -41,14 +43,14 @@ export function App() {
   const inspectorWidth = useColumnWidth('inspector', 400, 320, 640)
   const [selection, setSelection] = useState<Selection | null>(linkedTask ? { kind: 'task', id: linkedTask } : null)
   const [view, setView] = useState<'conversation' | 'settings'>('conversation')
-  const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : 'moxy')
+  const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : sandbox ? 'learn' : 'moxy')
   const [error, setError] = useState<string | null>(null)
-  const [learnPreview] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'learn')
+  const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
   const [learnTrack, setLearnTrack] = useState<string | null>(null)
   const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
   const [learnSessions, setLearnSessions] = useState<string[]>([])
   const [focus, setFocus] = useState(false)
-  const [learning, setLearning] = useState(false)
+  const [learning, setLearning] = useState(sandbox && !linkedTask)
 
   useEffect(() => {
     if (linkedTask) setInspectorOpen(true)
@@ -107,6 +109,7 @@ export function App() {
 
   return (
     <div className={cn('flex h-full flex-col', learnPreview && 'dark bg-background text-foreground')} data-offline={offline || undefined}>
+      {sandbox && <PreviewBanner error={error} />}
       <Header
         host={snapshot.host}
         connection={connection}
@@ -163,7 +166,7 @@ export function App() {
           className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation' && !learning, tab === 'moxy'))}
         >
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
-          {error && (
+          {error && !sandbox && (
             <div className={cn(composerGutter, 'pt-1.5')} role="alert">
               <div className={cn(readingColumn, 'text-xs text-destructive')}>{error}</div>
             </div>
@@ -236,7 +239,7 @@ export function App() {
         )}
       </div>
       <nav
-        className={cn('grid flex-none border-t bg-card pt-1 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden', 'grid-cols-4')}
+        className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-[max(4px,var(--app-bottom-inset,var(--app-safe-bottom)))] md:hidden"
         aria-label="Sections"
       >
         <TabButton on={tab === 'moxy' || tab === 'learn'} icon={<MessageSquare />} label="Moxy" onClick={home} />
