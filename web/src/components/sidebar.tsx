@@ -40,7 +40,7 @@ export function Sidebar({
                   key={task.id}
                   label={task.title}
                   tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
-                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={status === 'in_progress'} />}
+                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={hasActiveWorker} />}
                   tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
                   selected={selection?.kind === 'task' && selection.id === task.id}
                   onOpen={() => onSelect({ kind: 'task', id: task.id })}

@@ -23,7 +23,7 @@ export function TaskInspector({ id, ...props }: InspectorProps & { id: string })
     <>
       <Head title={task.title} {...props}>
         <div className={SUBTITLE}>
-          <WorkerIcon engine={sharedEngine(workers)} running={task.status === 'in_progress'} small />
+          <WorkerIcon engine={sharedEngine(workers)} running={workers.some(worker => worker.status === 'in_progress')} small />
           <span>{TASK_STATUS_LABELS[task.status]}</span>
           {task.repoRoot && (
             <>
