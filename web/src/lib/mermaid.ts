@@ -3,6 +3,8 @@ import type { Mermaid } from 'mermaid'
 export type MermaidResult = { ok: true; svg: string } | { ok: false; error: string }
 
 const MAX_CACHE_ENTRIES = 200
+const MAX_DIAGRAM_HEIGHT = 320
+const MAX_FIT_WIDTH = 960
 const cache = new Map<string, MermaidResult>()
 const inFlight = new Map<string, Promise<MermaidResult>>()
 let mermaidPromise: Promise<Mermaid> | null = null
@@ -45,6 +47,32 @@ export function formatMermaidError(error: unknown): string {
     .find(Boolean)
   if (!firstLine) return 'Could not render diagram.'
   return firstLine.length > 140 ? `${firstLine.slice(0, 137)}...` : firstLine
+}
+
+export function normalizeMermaidSvg(svg: string): string {
+  return svg.replace(/<svg\b([^>]*)>/i, (match, attrs: string) => {
+    const viewBox = attrs.match(/\bviewBox=["']\s*([-\d.]+)\s+([-\d.]+)\s+([\d.]+)\s+([\d.]+)\s*["']/i)
+    if (!viewBox?.[3] || !viewBox[4]) return match
+    const rawWidth = Number(viewBox[3])
+    const rawHeight = Number(viewBox[4])
+    if (!Number.isFinite(rawWidth) || !Number.isFinite(rawHeight) || rawWidth <= 0 || rawHeight <= 0) return match
+
+    const scale = rawHeight > MAX_DIAGRAM_HEIGHT ? MAX_DIAGRAM_HEIGHT / rawHeight : 1
+    const width = Math.round(rawWidth * scale)
+    const height = Math.round(rawHeight * scale)
+
+    const styleMatch = attrs.match(/\bstyle=["']([^"']*)["']/i)
+    const existingStyle = (styleMatch?.[1] ?? '').replace(/\bmax-width\s*:[^;]+;?/gi, '').trim()
+    const maxWidthRule = width <= MAX_FIT_WIDTH ? 'max-width:100%' : 'max-width:none'
+    const nextStyle = existingStyle ? `${existingStyle.replace(/;$/, '')};${maxWidthRule}` : maxWidthRule
+
+    const cleaned = attrs
+      .replace(/\s*\bwidth=["'][^"']*["']/gi, '')
+      .replace(/\s*\bheight=["'][^"']*["']/gi, '')
+      .replace(/\s*\bstyle=["'][^"']*["']/gi, '')
+
+    return `<svg${cleaned} width="${width}" height="${height}" style="${nextStyle}">`
+  })
 }
 
 export function getThemeKey(): string {
@@ -107,7 +135,7 @@ function buildThemeVariables() {
   return {
     darkMode,
     fontFamily,
-    fontSize: '13px',
+    fontSize: '14px',
     background: colors.card,
     primaryColor: colors.accentSurface,
     primaryTextColor: colors.foreground,
@@ -145,6 +173,9 @@ function buildThemeVariables() {
     pie4: palette[3],
     pie5: palette[4],
     pie6: palette[5],
+    pieTitleTextSize: '15px',
+    pieSectionTextSize: '13px',
+    pieLegendTextSize: '13px',
     pieTitleTextColor: colors.foreground,
     pieSectionTextColor: colors.background,
     pieLegendTextColor: colors.foreground,
@@ -200,14 +231,23 @@ export function renderMermaid(source: string, themeKey: string): Promise<Mermaid
           suppressErrorRendering: true,
           theme: 'base',
           themeVariables: buildThemeVariables(),
-          flowchart: { useMaxWidth: false },
-          sequence: { useMaxWidth: false },
-          pie: { useMaxWidth: false },
-          xyChart: { useMaxWidth: false, width: 620, height: 340 },
+          flowchart: { useMaxWidth: true, nodeSpacing: 32, rankSpacing: 36, padding: 10 },
+          sequence: { useMaxWidth: true },
+          pie: { useMaxWidth: true },
+          xyChart: {
+            useMaxWidth: true,
+            width: 520,
+            height: 260,
+            titleFontSize: 15,
+            titlePadding: 8,
+            legendFontSize: 12,
+            xAxis: { labelFontSize: 12, titleFontSize: 12 },
+            yAxis: { labelFontSize: 12, titleFontSize: 12 },
+          },
         })
         await mermaid.parse(source)
         const { svg } = await mermaid.render(id, source)
-        const result: MermaidResult = { ok: true, svg }
+        const result: MermaidResult = { ok: true, svg: normalizeMermaidSvg(svg) }
         setCached(key, result)
         resolve(result)
       } catch (error) {

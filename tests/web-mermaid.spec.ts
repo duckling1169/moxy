@@ -46,11 +46,16 @@ async function openWithOutput(page: Page, output: string) {
   await page.goto('/')
 }
 
-test('mermaid blocks render flowchart and xychart-beta SVGs, fall back on syntax errors, and scroll wide diagrams on mobile', async ({
+test('mermaid blocks render flowchart and xychart-beta SVGs, fall back on syntax errors, and fit desktop and mobile layouts', async ({
   page,
 }) => {
   const output = [
     'Architecture and latency overview:',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A[Ask] --> B{Worker} --> C[Merge] --> D[Done]',
+    '```',
     '',
     '```mermaid',
     'flowchart LR',
@@ -94,11 +99,11 @@ test('mermaid blocks render flowchart and xychart-beta SVGs, fall back on syntax
 
   const message = page.getByTestId('moxy-message').last()
   const diagrams = message.getByTestId('mermaid-diagram')
-  await expect(diagrams).toHaveCount(4, { timeout: 15_000 })
+  await expect(diagrams).toHaveCount(5, { timeout: 15_000 })
 
   const svgs = diagrams.locator('svg')
-  await expect(svgs).toHaveCount(4)
-  for (let index = 0; index < 4; index++) {
+  await expect(svgs).toHaveCount(5)
+  for (let index = 0; index < 5; index++) {
     const box = await svgs.nth(index).boundingBox()
     expect(box?.width ?? 0).toBeGreaterThan(100)
     expect(box?.height ?? 0).toBeGreaterThan(40)
@@ -113,15 +118,52 @@ test('mermaid blocks render flowchart and xychart-beta SVGs, fall back on syntax
 
   await expect(message.locator('pre code').last()).toContainText('Streaming --> Incomplete')
 
-  const layout = await diagrams.first().evaluate(node => ({
+  if (!isMobile(page)) {
+    const shortFlow = await diagrams.nth(0).evaluate(node => {
+      const svg = node.querySelector('svg')!
+      const containerRect = node.getBoundingClientRect()
+      const svgRect = svg.getBoundingClientRect()
+      return {
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+        svgRight: svgRect.right,
+        containerRight: containerRect.right,
+        svgWidth: svgRect.width,
+        svgHeight: svgRect.height,
+        viewBox: svg.getAttribute('viewBox'),
+        attrWidth: svg.getAttribute('width'),
+        attrHeight: svg.getAttribute('height'),
+      }
+    })
+    expect(shortFlow.scrollWidth).toBeLessThanOrEqual(shortFlow.clientWidth + 1)
+    expect(shortFlow.svgRight).toBeLessThanOrEqual(shortFlow.containerRight + 0.5)
+
+    const xychartBox = await svgs.nth(2).boundingBox()
+    expect(xychartBox?.height ?? 0).toBeLessThanOrEqual(340)
+
+    const pieMetrics = await svgs.nth(4).evaluate(svg => {
+      const box = svg.getBoundingClientRect()
+      const parts = (svg.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number)
+      return {
+        width: box.width,
+        height: box.height,
+        viewBoxWidth: parts[2] ?? 0,
+        viewBoxHeight: parts[3] ?? 0,
+      }
+    })
+    expect(pieMetrics.height).toBeLessThanOrEqual(340)
+    expect(Math.abs(pieMetrics.width / pieMetrics.height - pieMetrics.viewBoxWidth / pieMetrics.viewBoxHeight)).toBeLessThan(0.05)
+  }
+
+  const wideLayout = await diagrams.nth(1).evaluate(node => ({
     overflowX: getComputedStyle(node).overflowX,
     scrollWidth: node.scrollWidth,
     clientWidth: node.clientWidth,
     docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))
-  expect(layout.overflowX).toBe('auto')
-  expect(layout.docOverflow).toBe(0)
+  expect(wideLayout.overflowX).toBe('auto')
+  expect(wideLayout.docOverflow).toBe(0)
   if (isMobile(page)) {
-    expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth)
+    expect(wideLayout.scrollWidth).toBeGreaterThan(wideLayout.clientWidth)
   }
 })
