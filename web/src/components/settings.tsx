@@ -81,8 +81,8 @@ export function Settings({
           <Text as="p" size="xs" tone="faint">
             {snapshot.settings.limitsRefreshMinutes === 0
               ? 'Automatic refresh is off.'
-              : `Refreshes every ${snapshot.settings.limitsRefreshMinutes} minutes.`}{' '}
-            Each Claude refresh uses one small Haiku turn. Set 0 to turn automatic refresh off.
+              : `Refreshes Codex and Antigravity every ${snapshot.settings.limitsRefreshMinutes} minutes.`}{' '}
+            Claude is only checked when you press Recheck. Set 0 to turn automatic refresh off.
           </Text>
           {error && (
             <Text as="p" tone="destructive" className="whitespace-pre-wrap" role="alert">

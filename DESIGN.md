@@ -20,7 +20,7 @@ Appearance settings are per device. Green is the default accent; existing saved 
 
 Messages can include up to 10 attachments of 25 MiB each. Pending uploads share a 250 MiB budget, must complete within 60 seconds, and expire after 24 hours if not attached to a sent message. Sent attachments remain available. Images open inline and other files download.
 
-Limit checks cover Codex, Antigravity and Claude. Claude checks spend a small Haiku turn; the default five-minute timer includes Claude and can be disabled in Settings. Notifications are opt-in per device and contain the task title and a link, not code or output.
+Limit checks cover Codex, Antigravity and Claude. The default five-minute timer refreshes Codex and Antigravity and can be disabled in Settings; Claude spends a small Haiku turn and is checked only on manual Recheck. Notifications are opt-in per device and contain the task title and a link, not code or output.
 
 ## Boundaries
 

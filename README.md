@@ -45,7 +45,7 @@ To index repositories, add their parent folders to `repoFolders` in `~/.moxy/con
 
 ## Quota checks
 
-Moxy checks Codex through app-server, Antigravity through `agy /usage`, and Claude with a small Haiku probe turn with tools disabled and no saved session. The automatic check runs every five minutes by default, including Claude: up to 288 tiny Haiku turns per day while Moxy runs. Change the interval in Settings or set `quotaRefreshMinutes` in `~/.moxy/config.json` to a whole number from 1 to 1440. Set it to `0` to turn automatic checks off. Manual checks remain available. Codex and Antigravity also refresh after a turn, at most once per minute; Claude does not.
+Moxy checks Codex through app-server, Antigravity through `agy /usage`, and Claude with a small Haiku probe turn with tools disabled and no saved session. The automatic check runs every five minutes by default for Codex and Antigravity only; Claude is checked only when you press Recheck. Change the interval in Settings or set `limitsRefreshMinutes` in `~/.moxy/config.json` to a whole number from 1 to 1440. Set it to `0` to turn automatic checks off. Manual checks remain available. Codex and Antigravity also refresh after a turn, at most once per minute; Claude does not.
 
 ## Security
 
