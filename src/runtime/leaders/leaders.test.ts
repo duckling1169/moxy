@@ -45,6 +45,35 @@ async function startedLeader(claw: FakeClaw, index = 0): Promise<string> {
 }
 
 describe('ClawLeader', () => {
+  it.each([undefined, 0, -1, 101, NaN])('keeps occupancy unknown for an unavailable or invalid Claw percentage: %s', async percent => {
+    class ContextClaw extends FakeClaw {
+      override async status() {
+        return { stats: { contextPercent: percent } }
+      }
+    }
+    const claw = new ContextClaw()
+    const leader = new ClawLeader(claw, join(await temporaryHome(), 'leader-mcp.json'))
+    const pending = leader.run(request())
+    const name = await startedLeader(claw)
+    claw.answer(name, { output: 'Done.', sessionId: 'native' })
+    expect(await pending).not.toHaveProperty('context')
+  })
+
+  it('keeps the completed reply when the optional Claw status request fails', async () => {
+    class UnavailableClaw extends FakeClaw {
+      override status(): Promise<never> {
+        return Promise.reject(new Error('status unavailable'))
+      }
+    }
+    const claw = new UnavailableClaw()
+    const leader = new ClawLeader(claw, join(await temporaryHome(), 'leader-mcp.json'))
+    const pending = leader.run(request())
+    const name = await startedLeader(claw)
+    claw.answer(name, { output: 'Done.', sessionId: 'native' })
+    expect(await pending).toEqual({ output: 'Done.', error: null, nativeSessionId: 'native' })
+    expect(claw.stops).toEqual([name])
+  })
+
   it('reads official Claw occupancy before closing the session', async () => {
     class ContextClaw extends FakeClaw {
       async status() {
@@ -160,6 +189,7 @@ describe('AcpLeader', () => {
   it('counts tool inputs and results without counting repeated snapshots twice', async () => {
     const updates = [
       { sessionUpdate: 'tool_call' as const, toolCallId: 'bash', title: 'Bash', rawInput: { command: 'test' } },
+      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(5000) },
       { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
       { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
     ]

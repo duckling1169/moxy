@@ -96,6 +96,23 @@ it.each(['stop', 'close'] as const)('does not launch a leader turn after %s duri
   expect(leader.requests).toEqual([])
 })
 
+it('rotates after native tool traffic exhausts the fallback budget without reported occupancy', async () => {
+  const { conversation, loop, leader } = await setup()
+  conversation.receive(userMessage('Run checks', 'tools'))
+  loop.wake()
+  await leader.started(1)
+  leader.reply({ output: 'Done', error: null, nativeSessionId: 'native', toolChars: 128000 })
+  await loop.idle()
+  expect(conversation.leader().sessionChars).toBe(leader.requests[0]!.message.length + 4 + 128000)
+  conversation.receive(userMessage('Continue', 'next'))
+  loop.wake()
+  await leader.started(2)
+  expect(leader.requests[1]!.nativeSessionId).toBeNull()
+  leader.reply({ output: 'Done', error: null, nativeSessionId: 'fresh' })
+  await loop.idle()
+  await loop.close()
+})
+
 describe('ConversationStore', () => {
   it('drops a second item from the same source', async () => {
     const { conversation } = await setup()
