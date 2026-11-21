@@ -12,11 +12,11 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   completed: 'Completed',
 }
 
-export type RowTone = 'failed' | 'stopped'
+export type RowTone = 'failed' | 'cancelled'
 
 export function rowTone(status: TurnStatus): RowTone | null {
   if (status === 'failed') return 'failed'
-  if (status === 'cancelled') return 'stopped'
+  if (status === 'cancelled') return 'cancelled'
   return null
 }
 

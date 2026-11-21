@@ -40,7 +40,7 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   expect(labels.every(label => !label.trim())).toBe(true)
   const names = await controls.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
   expect(names).toEqual(
-    testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show inspector'],
+    testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show details'],
   )
   await expect(pane.getByRole('searchbox')).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
@@ -187,16 +187,16 @@ test('graph search dims misses and mouse and touch gestures move the map', async
   await expect(map).not.toHaveAttribute('transform', panned!)
 })
 
-test('Moxy home clears the previously selected inspector', async ({ page }, testInfo) => {
+test('Moxy home clears the previously selected details', async ({ page }, testInfo) => {
   await page.goto('/?preview=learn')
   if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Tasks', exact: true }).click()
   await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
-  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Details' })).toBeVisible()
   await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  if (testInfo.project.name === 'desktop') await expect(page.getByRole('button', { name: 'Show inspector' })).toBeDisabled()
+  if (testInfo.project.name === 'desktop') await expect(page.getByRole('button', { name: 'Show details' })).toBeDisabled()
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
   await page.screenshot({ path: `test-results/home-${testInfo.project.name}.png` })
   if (testInfo.project.name === 'mobile') {
     await page.getByRole('button', { name: 'Tasks', exact: true }).click()
@@ -204,7 +204,7 @@ test('Moxy home clears the previously selected inspector', async ({ page }, test
     await page.getByRole('button', { name: 'Learn', exact: true }).click()
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
-    await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+    await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
   }
 })
 

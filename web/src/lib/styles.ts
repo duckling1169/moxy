@@ -41,7 +41,7 @@ export const field = 'min-w-0 rounded-md border bg-popover text-foreground place
 
 const TONES: Record<RowTone, string> = {
   failed: 'bg-destructive/5 inset-ring inset-ring-destructive hover:bg-destructive/5 dark:bg-destructive/8 dark:hover:bg-destructive/8',
-  stopped: 'bg-faint/6 inset-ring inset-ring-faint hover:bg-faint/6 dark:bg-faint/8 dark:hover:bg-faint/8',
+  cancelled: 'bg-faint/6 inset-ring inset-ring-faint hover:bg-faint/6 dark:bg-faint/8 dark:hover:bg-faint/8',
 }
 
 export function row(tone: RowTone | null, selected = false): string {

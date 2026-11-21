@@ -26,7 +26,7 @@ export const initialSnapshot: Snapshot = {
         effort: 'medium',
         status: 'completed',
         output:
-          'Explore Learn, try the composer, or inspect the sample worker. Everything here stays in this tab and resets on refresh. No agents or builds run in Preview.',
+          'Explore Learn, try the composer, or inspect the sample worker. Everything here stays in this tab and resets on refresh. No workers or builds run in Preview.',
         error: null,
         startedAt: at,
         endedAt: at,

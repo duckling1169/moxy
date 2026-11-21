@@ -1,17 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { useStoredState } from '@/lib/stored'
+import type { ColumnWidth } from '@/hooks/use-column-width'
 import { cn } from '@/lib/utils'
-
-export type ColumnWidth = ReturnType<typeof useColumnWidth>
-
-export function useColumnWidth(key: string, initial: number, min: number, max: number) {
-  const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)))
-  const [width, setWidth] = useStoredState(key.startsWith('preview:') ? key : `width:${key}`, stored =>
-    Number(stored) ? clamp(Number(stored)) : initial,
-  )
-  return { width, setWidth: (value: number) => setWidth(clamp(value)), min, max }
-}
 
 export function ResizeHandle({
   column,

@@ -15,10 +15,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
 import { composerGutter, errorNote, ghost, largeIconButton, linkButton, mutedText, readingColumn } from '@/lib/styles'
-import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
 
 type Choice = { value: string | null; label: string }

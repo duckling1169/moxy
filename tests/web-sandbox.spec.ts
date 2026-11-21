@@ -4,7 +4,7 @@ import { isMobile } from './viewport.js'
 test('remote preview starts in Learn and keeps all actions local', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('moxy:theme', 'light')
-    localStorage.setItem('moxy:sidebar-side', 'right')
+    localStorage.setItem('moxy:task-list-side', 'right')
     localStorage.setItem('moxy:accent', 'rose')
   })
   const requests: string[] = []
@@ -44,7 +44,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('rose')
   expect(await page.evaluate(() => localStorage.getItem('moxy:preview:accent'))).toBe('teal')
-  expect(await page.evaluate(() => [localStorage.getItem('moxy:theme'), localStorage.getItem('moxy:sidebar-side')])).toEqual([
+  expect(await page.evaluate(() => [localStorage.getItem('moxy:theme'), localStorage.getItem('moxy:task-list-side')])).toEqual([
     'light',
     'right',
   ])

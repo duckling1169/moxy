@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Moxy",
   "short_name": "Moxy",
-  "description": "One conversation that coordinates your coding agents.",
+  "description": "One conversation that orchestrates your coding workers.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

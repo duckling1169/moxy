@@ -2,32 +2,41 @@ import { Square } from 'lucide-react'
 import { useState } from 'react'
 
 import type { FileChange, Turn, Worker } from '@contracts/api'
+import {
+  ActivityLines,
+  DETAILS_BODY,
+  DETAILS_SUBTITLE,
+  DetailsHead,
+  DetailsPlaceholder,
+  modelLine,
+  timing,
+  useActivity,
+} from '@/components/details'
+import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { WorkerIcon } from '@/components/worker-icon'
+import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
-import { reportingTo } from '@/lib/errors'
 import { patchLines } from '@/lib/diff'
+import { reportingTo } from '@/lib/errors'
 import { clockTime } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
 import { errorText, field, fieldLabel, ghost, linkButton, meta, mono, outlineButton, stack, working } from '@/lib/styles'
-import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
-import { ActivityLines, BODY, Head, modelLine, Placeholder, SUBTITLE, timing, useActivity } from './inspector-shared'
-import type { InspectorProps } from './inspector-shared'
 
 const CHANGES_REFRESH_MS = 15_000
 
 const PATCH_LINE = { add: 'text-added', del: 'text-removed', hunk: 'text-faint', context: undefined }
 
-export function WorkerInspector({ id, ...props }: InspectorProps & { id: string }) {
+export function WorkerDetails({ id, ...props }: DetailsProps & { id: string }) {
   const { data, error } = useFetched(signal => api.worker(id, signal), [id, props.revision])
   const [tab, setTab] = useState<'turns' | 'changes'>('turns')
-  if (!data || data.worker.id !== id) return <Placeholder error={error} {...props} />
+  if (!data || data.worker.id !== id) return <DetailsPlaceholder error={error} {...props} />
   const { worker, turns } = data
   return (
     <>
-      <Head title={worker.title} {...props}>
-        <div className={SUBTITLE}>
+      <DetailsHead title={worker.title} {...props}>
+        <div className={DETAILS_SUBTITLE}>
           <WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} small />
           <span>{modelLine(worker)}</span>
         </div>
@@ -42,7 +51,7 @@ export function WorkerInspector({ id, ...props }: InspectorProps & { id: string 
             </button>
           )}
         </div>
-      </Head>
+      </DetailsHead>
       <div className="flex gap-0.5 border-b px-2.5" role="tablist" aria-label="Worker detail">
         {(['turns', 'changes'] as const).map(name => (
           <button
@@ -61,7 +70,7 @@ export function WorkerInspector({ id, ...props }: InspectorProps & { id: string 
           </button>
         ))}
       </div>
-      <div className={BODY}>
+      <div className={DETAILS_BODY}>
         {tab === 'turns' ? (
           [...turns].reverse().map(turn => <TurnView key={turn.number} turn={turn} worker={worker} />)
         ) : (

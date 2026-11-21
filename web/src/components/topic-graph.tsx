@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 
-import { matchesTopic, topicScore } from '@/components/learn-preview-data'
-import type { Topic } from '@/components/learn-preview-data'
-import { PanelToggle } from '@/components/panel-toggle'
+import { PanelToggle } from '@/components/ui/panel-toggle'
+import { matchesTopic, topicScore } from '@/lib/learn-data'
+import type { Topic } from '@/lib/learn-data'
 
 import { settleTopics } from '@/lib/topic-layout'
 import type { TopicNode } from '@/lib/topic-layout'

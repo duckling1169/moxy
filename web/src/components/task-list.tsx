@@ -3,16 +3,16 @@ import type { ReactNode } from 'react'
 import type { Task, TaskStatus, Worker } from '@contracts/api'
 import { sharedEngine } from '@contracts/engines'
 import { WorkerIcon } from '@/components/worker-icon'
-import { useStoredFlag } from '@/lib/stored'
+import { useStoredFlag } from '@/hooks/use-stored-state'
+import type { Selection } from '@/lib/selection'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
-import type { Selection } from '@/lib/selection'
 import { ghost, row, rowLabel, rows } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
 
-export function Sidebar({
+export function TaskList({
   tasks,
   workers,
   selection,

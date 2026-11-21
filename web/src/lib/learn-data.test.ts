@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { initialTopics, matchesTopic, topicRequest, topicScore } from './learn-preview-data'
+import { initialTopics, matchesTopic, topicRequest, topicScore } from './learn-data'
 
 describe('Learn sample graph', () => {
   it('has shared topics, valid links and scores averaged from children', () => {

@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Snapshot } from '@contracts/api'
-import type { Side } from '@/App'
-import { ACCENTS, THEMES } from '@/lib/theme'
-import type { Accent, Theme } from '@/lib/theme'
-import { errorText, field, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
-import { cn } from '@/lib/utils'
+import type { Side } from '@/components/header'
+import { NotificationSettings } from '@/components/notifications'
+import { Segmented } from '@/components/ui/segmented'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
-import { NotificationSettings } from '@/components/notifications'
-import { Segmented } from '@/components/segmented'
+import { errorText, field, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
+import { ACCENTS, THEMES } from '@/lib/theme'
+import type { Accent, Theme } from '@/lib/theme'
+import { cn } from '@/lib/utils'
 
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 const SIDE_LABELS: Record<Side, string> = { left: 'Left', right: 'Right' }

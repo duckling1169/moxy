@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
       ...(mode === 'sandbox'
         ? {
             '@/lib/api': fileURLToPath(new URL('./src/preview/api.ts', import.meta.url)),
-            '@/lib/live': fileURLToPath(new URL('./src/preview/live.ts', import.meta.url)),
+            '@/hooks/use-live-state': fileURLToPath(new URL('./src/preview/live.ts', import.meta.url)),
           }
         : {}),
       '@contracts': fileURLToPath(new URL('../src/contracts', import.meta.url)),

@@ -1,29 +1,31 @@
-import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, PanelBottom, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, ListTodo, MessageSquare, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
-import { TaskInspector, WorkerInspector } from '@/components/inspector'
-import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
-import type { ColumnWidth } from '@/components/resize-handle'
-import { Settings } from '@/components/settings'
+import { TaskDetails } from '@/components/details'
+import { Header } from '@/components/header'
+import type { Side } from '@/components/header'
+import { Learn } from '@/components/learn'
+import type { HiddenLearnPane } from '@/components/learn'
 import { LimitsPanel } from '@/components/limits'
-import { Sidebar } from '@/components/sidebar'
-import { LearnPreview } from '@/components/learn-preview'
-import type { HiddenLearnPane } from '@/components/learn-preview'
-import { PanelToggle } from '@/components/panel-toggle'
-import type { Connection } from '@/lib/live'
-import { useLiveState } from '@/lib/live'
+import { Settings } from '@/components/settings'
+import { TaskList } from '@/components/task-list'
+import { ResizeHandle } from '@/components/ui/resize-handle'
+import { WorkerDetails } from '@/components/worker-details'
+import { useColumnWidth } from '@/hooks/use-column-width'
+import type { ColumnWidth } from '@/hooks/use-column-width'
+import { useLiveState } from '@/hooks/use-live-state'
+import type { Connection } from '@/hooks/use-live-state'
+import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
 import type { Selection } from '@/lib/selection'
-import { useStoredFlag, useStoredState } from '@/lib/stored'
+import { composerGutter, contentColumn, errorNote, ghost, readingColumn } from '@/lib/styles'
 import { useAccent, useTheme } from '@/lib/theme'
-import { composerGutter, contentColumn, errorNote, ghost, mutedText, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
 
-export type Side = 'left' | 'right'
-type MobileTab = 'moxy' | 'tasks' | 'settings' | 'inspect' | 'limits' | 'learn'
+type MobileTab = 'moxy' | 'tasks' | 'settings' | 'details' | 'limits' | 'learn'
 
 const ERROR_SHOWN_MS = 6000
 const sandbox = import.meta.env.MODE === 'sandbox'
@@ -40,20 +42,20 @@ export function App() {
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',
   )
-  const [side, setSide] = useStoredState<Side>('sidebar-side', stored => (stored === 'right' ? 'right' : 'left'))
-  const [sidebarOpen, setSidebarOpen] = useStoredFlag('sidebar-open', true)
-  const [inspectorOpen, setInspectorOpen] = useStoredFlag('inspector-open', true)
-  const sidebarWidth = useColumnWidth('sidebar', 264, 200, 420)
-  const inspectorWidth = useColumnWidth('inspector', 400, 320, 640)
+  const [side, setSide] = useStoredState<Side>('task-list-side', stored => (stored === 'right' ? 'right' : 'left'))
+  const [taskListOpen, setTaskListOpen] = useStoredFlag('task-list-open', true)
+  const [detailsOpen, setDetailsOpen] = useStoredFlag('details-open', true)
+  const taskListWidth = useColumnWidth('task-list', 264, 200, 420)
+  const detailsWidth = useColumnWidth('details', 400, 320, 640)
   const [selection, setSelection] = useState<Selection | null>(linkedTask ? { kind: 'task', id: linkedTask } : null)
   const [view, setView] = useState<'conversation' | 'settings'>('conversation')
-  const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : sandbox ? 'learn' : 'moxy')
+  const [tab, setTab] = useState<MobileTab>(linkedTask ? 'details' : sandbox ? 'learn' : 'moxy')
   const [error, setError] = useState<string | null>(null)
   const [learning, setLearning] = useState(sandbox && !linkedTask)
 
   useEffect(() => {
-    if (linkedTask) setInspectorOpen(true)
-  }, [linkedTask, setInspectorOpen])
+    if (linkedTask) setDetailsOpen(true)
+  }, [linkedTask, setDetailsOpen])
 
   useEffect(() => {
     if (!error) return
@@ -65,7 +67,7 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
-  const inspecting = !learning && selection !== null && inspectorOpen
+  const showingDetails = !learning && selection !== null && detailsOpen
   const home = () => {
     setLearning(false)
     setSelection(null)
@@ -76,20 +78,20 @@ export function App() {
     setLearning(false)
     setView('conversation')
     setSelection(next)
-    setInspectorOpen(true)
-    setTab('inspect')
+    setDetailsOpen(true)
+    setTab('details')
   }
   const back = () => {
     const worker = selection?.kind === 'worker' ? snapshot.workers.find(item => item.id === selection.id) : undefined
     if (worker?.taskId) return setSelection({ kind: 'task', id: worker.taskId })
     setTab('tasks')
   }
-  const inspectorProps = {
+  const detailsProps = {
     revision: snapshot.revision,
     offline,
     onSelect: select,
     onBack: back,
-    onClose: () => setInspectorOpen(false),
+    onClose: () => setDetailsOpen(false),
     onError: setError,
   }
 
@@ -110,32 +112,28 @@ export function App() {
           setTab('learn')
         }}
         side={side}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-        inspectorOpen={inspecting}
-        canInspect={!learning && selection !== null}
-        onToggleInspector={() => {
-          setInspectorOpen(!inspectorOpen)
-        }}
-        onSettings={() => {
-          setView(view === 'settings' ? 'conversation' : 'settings')
-        }}
+        taskListOpen={taskListOpen}
+        onToggleTaskList={() => setTaskListOpen(!taskListOpen)}
+        detailsOpen={showingDetails}
+        canShowDetails={!learning && selection !== null}
+        onToggleDetails={() => setDetailsOpen(!detailsOpen)}
+        onSettings={() => setView(view === 'settings' ? 'conversation' : 'settings')}
       />
       <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
         <Column
-          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(sidebarOpen, tab === 'tasks'))}
-          width={sidebarWidth}
+          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(taskListOpen, tab === 'tasks'))}
+          width={taskListWidth}
           label="Tasks and workers"
         >
-          <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
+          <TaskList tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
           <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
             <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} />
           </div>
           <ResizeHandle
-            column={sidebarWidth}
+            column={taskListWidth}
             edge={side === 'left' ? 'right' : 'left'}
             label="Resize tasks"
-            onCollapse={() => setSidebarOpen(false)}
+            onCollapse={() => setTaskListOpen(false)}
           />
         </Column>
         <main className={cn(contentColumn, 'bg-background md:min-w-80', shown(view === 'conversation' && !learning, tab === 'moxy'))}>
@@ -163,25 +161,25 @@ export function App() {
             className={cn(contentColumn, 'bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
-            <LearnPreview orchestrator={snapshot.orchestrator} hidden={learnHidden} onHide={setLearnHidden} />
+            <Learn orchestrator={snapshot.orchestrator} hidden={learnHidden} onHide={setLearnHidden} />
           </section>
         )}
         {selection && !learning && (
           <Column
-            className={cn(side === 'left' ? 'border-l' : 'border-r', shown(inspectorOpen, tab === 'inspect'))}
-            width={inspectorWidth}
-            label="Inspector"
+            className={cn(side === 'left' ? 'border-l' : 'border-r', shown(detailsOpen, tab === 'details'))}
+            width={detailsWidth}
+            label="Details"
           >
             <ResizeHandle
-              column={inspectorWidth}
+              column={detailsWidth}
               edge={side === 'left' ? 'left' : 'right'}
-              label="Resize inspector"
-              onCollapse={() => setInspectorOpen(false)}
+              label="Resize details"
+              onCollapse={() => setDetailsOpen(false)}
             />
             {selection.kind === 'task' ? (
-              <TaskInspector id={selection.id} {...inspectorProps} />
+              <TaskDetails id={selection.id} {...detailsProps} />
             ) : (
-              <WorkerInspector id={selection.id} {...inspectorProps} />
+              <WorkerDetails id={selection.id} {...detailsProps} />
             )}
           </Column>
         )}
@@ -191,128 +189,11 @@ export function App() {
         aria-label="Sections"
       >
         <TabButton on={tab === 'moxy' || tab === 'learn'} icon={<MessageSquare />} label="Moxy" onClick={home} />
-        <TabButton on={tab === 'tasks' || tab === 'inspect'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
+        <TabButton on={tab === 'tasks' || tab === 'details'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
         <TabButton on={tab === 'limits'} icon={<Gauge />} label="Limits" onClick={() => setTab('limits')} />
         <TabButton on={tab === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setTab('settings')} />
       </nav>
     </div>
-  )
-}
-
-function Header({
-  host,
-  connection,
-  learnPreview,
-  learning,
-  learnHidden,
-  onToggleLearn,
-  onMoxy,
-  onLearn,
-  side,
-  sidebarOpen,
-  onToggleSidebar,
-  inspectorOpen,
-  canInspect,
-  onToggleInspector,
-  onSettings,
-}: {
-  host: string
-  connection: Connection
-  learnPreview: boolean
-  learning: boolean
-  learnHidden: HiddenLearnPane
-  onToggleLearn: (pane: 'map' | 'chat') => void
-  onMoxy: () => void
-  onLearn: () => void
-  side: Side
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
-  inspectorOpen: boolean
-  canInspect: boolean
-  onToggleInspector: () => void
-  onSettings: () => void
-}) {
-  const offline = connection === 'offline'
-  const reconnecting = connection === 'reconnecting'
-  const hostTip = offline ? `${host} is offline` : reconnecting ? `Reconnecting to ${host}` : host
-  const sidebarToggle = (
-    <PanelToggle className="max-md:hidden" label={sidebarOpen ? 'Hide tasks' : 'Show tasks'} on={sidebarOpen} onClick={onToggleSidebar}>
-      {side === 'left' ? <PanelLeft /> : <PanelRight />}
-    </PanelToggle>
-  )
-  const inspectorToggle = (
-    <PanelToggle
-      className="max-md:hidden"
-      label={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-      on={inspectorOpen}
-      disabled={!canInspect}
-      onClick={onToggleInspector}
-    >
-      {side === 'left' ? <PanelRight /> : <PanelLeft />}
-    </PanelToggle>
-  )
-  return (
-    <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
-      <button
-        className={cn(ghost, 'px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
-        type="button"
-        aria-current={!learning || undefined}
-        onClick={onMoxy}
-      >
-        Moxy
-      </button>
-      {learnPreview && (
-        <button
-          className={cn(ghost, 'px-2 text-sm', !learning && 'text-muted-foreground')}
-          type="button"
-          aria-current={learning || undefined}
-          onClick={onLearn}
-        >
-          Learn
-        </button>
-      )}
-      <span className={cn(mutedText, 'inline-flex items-center gap-1.5 px-1')} title={hostTip}>
-        {(offline || reconnecting) && (
-          <span
-            className={cn(
-              'size-1.75 flex-none rounded-full',
-              offline ? 'bg-destructive' : 'animate-pulse bg-warning motion-reduce:animate-none',
-            )}
-            aria-hidden="true"
-          />
-        )}
-      </span>
-      <span className="flex-1" />
-      <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
-        {side === 'left' ? sidebarToggle : inspectorToggle}
-        {learning &&
-          (['map', 'chat'] as const).map(pane => (
-            <PanelToggle
-              key={pane}
-              label={`${learnHidden === pane ? 'Show' : 'Hide'} ${pane}`}
-              on={learnHidden !== pane}
-              onClick={() => onToggleLearn(pane)}
-            >
-              <PanelBottom>
-                {learnHidden !== pane && (
-                  <rect
-                    x="3"
-                    y={pane === 'map' ? 3 : 15}
-                    width="18"
-                    height={pane === 'map' ? 12 : 6}
-                    rx="1"
-                    className="fill-current stroke-none opacity-25"
-                  />
-                )}
-              </PanelBottom>
-            </PanelToggle>
-          ))}
-        {side === 'left' ? inspectorToggle : sidebarToggle}
-      </div>
-      <PanelToggle className="max-md:hidden" label="Settings" onClick={onSettings}>
-        <SettingsIcon />
-      </PanelToggle>
-    </header>
   )
 }
 

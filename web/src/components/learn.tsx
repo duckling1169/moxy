@@ -4,18 +4,19 @@ import { useRef, useState } from 'react'
 import type { Message, ModelChoice } from '@contracts/api'
 import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
-import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/components/learn-preview-data'
-import type { Topic } from '@/components/learn-preview-data'
-import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
 import { TopicGraph } from '@/components/topic-graph'
-import { PanelToggle } from '@/components/panel-toggle'
-import { Segmented } from '@/components/segmented'
+import { PanelToggle } from '@/components/ui/panel-toggle'
+import { ResizeHandle } from '@/components/ui/resize-handle'
+import { Segmented } from '@/components/ui/segmented'
+import { useColumnWidth } from '@/hooks/use-column-width'
+import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/lib/learn-data'
+import type { Topic } from '@/lib/learn-data'
 import { errorNote, field, ghost, mutedText, pane } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export type HiddenLearnPane = 'map' | 'chat' | ''
 
-export function LearnPreview({
+export function Learn({
   orchestrator,
   hidden,
   onHide,

@@ -1,7 +1,7 @@
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force'
 import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
 
-import type { Topic } from '../components/learn-preview-data'
+import type { Topic } from './learn-data'
 
 export type TopicNode = SimulationNodeDatum & { id: string; topic: Topic; degree: number; radius: number; x: number; y: number }
 type Link = SimulationLinkDatum<TopicNode> & { related: boolean }
