@@ -2,8 +2,9 @@ import { File as FileIcon, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import type { MessageAttachment } from '@contracts/attachments'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { uploadPath } from '@/lib/api'
-import { largeIconButton } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const list = 'flex flex-wrap gap-1.5 text-xs'
@@ -24,7 +25,9 @@ function FileDetails({ name, size }: { name: string; size: number }) {
         <span className="block truncate" title={name}>
           {name}
         </span>
-        <span className="block text-muted-foreground">{sizeLabel(size)}</span>
+        <Text size="xs" tone="muted" className="block">
+          {sizeLabel(size)}
+        </Text>
       </span>
     </>
   )
@@ -47,15 +50,16 @@ export function DraftAttachment({ file, disabled, onRemove }: { file: File; disa
       ) : (
         <FileDetails name={file.name} size={file.size} />
       )}
-      <button
-        className={cn(largeIconButton, '[&_svg]:size-4')}
-        type="button"
+      <Button
+        variant="ghost"
+        size="iconLg"
+        className="[&_svg]:size-4"
         aria-label={`Remove ${file.name}`}
         disabled={disabled}
         onClick={onRemove}
       >
         <X />
-      </button>
+      </Button>
     </div>
   )
 }

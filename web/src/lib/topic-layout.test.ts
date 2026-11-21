@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { initialTopics, topicRequest } from '../components/learn-preview-data'
+import { initialTopics, topicRequest } from './learn-data'
 import { settleTopics } from './topic-layout'
 
 describe('settled topic graph', () => {

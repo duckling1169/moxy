@@ -7,6 +7,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS } from '@contr
 import { ORCHESTRATOR_ENGINES } from '@contracts/engines'
 import { DraftAttachment } from '@/components/attachments'
 import { EngineIcon, engineName } from '@/components/engine-icon'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,10 +16,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Text } from '@/components/ui/text'
+import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
-import { composerGutter, errorNote, ghost, largeIconButton, linkButton, mutedText, readingColumn } from '@/lib/styles'
-import { useFetched } from '@/lib/use-fetched'
+import { composerGutter, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 type Choice = { value: string | null; label: string }
@@ -62,20 +64,18 @@ export function Composer({
   const stopping = running && empty
   const act = reportingTo(onError)
 
+  const configure = (choice: ModelChoice) => {
+    if (preview) setPreviewOrchestrator(choice)
+    else void act(() => api.configure(choice))
+  }
+
   const addFiles = (selected: FileList) => {
     if (offline || sending) return
-    if (files.length + selected.length > MAX_ATTACHMENTS) {
-      onError(`Attach up to ${MAX_ATTACHMENTS} files per message`)
-      return
-    }
+    if (files.length + selected.length > MAX_ATTACHMENTS) return onError(`Attach up to ${MAX_ATTACHMENTS} files per message`)
     const selectedFiles = Array.from(selected)
     const oversized = selectedFiles.find(file => file.size > MAX_ATTACHMENT_BYTES)
-    if (oversized) {
-      onError(`${oversized.name} is too large. Each file must be ${MAX_ATTACHMENT_MB} MB or smaller.`)
-      return
-    }
-    const added = selectedFiles.map(file => ({ file, id: nextFileId.current++ }))
-    setFiles(current => [...current, ...added])
+    if (oversized) return onError(`${oversized.name} is too large. Each file must be ${MAX_ATTACHMENT_MB} MB or smaller.`)
+    setFiles(current => [...current, ...selectedFiles.map(file => ({ file, id: nextFileId.current++ }))])
   }
 
   const submit = async () => {
@@ -115,7 +115,7 @@ export function Composer({
     <div className={cn(composerGutter, 'pt-1.5 pb-4 max-md:pb-2.5')}>
       <div className={readingColumn}>
         <div
-          className="cursor-text rounded-[10px] border bg-popover p-1"
+          className="cursor-text rounded-xl border bg-popover p-1"
           data-testid="message-box"
           onClick={event => {
             if (!(event.target as Element).closest('button')) textarea.current?.focus()
@@ -152,16 +152,17 @@ export function Composer({
             }}
           />
           <div className="flex items-end gap-1">
-            <button
-              className={cn(largeIconButton, 'text-muted-foreground [&_svg]:size-5')}
-              type="button"
+            <Button
+              variant="ghost"
+              size="iconLg"
+              className="text-muted-foreground [&_svg]:size-5"
               aria-label="Attach files"
               title="Attach files"
               disabled={offline || sending}
               onClick={() => picker.current?.click()}
             >
               <Plus />
-            </button>
+            </Button>
             <label className="sr-only" htmlFor={messageId}>
               {preview ? 'Message Learn' : 'Message Moxy'}
             </label>
@@ -186,9 +187,10 @@ export function Composer({
                 if (!empty) void submit()
               }}
             />
-            <button
-              className={cn(largeIconButton, 'rounded-full hover:bg-transparent hover:opacity-85')}
-              type="button"
+            <Button
+              variant="ghost"
+              size="iconLg"
+              className="rounded-full hover:bg-transparent hover:opacity-85"
               aria-label={label}
               title={label}
               disabled={offline || sending || (empty && !running)}
@@ -197,11 +199,15 @@ export function Composer({
               <span className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground [&_svg]:size-4">
                 {stopping ? <StopIcon /> : <ArrowUp />}
               </span>
-            </button>
+            </Button>
           </div>
         </div>
         <div className="mt-1.5 flex items-center justify-end gap-0.5 text-xs">
-          {preview && <span className="mr-auto text-muted-foreground">Scripted preview</span>}
+          {preview && (
+            <Text size="xs" tone="muted" className="mr-auto">
+              Scripted preview
+            </Text>
+          )}
           <Picker
             label="Next-turn orchestrator"
             trigger={<EngineIcon engine={orchestrator.engine} className="size-3.5" />}
@@ -211,11 +217,7 @@ export function Composer({
             disabled={offline}
             icon={value => value && <EngineIcon engine={value as ModelChoice['engine']} className="size-3.5" />}
             onChange={engine => {
-              if (engine) {
-                const choice = { engine: engine as ModelChoice['engine'], model: null, effort: null }
-                if (preview) setPreviewOrchestrator(choice)
-                else void act(() => api.configure(choice))
-              }
+              if (engine) configure({ engine: engine as ModelChoice['engine'], model: null, effort: null })
             }}
           />
           <Picker
@@ -228,11 +230,7 @@ export function Composer({
             )}
             value={orchestrator.model}
             disabled={offline}
-            onChange={model => {
-              const choice = { engine: orchestrator.engine, model, effort: null }
-              if (preview) setPreviewOrchestrator(choice)
-              else void act(() => api.configure(choice))
-            }}
+            onChange={model => configure({ engine: orchestrator.engine, model, effort: null })}
           />
           <Picker
             label="Next-turn effort"
@@ -244,20 +242,16 @@ export function Composer({
             )}
             value={orchestrator.effort}
             disabled={offline}
-            onChange={effort => {
-              const choice = { engine: orchestrator.engine, model: orchestrator.model, effort }
-              if (preview) setPreviewOrchestrator(choice)
-              else void act(() => api.configure(choice))
-            }}
+            onChange={effort => configure({ engine: orchestrator.engine, model: orchestrator.model, effort })}
           />
         </div>
         {(catalog.error || catalog.data?.error) && (
-          <div className={errorNote}>
+          <Text as="div" size="xs" tone="destructive">
             Model list: {catalog.error ?? catalog.data?.error}{' '}
-            <button className={linkButton} type="button" disabled={offline} onClick={catalog.reload}>
+            <Button variant="link" size="inline" disabled={offline} onClick={catalog.reload}>
               Retry
-            </button>
-          </div>
+            </Button>
+          </Text>
         )}
       </div>
     </div>
@@ -276,16 +270,7 @@ function withCurrent(choices: Choice[], current: string | null): Choice[] {
   return current === null || choices.some(choice => choice.value === current) ? choices : [...choices, { value: current, label: current }]
 }
 
-function Picker({
-  label,
-  trigger,
-  triggerLabel,
-  choices,
-  value,
-  disabled,
-  icon,
-  onChange,
-}: {
+type PickerProps = {
   label: string
   trigger: ReactNode
   triggerLabel: string
@@ -294,14 +279,16 @@ function Picker({
   disabled: boolean
   icon?: (value: string | null) => ReactNode
   onChange: (value: string | null) => void
-}) {
-  const key = (value: string | null) => value ?? ''
+}
+
+function Picker({ label, trigger, triggerLabel, choices, value, disabled, icon, onChange }: PickerProps) {
+  const key = (item: string | null) => item ?? ''
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <button className={cn(ghost, mutedText, 'min-h-6.5 gap-1 px-1.5 py-0.75')} type="button" aria-label={triggerLabel} title={label}>
+        <Button variant="ghost" size="xs" className="text-muted-foreground" aria-label={triggerLabel} title={label}>
           {trigger}
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="min-w-52">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{label}</DropdownMenuLabel>

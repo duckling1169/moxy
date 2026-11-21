@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { ghost, mutedText } from '@/lib/styles'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export function Segmented<T extends string>({
@@ -21,10 +21,10 @@ export function Segmented<T extends string>({
   return (
     <div className="inline-flex gap-0.5 rounded-md border p-0.5" role="radiogroup" aria-label={label}>
       {options.map(option => (
-        <button
+        <Button
           key={option}
-          className={cn(ghost, mutedText, 'min-h-8 px-2.5', option === value && 'bg-accent text-primary')}
-          type="button"
+          variant="ghost"
+          className={cn('min-h-8 px-2.5 text-xs text-muted-foreground', option === value && 'bg-accent text-primary')}
           role="radio"
           aria-label={names?.[option] ?? option[0]!.toUpperCase() + option.slice(1)}
           title={names?.[option] ?? option[0]!.toUpperCase() + option.slice(1)}
@@ -32,7 +32,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(option)}
         >
           {labels[option]}
-        </button>
+        </Button>
       ))}
     </div>
   )

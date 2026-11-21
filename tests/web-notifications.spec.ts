@@ -113,11 +113,11 @@ test('a browser unsubscribe failure still shows that Moxy disabled this device',
   await expect(notifications.getByRole('button', { name: 'Disable on this device' })).toHaveCount(0)
 })
 
-test('notification task links open the finished task in the inspector', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('moxy:inspector-open', 'false'))
+test('notification task links open the finished task in details', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('moxy:details-open', 'false'))
   await page.goto('/?task=dark-mode')
-  const inspector = page.getByRole('complementary', { name: 'Inspector' })
-  await expect(inspector.getByText('How to try it', { exact: true })).toBeVisible()
-  await expect(inspector.getByText('localhost:5173/settings', { exact: true })).toBeVisible()
-  await expect(inspector.getByText('Completed', { exact: true }).first()).toBeVisible()
+  const details = page.getByRole('complementary', { name: 'Details' })
+  await expect(details.getByText('How to try it', { exact: true })).toBeVisible()
+  await expect(details.getByText('localhost:5173/settings', { exact: true })).toBeVisible()
+  await expect(details.getByText('Completed', { exact: true }).first()).toBeVisible()
 })

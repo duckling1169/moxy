@@ -4,18 +4,21 @@ import { useRef, useState } from 'react'
 import type { Message, ModelChoice } from '@contracts/api'
 import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
-import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/components/learn-preview-data'
-import type { Topic } from '@/components/learn-preview-data'
-import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
 import { TopicGraph } from '@/components/topic-graph'
-import { PanelToggle } from '@/components/panel-toggle'
-import { Segmented } from '@/components/segmented'
-import { errorNote, field, ghost, mutedText, pane } from '@/lib/styles'
+import { Button } from '@/components/ui/button'
+import { PanelToggle } from '@/components/ui/panel-toggle'
+import { ResizeHandle } from '@/components/ui/resize-handle'
+import { Segmented } from '@/components/ui/segmented'
+import { Text } from '@/components/ui/text'
+import { useColumnWidth } from '@/hooks/use-column-width'
+import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/lib/learn-data'
+import type { Topic } from '@/lib/learn-data'
+import { field, pane } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export type HiddenLearnPane = 'map' | 'chat' | ''
 
-export function LearnPreview({
+export function Learn({
   orchestrator,
   hidden,
   onHide,
@@ -86,7 +89,7 @@ export function LearnPreview({
               }}
               className={cn(
                 field,
-                'h-8 transition-[width,opacity] duration-150 motion-reduce:transition-none',
+                'h-8 transition-all duration-150 motion-reduce:transition-none',
                 searchOpen ? 'w-36 px-2 opacity-100' : 'pointer-events-none w-0 border-0 p-0 opacity-0',
               )}
             />
@@ -113,9 +116,9 @@ export function LearnPreview({
                 const score = topicScore(topic, topics)
                 return (
                   <li key={topic.id}>
-                    <button
-                      type="button"
-                      className={cn(ghost, 'w-full gap-3 px-2 py-2 text-sm', selected === topic.id && 'bg-accent')}
+                    <Button
+                      variant="ghost"
+                      className={cn('w-full gap-3 px-2 py-2 text-sm', selected === topic.id && 'bg-accent')}
                       onClick={() => select(topic.id)}
                     >
                       <span data-topic-name className="min-w-0 flex-1 truncate text-left">
@@ -132,8 +135,10 @@ export function LearnPreview({
                       >
                         <span className="block h-full bg-primary/60" style={{ width: `${score}%` }} />
                       </span>
-                      <span className="w-6 text-right text-xs tabular-nums text-muted-foreground">{score}</span>
-                    </button>
+                      <Text size="xs" tone="muted" className="w-6 text-right tabular-nums">
+                        {score}
+                      </Text>
+                    </Button>
                   </li>
                 )
               })}
@@ -199,20 +204,24 @@ function TopicChat({
     <>
       {topic && (
         <header className="flex shrink-0 items-center gap-2 px-4 py-1.5">
-          <button type="button" className={cn(ghost, 'shrink-0 text-xs')} onClick={onBack}>
+          <Button variant="ghost" className="shrink-0 text-xs" onClick={onBack}>
             Back to home
-          </button>
-          <h1 className="min-w-0 truncate text-sm font-medium">{topic.title}</h1>
-          <span className={cn(mutedText, 'ml-auto shrink-0')}>{topicScore(topic, topics)}/100</span>
+          </Button>
+          <Text as="h1" size="sm" weight="medium" className="min-w-0 truncate">
+            {topic.title}
+          </Text>
+          <Text size="xs" tone="muted" className="ml-auto shrink-0">
+            {topicScore(topic, topics)}/100
+          </Text>
         </header>
       )}
       <Conversation entries={entries} offline={false} onError={setError} localFiles={files} emptyMessage={null}>
         {topic?.id === 'bayes' && <BayesVisualization />}
       </Conversation>
       {error && (
-        <p role="alert" className={cn(errorNote, 'px-4')}>
+        <Text as="p" size="xs" tone="destructive" role="alert" className="px-4">
           {error}
-        </p>
+        </Text>
       )}
       <Composer
         orchestrator={orchestrator}
@@ -234,7 +243,9 @@ function BayesVisualization() {
   return (
     <section className="space-y-3 rounded-md border p-4 text-sm" aria-label="Bayes probability example">
       <strong>How a positive test changes probability</strong>
-      <p className="text-muted-foreground">Assume 90% sensitivity and a 10% false positive rate.</p>
+      <Text as="p" tone="muted">
+        Assume 90% sensitivity and a 10% false positive rate.
+      </Text>
       <label className="block">
         Prior probability: {prior}%
         <input

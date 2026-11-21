@@ -1,5 +1,6 @@
-import { errorMessage } from './errors'
 import { useCallback, useEffect, useState } from 'react'
+
+import { errorMessage } from '@/lib/errors'
 
 export type Fetched<T> = { data: T | null; error: string | null; reload: () => void }
 

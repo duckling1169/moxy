@@ -20,7 +20,7 @@ function update(next: Partial<Snapshot>) {
   for (const listener of listeners) listener()
 }
 async function unavailable(): Promise<never> {
-  throw new Error('This action is unavailable in Preview. No agents or builds run here.')
+  throw new Error('This action is unavailable in Preview. No workers or builds run here.')
 }
 function worker(id: string) {
   const found = snapshot.workers.find(item => item.id === id)
@@ -101,7 +101,7 @@ export const api = {
     turns: [
       {
         number: 1,
-        input: 'Illustrative worker; no agent is running.',
+        input: 'Illustrative worker; no worker is running.',
         model: 'preview',
         effort: 'medium',
         status: worker(id).status,
@@ -114,7 +114,7 @@ export const api = {
   }),
   changes: async () => ({ diff: { files: [], patch: '', truncated: false }, fetchedAt: new Date().toISOString() }),
   activity: async () => ({
-    step: { text: 'Sample activity; no agent or build is running.', at: new Date().toISOString() },
+    step: { text: 'Sample activity; no worker or build is running.', at: new Date().toISOString() },
     changedFiles: [],
     checkedAt: new Date().toISOString(),
   }),

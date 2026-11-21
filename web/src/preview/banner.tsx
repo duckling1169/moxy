@@ -1,10 +1,9 @@
-import { mutedText } from '@/lib/styles'
-import { cn } from '@/lib/utils'
+import { Text } from '@/components/ui/text'
 
 export function PreviewBanner({ error }: { error: string | null }) {
   const revision = import.meta.env.VITE_PREVIEW_REVISION
   return (
-    <div className={cn(mutedText, 'flex-none border-b bg-card px-3 py-1')}>
+    <Text as="div" size="xs" tone="muted" className="flex-none border-b bg-card px-3 py-1">
       <details aria-label="Preview build">
         <summary className="cursor-pointer">
           Preview · {revision.slice(0, 12)}
@@ -15,10 +14,10 @@ export function PreviewBanner({ error }: { error: string | null }) {
         </p>
       </details>
       {error && (
-        <p role="alert" className="text-destructive">
+        <Text as="p" size="xs" tone="destructive" role="alert">
           {error}
-        </p>
+        </Text>
       )}
-    </div>
+    </Text>
   )
 }

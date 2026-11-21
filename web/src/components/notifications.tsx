@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
-import { errorText, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
 import { disableNotifications, enableNotifications, notificationTestMessage, readNotificationState } from '@/lib/notifications'
 import type { NotificationState } from '@/lib/notifications'
+import { settingRow } from '@/lib/styles'
 
 export function NotificationSettings({ offline }: { offline: boolean }) {
   const [state, setState] = useState<NotificationState | null>(null)
@@ -47,29 +49,49 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
     }
   }
   const action = (label: string, work: () => Promise<void>, disabled = false) => (
-    <button className={outlineButton} type="button" disabled={offline || busy || disabled} onClick={() => void act(work)}>
+    <Button variant="outline" size="sm" disabled={offline || busy || disabled} onClick={() => void act(work)}>
       {label}
-    </button>
+    </Button>
   )
   const hasDeviceStatus = state && 'devices' in state
   return (
     <section aria-label="Notifications">
-      <h2 className={settingHeading}>Notifications</h2>
-      <p className={note}>Get a notification when Moxy finishes a task. Notifications contain titles only.</p>
+      <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
+        Notifications
+      </Text>
+      <Text as="p" size="xs" tone="faint">
+        Get a notification when Moxy finishes a task. Notifications contain titles only.
+      </Text>
       {offline ? (
-        <p className={note}>Notification status unavailable while offline.</p>
+        <Text as="p" size="xs" tone="faint">
+          Notification status unavailable while offline.
+        </Text>
       ) : !state && !error ? (
-        <p className={note}>Checking notification status…</p>
+        <Text as="p" size="xs" tone="faint">
+          Checking notification status…
+        </Text>
       ) : state?.kind === 'unsupported' ? (
-        <p className={note}>{state.reason}</p>
+        <Text as="p" size="xs" tone="faint">
+          {state.reason}
+        </Text>
       ) : state?.kind === 'blocked' ? (
-        <p className={note}>Notifications are blocked. Allow Moxy notifications in browser settings, then refresh the status.</p>
+        <Text as="p" size="xs" tone="faint">
+          Notifications are blocked. Allow Moxy notifications in browser settings, then refresh the status.
+        </Text>
       ) : state?.kind === 'on' ? (
-        <p className={note}>Notifications are enabled on this device.</p>
+        <Text as="p" size="xs" tone="faint">
+          Notifications are enabled on this device.
+        </Text>
       ) : state?.kind === 'renew' ? (
-        <p className={note}>Moxy’s notification key changed. Enable notifications again to renew this device.</p>
+        <Text as="p" size="xs" tone="faint">
+          Moxy’s notification key changed. Enable notifications again to renew this device.
+        </Text>
       ) : (
-        state && <p className={note}>Notifications are off on this device.</p>
+        state && (
+          <Text as="p" size="xs" tone="faint">
+            Notifications are off on this device.
+          </Text>
+        )
       )}
       <div className={settingRow}>
         <span className="flex-1">Your registered devices</span>
@@ -92,14 +114,14 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
         {action('Refresh notification status', async () => setState(await readNotificationState(api)))}
       </div>
       {notice && (
-        <p className={note} role="status">
+        <Text as="p" size="xs" tone="faint" role="status">
           {notice}
-        </p>
+        </Text>
       )}
       {error && (
-        <p className={errorText} role="alert">
+        <Text as="p" tone="destructive" className="whitespace-pre-wrap" role="alert">
           {error}
-        </p>
+        </Text>
       )}
     </section>
   )
