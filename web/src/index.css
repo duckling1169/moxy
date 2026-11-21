@@ -12,7 +12,8 @@
   --foreground: #0a0a0a;
   --card: #fafafa;
   --popover: #ffffff;
-  --accent: #f0f0f0;
+  --app-accent: var(--accent-choice, var(--foreground));
+  --accent: color-mix(in srgb, var(--app-accent) 6%, var(--background));
   --muted-foreground: #525252;
   --faint: #6b6b6b;
   --border: #e5e5e5;
@@ -24,11 +25,12 @@
 
 .dark {
   color-scheme: dark;
+  --app-accent: var(--accent-choice, var(--foreground));
   --background: #0a0a0a;
   --foreground: #ededed;
   --card: #111111;
   --popover: #181818;
-  --accent: #1f1f1f;
+  --accent: color-mix(in srgb, var(--app-accent) 10%, var(--background));
   --muted-foreground: #a3a3a3;
   --faint: #8f8f8f;
   --border: #262626;
@@ -54,7 +56,7 @@
   --color-card-foreground: var(--foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--foreground);
-  --color-primary: var(--foreground);
+  --color-primary: var(--app-accent);
   --color-primary-foreground: var(--background);
   --color-secondary: var(--accent);
   --color-secondary-foreground: var(--foreground);
@@ -65,7 +67,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--border);
-  --color-ring: var(--muted-foreground);
+  --color-ring: var(--app-accent);
   --color-faint: var(--faint);
   --color-warning: var(--warning);
   --color-added: var(--added);

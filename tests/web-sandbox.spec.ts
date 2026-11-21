@@ -5,6 +5,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.addInitScript(() => {
     localStorage.setItem('moxy:theme', 'light')
     localStorage.setItem('moxy:sidebar-side', 'right')
+    localStorage.setItem('moxy:accent', 'rose')
   })
   const requests: string[] = []
   page.on('request', request => {
@@ -13,11 +14,10 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.goto('/preview/index.html?preview=learn')
   await expect(page.getByRole('region', { name: 'Learn preview' })).toBeVisible()
   await expect(page.getByLabel('Preview build')).toContainText('Preview')
-  const learn = page.getByRole('region', { name: 'Learn preview' })
-  await learn.getByRole('button', { name: 'Hide map' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await page.reload()
-  await expect(learn.getByRole('button', { name: 'Show map' })).toBeVisible()
-  await learn.getByRole('button', { name: 'Show map' }).click()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Show map' })).toBeVisible()
+  await page.getByRole('banner').getByRole('button', { name: 'Show map' }).click()
   await page.screenshot({ path: `test-results/sandbox-learn-${testInfo.project.name}.png` })
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await page.getByRole('textbox', { name: 'Message Moxy' }).fill('Only local')
@@ -39,6 +39,11 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await expect(page.getByText('Automatic refresh is off.')).toBeVisible()
   await page.getByRole('radio', { name: 'Dark', exact: true }).click()
   await page.getByRole('radio', { name: 'Left', exact: true }).click()
+  const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
+  await expect(accents.getByRole('radio', { name: 'Default', exact: true })).toBeChecked()
+  await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
+  expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('rose')
+  expect(await page.evaluate(() => localStorage.getItem('moxy:preview:accent'))).toBe('teal')
   expect(await page.evaluate(() => [localStorage.getItem('moxy:theme'), localStorage.getItem('moxy:sidebar-side')])).toEqual([
     'light',
     'right',
@@ -55,6 +60,8 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.getByRole('tab', { name: 'Turns' }).click()
   expect(requests).toEqual([])
   await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(accents.getByRole('radio', { name: 'Teal', exact: true })).toBeChecked()
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByText('Only local', { exact: true })).toHaveCount(0)
   expect(requests).toEqual([])
@@ -94,7 +101,7 @@ test('Learn preview remains usable at short and tall phone sizes', async ({ page
     { width: 390, height: 946 },
   ]) {
     await page.setViewportSize(size)
-    await expect(pane.getByRole('searchbox', { name: 'Search topics' })).toBeVisible()
+    await expect(pane.getByRole('button', { name: 'Search topics', exact: true })).toBeVisible()
     await expect(pane.getByRole('button', { name: /Next-turn model:/ })).toBeInViewport()
     await expect
       .poll(() =>
@@ -107,7 +114,7 @@ test('Learn preview remains usable at short and tall phone sizes', async ({ page
     await page.screenshot({ path: `test-results/sandbox-learn-${size.width}-${size.height}.png` })
   }
   await pane.getByRole('region', { name: 'Topic graph' }).getByRole('button', { name: 'Bayes’ theorem', exact: true }).click()
-  await pane.getByRole('button', { name: 'Hide map' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeVisible()
   await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I predict the prior matters.')
   await pane.getByRole('button', { name: 'Send', exact: true }).click()

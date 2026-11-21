@@ -1,4 +1,4 @@
-import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, PanelTop, PanelBottom, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -11,11 +11,13 @@ import { Settings } from '@/components/settings'
 import { Quota } from '@/components/quota'
 import { Sidebar } from '@/components/sidebar'
 import { LearnPreview } from '@/components/learn-preview'
+import type { HiddenLearnPane } from '@/components/learn-preview'
+import { PanelToggle } from '@/components/panel-toggle'
 import type { Connection } from '@/lib/live'
 import { useLiveState } from '@/lib/live'
 import type { Selection } from '@/lib/selection'
 import { useStoredFlag, useStoredState } from '@/lib/stored'
-import { useTheme } from '@/lib/theme'
+import { useAccent, useTheme } from '@/lib/theme'
 import { composerGutter, ghost, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
@@ -33,6 +35,10 @@ export function App() {
     return id && /^[\w-]{1,128}$/.test(id) ? id : null
   })
   const theme = useTheme()
+  const accent = useAccent()
+  const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
+    value === 'map' || value === 'chat' ? value : '',
+  )
   const [side, setSide] = useStoredState<Side>('sidebar-side', stored => (stored === 'right' ? 'right' : 'left'))
   const [sidebarOpen, setSidebarOpen] = useStoredFlag('sidebar-open', true)
   const [inspectorOpen, setInspectorOpen] = useStoredFlag('inspector-open', true)
@@ -95,6 +101,8 @@ export function App() {
         connection={connection}
         learnPreview={learnPreview}
         learning={learning && view === 'conversation'}
+        learnHidden={learnHidden}
+        onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
         onMoxy={home}
         onLearn={() => {
           setLearning(true)
@@ -149,6 +157,7 @@ export function App() {
           snapshot={snapshot}
           offline={offline}
           theme={theme}
+          accent={accent}
           side={[side, setSide]}
         />
         {learnPreview && (
@@ -156,7 +165,7 @@ export function App() {
             className={cn('min-w-0 flex-1 flex-col bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
-            <LearnPreview leader={snapshot.leader} />
+            <LearnPreview leader={snapshot.leader} hidden={learnHidden} onHide={setLearnHidden} />
           </section>
         )}
         {selection && !learning && (
@@ -197,6 +206,8 @@ function Header({
   connection,
   learnPreview,
   learning,
+  learnHidden,
+  onToggleLearn,
   onMoxy,
   onLearn,
   side,
@@ -211,6 +222,8 @@ function Header({
   connection: Connection
   learnPreview: boolean
   learning: boolean
+  learnHidden: HiddenLearnPane
+  onToggleLearn: (pane: 'map' | 'chat') => void
   onMoxy: () => void
   onLearn: () => void
   side: Side
@@ -225,12 +238,13 @@ function Header({
   const reconnecting = connection === 'reconnecting'
   const hostTip = offline ? `${host} is offline` : reconnecting ? `Reconnecting to ${host}` : host
   const sidebarToggle = (
-    <PanelToggle label={sidebarOpen ? 'Hide tasks' : 'Show tasks'} on={sidebarOpen} onClick={onToggleSidebar}>
+    <PanelToggle className="max-md:hidden" label={sidebarOpen ? 'Hide tasks' : 'Show tasks'} on={sidebarOpen} onClick={onToggleSidebar}>
       {side === 'left' ? <PanelLeft /> : <PanelRight />}
     </PanelToggle>
   )
   const inspectorToggle = (
     <PanelToggle
+      className="max-md:hidden"
       label={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
       on={inspectorOpen}
       disabled={!canInspect}
@@ -241,8 +255,6 @@ function Header({
   )
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
-      {side === 'left' && sidebarToggle}
-      {side === 'right' && inspectorToggle}
       <button
         className={cn(ghost, 'px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
         type="button"
@@ -273,45 +285,33 @@ function Header({
         )}
       </span>
       <span className="flex-1" />
-      {side === 'left' && inspectorToggle}
-      {side === 'right' && sidebarToggle}
-      <button className={panelToggle(false)} type="button" aria-label="Settings" title="Settings" onClick={onSettings}>
+      <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
+        {side === 'left' ? sidebarToggle : inspectorToggle}
+        {learning && (
+          <>
+            <PanelToggle
+              label={learnHidden === 'map' ? 'Show map' : 'Hide map'}
+              on={learnHidden !== 'map'}
+              onClick={() => onToggleLearn('map')}
+            >
+              <PanelTop />
+            </PanelToggle>
+            <PanelToggle
+              label={learnHidden === 'chat' ? 'Show chat' : 'Hide chat'}
+              on={learnHidden !== 'chat'}
+              onClick={() => onToggleLearn('chat')}
+            >
+              <PanelBottom />
+            </PanelToggle>
+          </>
+        )}
+        {side === 'left' ? inspectorToggle : sidebarToggle}
+      </div>
+      <PanelToggle className="max-md:hidden" label="Settings" onClick={onSettings}>
         <SettingsIcon />
-      </button>
+      </PanelToggle>
     </header>
   )
-}
-
-function PanelToggle({
-  label,
-  on,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string
-  on: boolean
-  disabled?: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      className={panelToggle(on)}
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  )
-}
-
-function panelToggle(on: boolean): string {
-  return cn(ghost, 'p-1.25 text-faint max-md:hidden [&_svg]:size-4', on && 'text-muted-foreground')
 }
 
 function shown(desktop: boolean, mobile: boolean): string {
