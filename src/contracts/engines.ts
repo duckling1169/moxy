@@ -26,7 +26,6 @@ export const ENGINES = Object.keys(ENGINE_SPECS) as Engine[]
 export const ORCHESTRATOR_ENGINES = ['claude', 'codex', 'agy', 'kimi', 'deepseek'] as const satisfies readonly Engine[]
 
 export type ModelChoice = { engine: Engine; model: string | null; effort: string | null }
-export type SharedEngine = Engine | 'mixed' | null
 
 export const PLAIN_COMMANDS_RULE =
   'Write each shell command as a plain, literal command: no shell variables, loops or command substitution such as $(...), ' +
@@ -44,10 +43,4 @@ export function isEngine(value: string): value is Engine {
 
 export function isOrchestratorEngine(engine: Engine): boolean {
   return (ORCHESTRATOR_ENGINES as readonly Engine[]).includes(engine)
-}
-
-export function sharedEngine(items: readonly { engine: Engine }[]): SharedEngine {
-  const engines = new Set(items.map(item => item.engine))
-  if (engines.size > 1) return 'mixed'
-  return engines.values().next().value ?? null
 }

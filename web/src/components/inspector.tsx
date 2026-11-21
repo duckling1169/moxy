@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 
 import type { Merge, Task, Worker } from '@contracts/api'
-import { sharedEngine } from '@contracts/engines'
 import { Markdown } from '@/components/markdown'
-import { WorkerIcon } from '@/components/worker-icon'
+import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { clockTime, folderName } from '@/lib/format'
 import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
@@ -23,7 +22,7 @@ export function TaskInspector({ id, ...props }: InspectorProps & { id: string })
     <>
       <Head title={task.title} {...props}>
         <div className={SUBTITLE}>
-          <WorkerIcon engine={sharedEngine(workers)} running={workers.some(worker => worker.status === 'in_progress')} small />
+          <TaskEngines workers={workers} small />
           <span>{TASK_STATUS_LABELS[task.status]}</span>
           {task.repoRoot && (
             <>

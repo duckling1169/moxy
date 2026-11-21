@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 
 import type { Task, TaskStatus, Worker } from '@contracts/api'
-import { sharedEngine } from '@contracts/engines'
-import { WorkerIcon } from '@/components/worker-icon'
+import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/lib/stored'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
@@ -40,7 +39,7 @@ export function Sidebar({
                   key={task.id}
                   label={task.title}
                   tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
-                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={hasActiveWorker} />}
+                  icon={<TaskEngines workers={taskWorkers} />}
                   tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
                   selected={selection?.kind === 'task' && selection.id === task.id}
                   onOpen={() => onSelect({ kind: 'task', id: task.id })}
