@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Moxy } from '../app.js'
 import type { Snapshot } from '../contracts/api.js'
-import type { OrchestratorReply, OrchestratorRunner } from '../engines/adapters/runner.js'
 import * as commands from '../shared/exec.js'
+import { FakeAdapter } from '../testing/fake-adapter.js'
+import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 
@@ -205,12 +206,12 @@ describe('web server', () => {
   })
 
   it('retries a failed Moxy turn and sets the next turn model and effort', async () => {
-    const replies: OrchestratorReply[] = [
+    const replies: FakeTurnAnswer[] = [
       { output: '', error: 'usage limit reached', nativeSessionId: null },
       { output: 'Hi!', error: null, nativeSessionId: 'native-1' },
     ]
-    const orchestrator: OrchestratorRunner = { run: async () => replies.shift()!, stop: async () => {} }
-    const moxy = await startTestMoxy({ orchestrators: () => orchestrator })
+    const adapter = new FakeAdapter({ reply: () => replies.shift()! })
+    const moxy = await startTestMoxy({ adapters: adapter })
     const stream = snapshots(moxy)
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello' } })
     const failed = await until(stream, snapshot =>

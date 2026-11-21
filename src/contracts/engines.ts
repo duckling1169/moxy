@@ -1,25 +1,23 @@
-export type ClawEngine = 'claude' | 'codex-app' | 'agy' | 'cursor' | 'grok' | 'opencode' | 'acp'
-export type ClawPermissionMode = 'auto' | 'bypassPermissions'
-export type ClawSandboxMode = 'danger-full-access'
+export type AdapterKind = 'acp' | 'claw'
+export type AdapterSpec = { kind: AdapterKind; id: string }
+export type PermissionMode = 'auto' | 'full'
 
 export type EngineSpec = {
   name: string
-  claw: ClawEngine
-  acpAgent?: string
   bin: string
-  permissionMode?: ClawPermissionMode
-  sandboxMode?: ClawSandboxMode
+  adapter: AdapterSpec
+  permissions: PermissionMode
 }
 
 export const ENGINE_SPECS = {
-  claude: { name: 'Claude', claw: 'claude', bin: 'claude', permissionMode: 'auto' },
-  codex: { name: 'Codex', claw: 'codex-app', bin: 'codex', sandboxMode: 'danger-full-access' },
-  agy: { name: 'Antigravity', claw: 'agy', bin: 'agy', permissionMode: 'bypassPermissions' },
-  cursor: { name: 'Cursor', claw: 'cursor', bin: 'cursor-agent' },
-  grok: { name: 'Grok', claw: 'grok', bin: 'grok', permissionMode: 'auto' },
-  opencode: { name: 'OpenCode', claw: 'opencode', bin: 'opencode' },
-  kimi: { name: 'Kimi', claw: 'acp', acpAgent: 'kimi-code', bin: 'kimi' },
-  deepseek: { name: 'DeepSeek', claw: 'acp', acpAgent: 'dsh', bin: 'dsh' },
+  claude: { name: 'Claude', bin: 'claude', adapter: { kind: 'claw', id: 'claude' }, permissions: 'auto' },
+  codex: { name: 'Codex', bin: 'codex', adapter: { kind: 'acp', id: 'codex' }, permissions: 'full' },
+  agy: { name: 'Antigravity', bin: 'agy', adapter: { kind: 'acp', id: 'agy' }, permissions: 'full' },
+  cursor: { name: 'Cursor', bin: 'cursor-agent', adapter: { kind: 'claw', id: 'cursor' }, permissions: 'full' },
+  grok: { name: 'Grok', bin: 'grok', adapter: { kind: 'claw', id: 'grok' }, permissions: 'auto' },
+  opencode: { name: 'OpenCode', bin: 'opencode', adapter: { kind: 'claw', id: 'opencode' }, permissions: 'full' },
+  kimi: { name: 'Kimi', bin: 'kimi', adapter: { kind: 'acp', id: 'kimi' }, permissions: 'full' },
+  deepseek: { name: 'DeepSeek', bin: 'dsh', adapter: { kind: 'acp', id: 'deepseek' }, permissions: 'full' },
 } as const satisfies Record<string, EngineSpec>
 
 export type Engine = keyof typeof ENGINE_SPECS
@@ -42,6 +40,10 @@ export function engineSpec(engine: Engine): EngineSpec {
 
 export function isEngine(value: string): value is Engine {
   return Object.hasOwn(ENGINE_SPECS, value)
+}
+
+export function isOrchestratorEngine(engine: Engine): boolean {
+  return (ORCHESTRATOR_ENGINES as readonly Engine[]).includes(engine)
 }
 
 export function sharedEngine(items: readonly { engine: Engine }[]): SharedEngine {

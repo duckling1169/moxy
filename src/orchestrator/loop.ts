@@ -1,7 +1,9 @@
 import type { EngineLimits, OrchestratorTurn } from '../contracts/api.js'
+import { engineSpec, isOrchestratorEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
-import type { McpEndpoint, OrchestratorRunner } from '../engines/adapters/runner.js'
-import type { OrchestratorRunners } from '../engines/adapters/runners.js'
+import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
+import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
+import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions } from '../engines/adapters/adapter.js'
 import { recoveryFor } from '../engines/recovery.js'
 import { settlesWithin } from '../shared/deadline.js'
 import { errorText } from '../shared/errors.js'
@@ -13,7 +15,7 @@ const CLOSE_TIMEOUT_MS = 5000
 
 export type OrchestratorLoopOptions = {
   conversation: ConversationStore
-  runners: OrchestratorRunners
+  adapters: Pick<EngineAdapters, 'forEngine'>
   mcp: McpEndpoint
   cwd: string
   systemPrompt: (engine: Engine) => Promise<string>
@@ -30,7 +32,7 @@ export class OrchestratorLoop {
   private draining: Promise<void> | null = null
   private wakeAgain = false
   private closed = false
-  private runner: OrchestratorRunner | null = null
+  private session: AdapterSession | null = null
 
   constructor(private readonly options: OrchestratorLoopOptions) {}
 
@@ -68,14 +70,14 @@ export class OrchestratorLoop {
     const interrupted = this.options.conversation.interruptRunningTurn('Moxy stopped during this turn')
     if (interrupted) this.options.onTurnEnded?.(interrupted)
     const settling = Promise.resolve()
-      .then(() => this.runner?.stop())
+      .then(() => this.session?.cancel())
       .then(() => this.idle())
     if (!(await settlesWithin(settling, CLOSE_TIMEOUT_MS))) this.options.log(`orchestrator loop did not stop within ${CLOSE_TIMEOUT_MS} ms`)
   }
 
   private async halt(turn: OrchestratorTurn | null): Promise<boolean> {
     if (!turn) return false
-    await this.runner?.stop()
+    await this.session?.cancel()
     return true
   }
 
@@ -90,6 +92,7 @@ export class OrchestratorLoop {
   private async runTurn(turn: OrchestratorTurn, items: ReceivedItem[], nativeSessionId: string | null): Promise<void> {
     let ending: OrchestratorTurnEnding
     let message = ''
+    let session: AdapterSession | null = null
     const recovery = (error: string | null) =>
       recoveryFor(turn.engine, error, this.options.limits?.() ?? [], this.options.available ?? (() => false))
     try {
@@ -105,26 +108,30 @@ export class OrchestratorLoop {
         this.options.onTurnEnded?.(failed)
         return
       }
+      if (!isOrchestratorEngine(turn.engine)) throw new Error(`${engineSpec(turn.engine).name} cannot orchestrate Moxy`)
       const freshContext = this.options.seed?.(turn.id) ?? ''
       const instructions = this.options.instructions?.() ?? ''
-      const prefix = [instructions, nativeSessionId ? '' : freshContext].filter(Boolean).join('\n\n')
-      message = withContext(prefix, renderInbox(items))
       const systemPrompt = await this.options.systemPrompt(turn.engine)
       if (this.closed || this.options.conversation.runningTurn()?.id !== turn.id) return
-      this.runner = this.options.runners(turn.engine)
-      const reply = await this.runner.run({
+      const adapter = this.options.adapters.forEngine(turn.engine)
+      const sessionOptions: SessionOptions = {
         engine: turn.engine,
+        cwd: this.options.cwd,
         model: turn.model,
         effort: turn.effort,
-        nativeSessionId,
-        sessionKey: String(turn.id),
-        cwd: this.options.cwd,
         systemPrompt,
-        message,
-        freshContext,
         mcp: this.options.mcp,
+        allowedTools: [MOXY_MCP_TOOLS],
+        disallowedTools: ORCHESTRATOR_DISALLOWED_TOOLS,
+        sessionKey: String(turn.id),
         timeoutMs: this.options.timeoutMs,
-      })
+      }
+      session = nativeSessionId ? await adapter.loadSession(nativeSessionId, sessionOptions) : await adapter.newSession(sessionOptions)
+      this.session = session
+      if (this.closed || this.options.conversation.runningTurn()?.id !== turn.id) return
+      const prefix = [instructions, session.loaded ? '' : freshContext].filter(Boolean).join('\n\n')
+      message = withContext(prefix, renderInbox(items))
+      const reply = await session.prompt(message)
       ending = {
         status: reply.error ? 'failed' : 'completed',
         output: reply.output || null,
@@ -146,7 +153,8 @@ export class OrchestratorLoop {
         inputChars: message.length,
       }
     } finally {
-      this.runner = null
+      this.session = null
+      await session?.close().catch(() => undefined)
     }
     if (this.closed) return
     const ended = this.options.conversation.endTurn(turn.id, ending)

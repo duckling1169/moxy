@@ -1,10 +1,10 @@
 // Claude events follow Claude Code's stream-json output: https://code.claude.com/docs/en/headless
 // Codex events follow the Codex app-server protocol: https://github.com/openai/codex/tree/main/codex-rs/app-server
 
-import { relative, isAbsolute } from 'node:path'
+import { isAbsolute, relative } from 'node:path'
 
-import type { WorkerStep } from '../contracts/api.js'
-import type { ClawEvent } from '../engines/adapters/claw/client.js'
+import type { WorkerStep } from '../../../contracts/api.js'
+import type { ClawEvent } from './client.js'
 
 const MAX_STEP_LENGTH = 140
 
@@ -31,7 +31,7 @@ function claudeStep(event: Json, cwd: string): string | null {
   switch (use.name) {
     case 'Bash':
     case 'PowerShell':
-      return typeof input.description === 'string' ? input.description : `Running ${String(input.command ?? '')}`
+      return typeof input.description === 'string' ? input.description : `Running ${textOf(input.command)}`
     case 'Edit':
     case 'MultiEdit':
       return file && `Editing ${file}`
@@ -41,12 +41,12 @@ function claudeStep(event: Json, cwd: string): string | null {
       return file && `Reading ${file}`
     case 'Grep':
     case 'Glob':
-      return `Searching for ${String(input.pattern ?? '')}`
+      return `Searching for ${textOf(input.pattern)}`
     case 'Agent':
     case 'Task':
       return typeof input.description === 'string' ? input.description : 'Running a subagent'
     default:
-      return `Using ${String(use.name)}`
+      return `Using ${textOf(use.name)}`
   }
 }
 
@@ -55,20 +55,24 @@ function codexStep(event: Json, cwd: string): string | null {
   const item = (event.params as Json | undefined)?.item as Json | undefined
   switch (item?.type) {
     case 'commandExecution': {
-      const command = Array.isArray(item.command) ? item.command.join(' ') : String(item.command ?? '')
+      const command = Array.isArray(item.command) ? item.command.join(' ') : textOf(item.command)
       return `Running ${command}`
     }
     case 'fileChange': {
-      const paths = Array.isArray(item.changes) ? item.changes.map((change: Json) => shown(String(change.path), cwd)) : []
+      const paths = Array.isArray(item.changes) ? item.changes.map((change: Json) => shown(textOf(change.path), cwd)) : []
       return paths.length ? `Editing ${paths.join(', ')}` : 'Editing files'
     }
     case 'mcpToolCall':
-      return `Using ${String(item.tool ?? 'a tool')}`
+      return `Using ${textOf(item.tool, 'a tool')}`
     case 'webSearch':
-      return `Searching the web for ${String(item.query ?? '')}`
+      return `Searching the web for ${textOf(item.query)}`
     default:
       return null
   }
+}
+
+function textOf(value: unknown, fallback = ''): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : fallback
 }
 
 function parse(content: string): Json | null {

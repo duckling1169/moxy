@@ -7,8 +7,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Moxy } from '../app.js'
 import { inboxPart } from '../orchestrator/inbox.js'
 import { HttpError, listenOnLoopback, sendJson } from '../shared/http.js'
+import { echoAdapter } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
-import { ALLOWED_LOGIN, echoOrchestrator, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
+import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 import { UPLOAD_TYPE, Uploads } from './uploads.js'
 
 function upload(moxy: Moxy, name: string, type: string, body: string | Uint8Array<ArrayBuffer>, headers = {}): Promise<Response> {
@@ -27,8 +28,8 @@ function upload(moxy: Moxy, name: string, type: string, body: string | Uint8Arra
 
 describe('web uploads', () => {
   it('stores attachments safely, serves them to authorized users, and delivers their paths to the orchestrator', async () => {
-    const orchestrator = echoOrchestrator()
-    const moxy = await startTestMoxy({ orchestrators: () => orchestrator })
+    const adapter = echoAdapter()
+    const moxy = await startTestMoxy({ adapters: adapter })
     expect((await upload(moxy, 'test.png', 'image/png', 'data', { Origin: 'https://evil.example' })).status).toBe(403)
     expect((await upload(moxy, 'test.png', 'image/png', 'data', { 'Tailscale-User-Login': '' })).status).toBe(401)
     const token = (await readFile(moxy.paths.webToken, 'utf8')).trim()
@@ -59,7 +60,7 @@ describe('web uploads', () => {
     const result = await call(moxy, '/api/messages', { method: 'POST', body: { text: '', attachments: [image.id, file.id] } })
     expect(result.status).toBe(200)
     await moxy.loop.idle()
-    expect(orchestrator.requests.map(request => inboxPart(request.message))).toEqual([
+    expect(adapter.prompts().map(prompt => inboxPart(prompt.text))).toEqual([
       `Attachments:\n- ${imagePath} (image/png, 4 bytes)\n- ${filePath} (text/html, 5 bytes)`,
     ])
     expect(await json(call(moxy, '/api/state'))).toMatchObject({
@@ -77,7 +78,7 @@ describe('web uploads', () => {
     const withText = await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Read this', attachments: [file.id] } })
     expect(withText.status).toBe(200)
     await moxy.loop.idle()
-    expect(inboxPart(orchestrator.requests.at(-1)!.message)).toBe(`Read this\n\nAttachments:\n- ${filePath} (text/html, 5 bytes)`)
+    expect(inboxPart(adapter.prompts().at(-1)!.text)).toBe(`Read this\n\nAttachments:\n- ${filePath} (text/html, 5 bytes)`)
   })
 
   it('rejects oversized uploads, excess attachments, and client-supplied file paths', async () => {

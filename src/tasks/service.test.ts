@@ -8,7 +8,7 @@ import { MOXY_SCHEMA } from '../db/schema.js'
 import { Merger } from '../repos/merge.js'
 import { Worktrees } from '../repos/worktrees.js'
 import { exec, execOk } from '../shared/exec.js'
-import { FakeClaw } from '../testing/fake-claw.js'
+import { FakeAdapter } from '../testing/fake-adapter.js'
 import { silentLog, temporaryHome, temporaryRepo } from '../testing/harness.js'
 import { sessionName, Workers } from '../workers/service.js'
 import { WorkerStore } from '../workers/store.js'
@@ -19,14 +19,14 @@ import type { Task } from '../contracts/api.js'
 async function setup(onCompleted?: (task: Task) => void) {
   const path = join(await temporaryHome(), 'moxy.db')
   const repo = await temporaryRepo()
-  const claw = new FakeClaw()
+  const adapter = new FakeAdapter()
   let database = Database.open(path, MOXY_SCHEMA)
   onTestFinished(() => database.close())
   const open = () => {
     const worktrees = new Worktrees()
     const workers = new Workers({
       store: new WorkerStore(database),
-      claw,
+      adapters: adapter,
       worktrees,
       protectedFolders: [],
       isInstalled: () => true,
@@ -37,15 +37,15 @@ async function setup(onCompleted?: (task: Task) => void) {
   const services = open()
   const work = async (taskId: string, prompt: string, files: Record<string, string>) => {
     const worker = await services.tasks.startWorker(taskId, { engine: 'claude', prompt })
-    await claw.turnStarted(sessionName(worker.id))
+    await adapter.turnStarted(sessionName(worker.id))
     for (const [file, text] of Object.entries(files)) await writeFile(join(worker.cwd, file), text)
-    claw.answer(sessionName(worker.id), { output: `Did: ${prompt}` })
+    adapter.answer(sessionName(worker.id), { output: `Did: ${prompt}` })
     await services.workers.settled(worker.id)
     return worker
   }
   return {
     repo,
-    claw,
+    adapter,
     ...services,
     work,
     taskStore: () => new TaskStore(database),
@@ -88,13 +88,13 @@ describe('Tasks', () => {
   })
 
   it('requires active workers and merges to finish before delivery', async () => {
-    const { repo, tasks, claw, workers } = await setup()
+    const { repo, tasks, adapter, workers } = await setup()
     const task = await tasks.create({ title: 'Busy task', folder: repo })
     const worker = await tasks.startWorker(task.id, { engine: 'claude', prompt: 'Change' })
     const delivery = { status: 'completed' as const, revision: 'HEAD', howToTry: 'Read README.md' }
-    await claw.turnStarted(sessionName(worker.id))
+    await adapter.turnStarted(sessionName(worker.id))
     await expect(tasks.update(task.id, delivery)).rejects.toThrow(`worker ${worker.id} is still running`)
-    claw.answer(sessionName(worker.id), { output: 'Done' })
+    adapter.answer(sessionName(worker.id), { output: 'Done' })
     await workers.settled(worker.id)
 
     const merging = tasks.merge(task.id, worker.id)

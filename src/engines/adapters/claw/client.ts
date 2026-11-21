@@ -2,8 +2,11 @@
 
 import { request as httpRequest } from 'node:http'
 
-import type { ClawEngine, ClawPermissionMode, ClawSandboxMode } from '../../../contracts/engines.js'
 import { elapsedText, errorText } from '../../../shared/errors.js'
+
+export type ClawEngine = 'claude' | 'codex-app' | 'agy' | 'cursor' | 'grok' | 'opencode' | 'acp'
+export type ClawPermissionMode = 'auto' | 'bypassPermissions'
+export type ClawSandboxMode = 'danger-full-access'
 
 export type ClawHealth = { version: string; sessions: number }
 

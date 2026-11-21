@@ -5,38 +5,13 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import type { OrchestratorTurn } from '../contracts/api.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
-import type { OrchestratorReply, OrchestratorRunner, OrchestratorTurnRequest } from '../engines/adapters/runner.js'
-import { waitUntil } from '../testing/fixtures.js'
+import { FakeAdapter } from '../testing/fake-adapter.js'
+import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { silentLog, temporaryHome } from '../testing/harness.js'
 import { renderInbox } from './inbox.js'
 import { OrchestratorLoop } from './loop.js'
 import { ConversationStore, userMessage } from './store.js'
 import type { WorkerTurnEnded } from './store.js'
-
-class ScriptedOrchestrator implements OrchestratorRunner {
-  readonly requests: OrchestratorTurnRequest[] = []
-  stopped = 0
-  private answers: ((reply: OrchestratorReply) => void)[] = []
-
-  run(request: OrchestratorTurnRequest): Promise<OrchestratorReply> {
-    this.requests.push(request)
-    return new Promise(resolve => this.answers.push(resolve))
-  }
-
-  async stop(): Promise<void> {
-    this.stopped++
-    this.reply({ output: '', error: 'stopped', nativeSessionId: null })
-  }
-
-  reply(reply: OrchestratorReply): void {
-    this.answers.shift()?.(reply)
-  }
-
-  async started(count: number): Promise<void> {
-    await waitUntil(() => this.requests.length >= count)
-    expect(this.requests).toHaveLength(count)
-  }
-}
 
 const workerEvent = (overrides: Partial<WorkerTurnEnded> = {}): WorkerTurnEnded => ({
   workerId: 'w1',
@@ -53,12 +28,12 @@ async function setup(systemPrompt = async (engine: string) => `Orchestrator prom
   const path = join(await temporaryHome(), 'moxy.db')
   let database = Database.open(path, MOXY_SCHEMA)
   onTestFinished(() => database.close())
-  const orchestrator = new ScriptedOrchestrator()
+  const adapter = new FakeAdapter()
   const ended: OrchestratorTurn[] = []
   const loopOn = (conversation: ConversationStore) =>
     new OrchestratorLoop({
       conversation,
-      runners: () => orchestrator,
+      adapters: adapter,
       mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' },
       cwd: '/work',
       systemPrompt,
@@ -67,8 +42,18 @@ async function setup(systemPrompt = async (engine: string) => `Orchestrator prom
       onTurnEnded: turn => ended.push(turn),
     })
   const conversation = new ConversationStore(database)
+  const started = async (count: number) => {
+    await adapter.promptCount(count)
+    expect(adapter.prompts()).toHaveLength(count)
+  }
+  const reply = (answer: FakeTurnAnswer) => {
+    const key = adapter.records.at(-1)?.key
+    if (key) adapter.answer(key, answer)
+  }
   return {
-    orchestrator,
+    adapter,
+    started,
+    reply,
     ended,
     conversation,
     loop: loopOn(conversation),
@@ -82,7 +67,7 @@ async function setup(systemPrompt = async (engine: string) => `Orchestrator prom
 
 it.each(['stop', 'close'] as const)('does not launch an orchestrator turn after %s during prompt preparation', async action => {
   const prompt = Promise.withResolvers<string>()
-  const { conversation, loop, orchestrator } = await setup(() => prompt.promise)
+  const { conversation, loop, adapter } = await setup(() => prompt.promise)
   conversation.receive(userMessage('Hello', 'preparing'))
   loop.wake()
   expect(conversation.runningTurn()).not.toBeNull()
@@ -90,25 +75,24 @@ it.each(['stop', 'close'] as const)('does not launch an orchestrator turn after 
   if (action === 'stop') expect(await stopped).toBe(true)
   prompt.resolve('Prompt')
   await new Promise<void>(resolve => setImmediate(resolve))
-  if (orchestrator.requests.length) orchestrator.reply({ output: '', error: null, nativeSessionId: null })
   await stopped
   await loop.idle()
-  expect(orchestrator.requests).toEqual([])
+  expect(adapter.records).toEqual([])
 })
 
 it('rotates after native tool traffic exhausts the fallback budget without reported occupancy', async () => {
-  const { conversation, loop, orchestrator } = await setup()
+  const { conversation, loop, adapter, started, reply } = await setup()
   conversation.receive(userMessage('Run checks', 'tools'))
   loop.wake()
-  await orchestrator.started(1)
-  orchestrator.reply({ output: 'Done', error: null, nativeSessionId: 'native', toolChars: 128000 })
+  await started(1)
+  reply({ output: 'Done', error: null, nativeSessionId: 'native', toolChars: 128000 })
   await loop.idle()
-  expect(conversation.orchestrator().sessionChars).toBe(orchestrator.requests[0]!.message.length + 4 + 128000)
+  expect(conversation.orchestrator().sessionChars).toBe(adapter.records[0]!.prompts[0]!.length + 4 + 128000)
   conversation.receive(userMessage('Continue', 'next'))
   loop.wake()
-  await orchestrator.started(2)
-  expect(orchestrator.requests[1]!.nativeSessionId).toBeNull()
-  orchestrator.reply({ output: 'Done', error: null, nativeSessionId: 'fresh' })
+  await started(2)
+  expect(adapter.records[1]!.resumeSessionId).toBeNull()
+  reply({ output: 'Done', error: null, nativeSessionId: 'fresh' })
   await loop.idle()
   await loop.close()
 })
@@ -164,18 +148,20 @@ describe('renderInbox', () => {
 
 describe('OrchestratorLoop', () => {
   it('answers a message and keeps the native session for the next turn', async () => {
-    const { orchestrator, loop, conversation, ended } = await setup()
+    const { adapter, started, reply, loop, conversation, ended } = await setup()
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
-    await orchestrator.started(1)
-    expect(orchestrator.requests[0]).toMatchObject({
-      engine: 'claude',
-      systemPrompt: 'Orchestrator prompt for claude',
-      message: 'Hello',
-      cwd: '/work',
-      nativeSessionId: null,
+    await started(1)
+    expect(adapter.records[0]).toMatchObject({
+      resumeSessionId: null,
+      options: {
+        engine: 'claude',
+        systemPrompt: 'Orchestrator prompt for claude',
+        cwd: '/work',
+      },
+      prompts: ['Hello'],
     })
-    orchestrator.reply({ output: 'Hi!', error: null, nativeSessionId: 'native-1' })
+    reply({ output: 'Hi!', error: null, nativeSessionId: 'native-1' })
     await loop.idle()
 
     expect(ended).toMatchObject([{ status: 'completed', output: 'Hi!' }])
@@ -187,27 +173,29 @@ describe('OrchestratorLoop', () => {
   })
 
   it('batches what arrives during a turn into the next one', async () => {
-    const { orchestrator, loop, conversation } = await setup()
+    const { adapter, started, reply, loop, conversation } = await setup()
     conversation.receive(userMessage('first', 'a'))
     loop.wake()
-    await orchestrator.started(1)
+    await started(1)
     conversation.receive(userMessage('second', 'b'))
     loop.wake()
     conversation.receive(userMessage('third', 'c'))
     loop.wake()
-    orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
-    await orchestrator.started(2)
-    expect(orchestrator.requests[1]?.message).toBe('second\n\nthird')
-    orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
+    reply({ output: 'ok', error: null, nativeSessionId: null })
+    await started(2)
+    expect(adapter.records[1]?.prompts[0]).toBe('second\n\nthird')
+    reply({ output: 'ok', error: null, nativeSessionId: null })
     await loop.idle()
   })
 
-  it('records a failed turn when no runner can orchestrate', async () => {
+  it('records a failed turn when no adapter can run the orchestrator', async () => {
     const { conversation, ended } = await setup()
     const loop = new OrchestratorLoop({
       conversation,
-      runners: () => {
-        throw new Error('Cursor cannot orchestrate Moxy')
+      adapters: {
+        forEngine: () => {
+          throw new Error('Cursor cannot orchestrate Moxy')
+        },
       },
       mcp: { url: '', token: '' },
       cwd: '/work',
@@ -223,54 +211,54 @@ describe('OrchestratorLoop', () => {
   })
 
   it('interrupts the running turn on close and leaves its messages for the next start', async () => {
-    const { orchestrator, loop, conversation, ended } = await setup()
+    const { adapter, started, loop, conversation, ended } = await setup()
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
-    await orchestrator.started(1)
+    await started(1)
     await loop.close()
 
-    expect(orchestrator.stopped).toBe(1)
+    expect(adapter.records[0]?.cancelled).toBe(true)
     expect(ended).toMatchObject([{ status: 'cancelled', error: 'Moxy stopped during this turn' }])
     expect(conversation.beginTurn()?.items).toMatchObject([{ source: 'user:a', interruptedDeliveries: 1 }])
   })
 
   it('stops the running turn without running its messages again, then answers what was queued', async () => {
-    const { orchestrator, loop, conversation, ended } = await setup()
+    const { adapter, started, reply, loop, conversation, ended } = await setup()
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
-    await orchestrator.started(1)
+    await started(1)
     conversation.receive(userMessage('Later', 'b'))
     expect(await loop.stop()).toBe(true)
-    await orchestrator.started(2)
+    await started(2)
 
     expect(ended[0]).toMatchObject({ status: 'cancelled', error: 'Stopped by the user' })
-    expect(orchestrator.requests[1]?.message).toBe('Later')
-    orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
+    expect(adapter.records[1]?.prompts[0]).toBe('Later')
+    reply({ output: 'ok', error: null, nativeSessionId: null })
     await loop.idle()
     expect(await loop.stop()).toBe(false)
   })
 
   it('sends queued messages now by interrupting the turn and answering everything together', async () => {
-    const { orchestrator, loop, conversation, ended } = await setup()
+    const { adapter, started, reply, loop, conversation, ended } = await setup()
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
-    await orchestrator.started(1)
+    await started(1)
     conversation.receive(userMessage('Actually, this first', 'b'))
     expect(await loop.sendNow()).toBe(true)
-    await orchestrator.started(2)
+    await started(2)
 
     expect(ended[0]).toMatchObject({ status: 'cancelled' })
-    expect(orchestrator.requests[1]?.message).toContain('Hello\n\nActually, this first')
-    orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
+    expect(adapter.records[1]?.prompts[0]).toContain('Hello\n\nActually, this first')
+    reply({ output: 'ok', error: null, nativeSessionId: null })
     await loop.idle()
   })
 
   it('retries a failed turn once and hides it from then on', async () => {
-    const { orchestrator, loop, conversation, ended } = await setup()
+    const { adapter, started, reply, loop, conversation, ended } = await setup()
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
-    await orchestrator.started(1)
-    orchestrator.reply({ output: '', error: 'usage limit reached', nativeSessionId: null })
+    await started(1)
+    reply({ output: '', error: 'usage limit reached', nativeSessionId: null })
     await loop.idle()
     const failed = ended[0]!
     expect(failed).toMatchObject({ status: 'failed', retried: false })
@@ -278,9 +266,9 @@ describe('OrchestratorLoop', () => {
     expect(conversation.retryTurn(failed.id)).toMatchObject({ retried: true })
     expect(() => conversation.retryTurn(failed.id)).toThrow('already retried')
     loop.wake()
-    await orchestrator.started(2)
-    expect(orchestrator.requests[1]?.message).toBe('Hello')
-    orchestrator.reply({ output: 'Hi!', error: null, nativeSessionId: null })
+    await started(2)
+    expect(adapter.records[1]?.prompts[0]).toBe('Hello')
+    reply({ output: 'Hi!', error: null, nativeSessionId: null })
     await loop.idle()
     expect(conversation.conversation()).toMatchObject([
       { role: 'user', text: 'Hello', orchestratorTurnId: ended[1]?.id },

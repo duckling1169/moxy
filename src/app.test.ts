@@ -3,142 +3,114 @@ import { join } from 'node:path'
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { MoxyOptions } from './app.js'
 import type { WorkerChanges } from './contracts/api.js'
 import { Database, DatabaseInUseError } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
-import { ClawClient } from './engines/adapters/claw/client.js'
-import { ClawProcess } from './engines/adapters/claw/process.js'
-import type { OrchestratorReply } from './engines/adapters/runner.js'
+import type { TurnResult } from './engines/adapters/adapter.js'
 import { ConversationStore, userMessage } from './orchestrator/store.js'
 import { exec, execOk } from './shared/exec.js'
-import { loadOrCreateToken } from './shared/files.js'
 import { moxyPaths } from './shared/paths.js'
-import { freePort } from './shared/ports.js'
-import { FAKE_CLAW_CLI } from './testing/fixtures.js'
+import { echoAdapter, FakeAdapter } from './testing/fake-adapter.js'
 import { temporaryHome, temporaryRepo } from './testing/harness.js'
-import { echoOrchestrator, startTestMoxy } from './testing/test-moxy.js'
+import { startTestMoxy } from './testing/test-moxy.js'
 import { MoxyClient } from './web/client.js'
 import { WorkerStore } from './workers/store.js'
 
-const orchestrator = echoOrchestrator()
-const start = (options: MoxyOptions = {}) => startTestMoxy({ orchestrators: () => orchestrator, ...options })
+const start = (options: MoxyOptions = {}) => startTestMoxy(options)
 
 describe('startMoxy', () => {
-  it('starts Claw with a token kept in the data home', async () => {
-    const moxy = await start()
-    const token = await readFile(moxy.paths.clawToken, 'utf8')
-    expect(moxy.clawVersion).toBe('7.23.4')
-    expect(await new ClawClient(`http://127.0.0.1:${moxy.clawPort}`, token).health()).toMatchObject({ version: '7.23.4' })
-  })
-
-  it('stops Claw and releases the data home', async () => {
-    const moxy = await start()
-    const client = new ClawClient(`http://127.0.0.1:${moxy.clawPort}`, '')
+  it('stops cleanly and releases the data home for a subsequent start', async () => {
+    const adapter = echoAdapter()
+    const moxy = await start({ adapters: adapter })
     await moxy.stop()
-    expect(await client.health(500)).toBeNull()
+    expect(adapter.stopped).toBe(1)
 
     await start({ home: moxy.paths.home })
   })
 
-  it('reconciles a surviving Claw before starting a replacement on its port', async () => {
+  it('reconciles interrupted orchestrator turns on startup and replays their messages', async () => {
     const paths = moxyPaths(await temporaryHome())
-    const port = await freePort()
-    const token = await loadOrCreateToken(paths.clawToken)
-    const client = new ClawClient(`http://127.0.0.1:${port}`, token)
-    const orphan = new ClawProcess({ client, port, cliPath: FAKE_CLAW_CLI, logFile: paths.clawLog, restartDelaysMs: [60_000] })
-    await orphan.start()
-    onTestFinished(() => orphan.stop())
     const database = Database.open(paths.database, MOXY_SCHEMA)
     const conversation = new ConversationStore(database)
     conversation.receive(userMessage('Finish this', 'crash'))
     conversation.beginTurn()
     database.close()
-    const oldPid = orphan.pid
-    const owned = vi.spyOn(ClawClient.prototype, 'verifyRecoveryToken').mockResolvedValue(true)
-    try {
-      const moxy = await start({ home: paths.home, clawPort: port })
-      expect(owned).toHaveBeenCalledOnce()
-      expect(oldPid).not.toBeNull()
-      await expect.poll(() => orphan.running).toBe(false)
-      await moxy.loop.idle()
-      const turns = moxy.conversation.conversation().flatMap(entry => (entry.role === 'orchestrator' ? [entry.turn.status] : []))
-      expect(turns).toEqual(['cancelled', 'completed'])
-      await moxy.stop()
-      expect(await client.health(500)).toBeNull()
-    } finally {
-      owned.mockRestore()
-    }
+
+    const moxy = await start({ home: paths.home })
+    await moxy.loop.idle()
+    const turns = moxy.conversation.conversation().flatMap(entry => (entry.role === 'orchestrator' ? [entry.turn.status] : []))
+    expect(turns).toEqual(['cancelled', 'completed'])
   })
 
-  it('stops despite an orchestrator that never finishes its run or stop', async () => {
+  it('stops despite an orchestrator that never finishes its prompt or cancel', async () => {
     const running = Promise.withResolvers<void>()
     const hung = {
-      run: () => {
-        running.resolve()
-        return new Promise<OrchestratorReply>(() => {})
-      },
-      stop: () => new Promise<void>(() => {}),
+      forEngine: () => ({
+        newSession: async () => ({
+          id: null,
+          loaded: false,
+          prompt: () => {
+            running.resolve()
+            return new Promise<TurnResult>(() => {})
+          },
+          cancel: () => new Promise<void>(() => {}),
+          close: async () => {},
+        }),
+        loadSession: async () => {
+          throw new Error('unexpected')
+        },
+      }),
+      reconcileSessions: async () => [],
+      stop: async () => {},
     }
-    const moxy = await startTestMoxy({ orchestrators: () => hung })
+    const moxy = await startTestMoxy({ adapters: hung })
     moxy.conversation.receive(userMessage('Do this', 'hung-orchestrator'))
     moxy.loop.wake()
     await running.promise
     await moxy.stop()
-    expect(await new ClawClient(`http://127.0.0.1:${moxy.clawPort}`, '').health(500)).toBeNull()
     await start({ home: moxy.paths.home })
   })
 
   it('keeps the machine awake only while a turn runs', async () => {
     const held: boolean[] = []
-    let finish = () => {}
-    const slow = {
-      run: () =>
-        new Promise<OrchestratorReply>(resolve => (finish = () => resolve({ output: 'Done.', error: null, nativeSessionId: null }))),
-      stop: async () => {},
-    }
-    const moxy = await startTestMoxy({ orchestrators: () => slow, keepAwake: { set: active => held.push(active), release: () => {} } })
+    const adapter = new FakeAdapter()
+    const moxy = await startTestMoxy({ adapters: adapter, keepAwake: { set: active => held.push(active), release: () => {} } })
     moxy.conversation.receive(userMessage('Work on it', 'awake'))
     moxy.loop.wake()
+    await adapter.promptCount(1)
     await expect.poll(() => held.at(-1)).toBe(true)
-    finish()
+    adapter.answer(adapter.records[0]!.key, { output: 'Done.', error: null, nativeSessionId: null })
     await expect.poll(() => held.at(-1)).toBe(false)
   })
 
-  it('refuses a second Moxy on the same data home without starting Claw', async () => {
+  it('refuses a second Moxy on the same data home without stopping the first', async () => {
     const first = await start()
-    const secondPort = await freePort()
-    await expect(start({ home: first.paths.home, clawPort: secondPort })).rejects.toThrow(DatabaseInUseError)
-    expect(await new ClawClient(`http://127.0.0.1:${secondPort}`, '').health(500)).toBeNull()
-  })
-
-  it('refuses an unsupported Claw and leaves it stopped', async () => {
-    process.env.FAKE_CLAW_VERSION = '8.0.0'
-    const clawPort = await freePort()
-    try {
-      await expect(start({ clawPort })).rejects.toThrow('Claw 8.0.0 is not supported')
-    } finally {
-      delete process.env.FAKE_CLAW_VERSION
-    }
-    expect(await new ClawClient(`http://127.0.0.1:${clawPort}`, '').health(500)).toBeNull()
+    const secondAdapter = echoAdapter()
+    await expect(start({ home: first.paths.home, adapters: secondAdapter })).rejects.toThrow(DatabaseInUseError)
+    expect(secondAdapter.stopped).toBe(0)
   })
 
   it('answers a message through the local API and serves the orchestrator its tools', async () => {
-    const moxy = await start()
+    const adapter = echoAdapter()
+    const moxy = await start({ adapters: adapter })
     const client = new MoxyClient(`http://127.0.0.1:${moxy.webPort}`, await readFile(moxy.paths.webToken, 'utf8'))
     const posted = await client.post('Hello', 'first')
     expect(posted).toEqual({ source: 'user:first', received: true })
     expect(await client.post('Hello', 'first')).toEqual({ source: 'user:first', received: false })
     expect(await client.reply(posted.source, 10)).toMatchObject({ status: 'completed', output: 'You said: Hello' })
 
-    const request = orchestrator.requests.at(-1)
-    expect(request).toMatchObject({ cwd: moxy.paths.orchestratorWorkspace, mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` } })
+    const sessionOptions = adapter.records.at(-1)?.options
+    expect(sessionOptions).toMatchObject({
+      cwd: moxy.paths.orchestratorWorkspace,
+      mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` },
+    })
     const mcp = new Client({ name: 'test', version: '1' })
     await mcp.connect(
-      new StreamableHTTPClientTransport(new URL(request!.mcp.url), {
-        requestInit: { headers: { Authorization: `Bearer ${request!.mcp.token}` } },
+      new StreamableHTTPClientTransport(new URL(sessionOptions!.mcp!.url), {
+        requestInit: { headers: { Authorization: `Bearer ${sessionOptions!.mcp!.token}` } },
       }),
     )
     expect((await mcp.listTools()).tools.map(tool => tool.name).sort()).toEqual([

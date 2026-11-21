@@ -2,15 +2,17 @@ import { readFile } from 'node:fs/promises'
 import { ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { listenOnLoopback, sendJson } from '../../../shared/http.js'
 import { freePort } from '../../../shared/ports.js'
-import { FAKE_CLAW_CLI } from '../../../testing/fixtures.js'
 import { temporaryHome } from '../../../testing/harness.js'
 import { ClawClient } from './client.js'
 import { ClawProcess } from './process.js'
+
+const FAKE_CLAW_CLI = fileURLToPath(new URL('./fake-clawo.mjs', import.meta.url))
 
 const TOKEN = 'a'.repeat(64)
 const started: ClawProcess[] = []

@@ -4,12 +4,8 @@ import { hostname } from 'node:os'
 import type { Engine } from './contracts/engines.js'
 import { Database } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
-import { ClawClient } from './engines/adapters/claw/client.js'
-import { assertSupportedClaw, installedClawCli } from './engines/adapters/claw/install.js'
-import { ClawProcess } from './engines/adapters/claw/process.js'
-import { ClawOrchestrator, ORCHESTRATOR_SESSION_PREFIX } from './engines/adapters/claw/runner.js'
-import { canRunOrchestrator, orchestratorRunners } from './engines/adapters/runners.js'
-import type { OrchestratorRunners } from './engines/adapters/runners.js'
+import type { EngineAdapters } from './engines/adapters/adapter.js'
+import { canRunOrchestrator, ORCHESTRATOR_SESSION_PREFIX, startEngineAdapters } from './engines/adapters/registry.js'
 import { CliLimitReaders } from './engines/limits/readers.js'
 import type { LimitReaders } from './engines/limits/readers.js'
 import { Limits } from './engines/limits/service.js'
@@ -48,18 +44,16 @@ import { DEFAULT_STATIC_DIR } from './web/static.js'
 import { Workers } from './workers/service.js'
 import { WorkerStore } from './workers/store.js'
 
-export const DEFAULT_CLAW_PORT = 18796
-const CLAW_MAX_SESSIONS = '64'
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
 
 export type MoxyOptions = {
   home?: string
-  clawPort?: number
   mcpPort?: number
   webPort?: number
-  clawCli?: string
   workspace?: string
-  orchestrators?: OrchestratorRunners
+  adapters?: EngineAdapters
+  adapterPort?: number
+  adapterCli?: string
   orchestratorTimeoutMs?: number
   tailscaleOwner?: () => Promise<string | null>
   staticDir?: string
@@ -84,8 +78,6 @@ export type Moxy = {
   memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
-  clawPort: number
-  clawVersion: string
   mcpPort: number
   webPort: number
   stop(): Promise<void>
@@ -109,22 +101,6 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     const settings = new Settings(paths.config, { limitsRefreshMinutes: config.limitsRefreshMinutes })
     const models = options.models ?? new ModelCatalog()
     settings.on('change', value => limits.startTimer(value.limitsRefreshMinutes * 60_000))
-    const clawPort = options.clawPort ?? DEFAULT_CLAW_PORT
-    const client = new ClawClient(`http://127.0.0.1:${clawPort}`, await loadOrCreateToken(paths.clawToken))
-    const claw = new ClawProcess({
-      client,
-      cliPath: options.clawCli ?? (await installedClawCli()),
-      port: clawPort,
-      logFile: paths.clawLog,
-      env: { OPENCLAW_SERVE_MAX_SESSIONS: CLAW_MAX_SESSIONS },
-    })
-    claw.on('crashed', ({ code, restartInMs }) => log(`Claw exited with code ${code}; restarting in ${restartInMs / 1000} s`))
-    claw.on('restartFailed', error => log(`Claw restart failed: ${errorText(error)}`))
-    const stopClaw = () =>
-      claw
-        .stop()
-        .catch(error => log(`Claw stop failed: ${errorText(error)}`))
-        .finally(() => client.close())
 
     const conversation = new ConversationStore(database)
     let loop: OrchestratorLoop | null = null
@@ -134,9 +110,20 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     undo.push(() => followUps.close())
     const worktrees = new Worktrees()
     const notes = new ProjectNotes(database, worktrees)
+
+    let activeAdapters: EngineAdapters | null = options.adapters ?? null
+    const adaptersProxy: EngineAdapters = {
+      forEngine: engine => {
+        if (!activeAdapters) throw new Error('engine adapters are not ready')
+        return activeAdapters.forEngine(engine)
+      },
+      reconcileSessions: prefix => activeAdapters?.reconcileSessions(prefix) ?? Promise.resolve([]),
+      stop: () => activeAdapters?.stop() ?? Promise.resolve(),
+    }
+
     const workers = new Workers({
       store: new WorkerStore(database, conversation),
-      claw: client,
+      adapters: adaptersProxy,
       worktrees,
       protectedFolders: protectedFolders(paths.home),
       isInstalled: isEngineInstalled,
@@ -163,21 +150,32 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       },
     })
 
-    undo.push(stopClaw)
-    const { version } = await claw.start(async version => {
-      assertSupportedClaw(version)
+    const reconcile = async (runtime: EngineAdapters) => {
+      activeAdapters = runtime
       const interruptedOrchestrator = conversation.interruptRunningTurn('Moxy restarted during this turn')
       if (interruptedOrchestrator)
         log(`marked orchestrator turn ${interruptedOrchestrator.id} interrupted; its messages will be delivered again`)
-      const orchestratorSessions = (await client.listSessions()).filter(session => session.name.startsWith(ORCHESTRATOR_SESSION_PREFIX))
-      await Promise.all(orchestratorSessions.map(session => client.stopSession(session.name).catch(() => undefined)))
+      await runtime.reconcileSessions(ORCHESTRATOR_SESSION_PREFIX)
       for (const merge of tasks.reconcile()) log(`merge of ${merge.branch} into ${merge.repoRoot} was interrupted`)
       const { interruptedTurns, orphanedSessions } = await workers.reconcile()
       if (interruptedTurns.length) log(`marked ${interruptedTurns.length} interrupted worker turn(s)`)
-      if (orphanedSessions.length) log(`stopped ${orphanedSessions.length} Claw session(s) with no running worker turn`)
-    })
-    assertSupportedClaw(version)
-    log(`Claw ${version} on 127.0.0.1:${clawPort}`)
+      if (orphanedSessions.length) log(`stopped ${orphanedSessions.length} session(s) with no running worker turn`)
+    }
+
+    if (options.adapters) {
+      await reconcile(options.adapters)
+      undo.push(() => options.adapters!.stop())
+    } else {
+      const runtime = await startEngineAdapters({
+        home: paths.home,
+        ...(options.adapterPort !== undefined ? { port: options.adapterPort } : {}),
+        ...(options.adapterCli !== undefined ? { cliPath: options.adapterCli } : {}),
+        log,
+        onReconcile: reconcile,
+      })
+      activeAdapters = runtime
+      undo.push(() => runtime.stop())
+    }
 
     const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const mcp = await startMcpServer({
@@ -192,7 +190,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     await mkdir(workspace, { recursive: true })
     const activeLoop = new OrchestratorLoop({
       conversation,
-      runners: options.orchestrators ?? orchestratorRunners(new ClawOrchestrator(client, paths.orchestratorMcpConfig)),
+      adapters: adaptersProxy,
       mcp: { url: `http://127.0.0.1:${mcp.port}/mcp`, token: mcpToken },
       cwd: workspace,
       systemPrompt: async engine =>
@@ -264,7 +262,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         const orchestratorClosed = activeLoop.close().catch(error => log(`orchestrator stop failed: ${errorText(error)}`))
         workers.interruptAll()
         const mcpClosed = mcp.close()
-        await stopClaw()
+        await adaptersProxy.stop()
         await Promise.all([webClosed, orchestratorClosed, mcpClosed, workers.idle(), limitsClosed, pushClosed])
         database.close()
       })().finally(markStopped))
@@ -281,8 +279,6 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       memory,
       notes,
       history,
-      clawPort,
-      clawVersion: version,
       mcpPort: mcp.port,
       webPort: web.port,
       stop,

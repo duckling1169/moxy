@@ -14,11 +14,8 @@ export const moxyPaths = (home = moxyHome()) => ({
   config: join(home, 'config.json'),
   limits: join(home, 'limits.json'),
   push: join(home, 'push.json'),
-  clawToken: join(home, 'claw-token'),
   mcpToken: join(home, 'mcp-token'),
   webToken: join(home, 'web-token'),
-  orchestratorMcpConfig: join(home, 'orchestrator-mcp.json'),
   orchestratorWorkspace: join(home, 'workspace'),
   moxyLog: join(home, 'logs', 'moxy.log'),
-  clawLog: join(home, 'logs', 'claw.log'),
 })

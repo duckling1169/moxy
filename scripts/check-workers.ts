@@ -1,22 +1,19 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
+import type { ModelOption } from '../src/contracts/api.js'
 import { ENGINES, isEngine } from '../src/contracts/engines.js'
 import type { Engine } from '../src/contracts/engines.js'
-import type { ModelOption } from '../src/contracts/api.js'
 import { Database } from '../src/db/database.js'
 import { MOXY_SCHEMA } from '../src/db/schema.js'
-import { ClawClient } from '../src/engines/adapters/claw/client.js'
-import { assertSupportedClaw, installedClawCli } from '../src/engines/adapters/claw/install.js'
-import { ClawProcess } from '../src/engines/adapters/claw/process.js'
+import { startEngineAdapters } from '../src/engines/adapters/registry.js'
 import { ModelCatalog } from '../src/engines/models.js'
 import { isEngineInstalled } from '../src/engines/specs.js'
 import { protectedFolders } from '../src/repos/folders.js'
 import { Worktrees } from '../src/repos/worktrees.js'
 import { errorText } from '../src/shared/errors.js'
 import { exec, execOk } from '../src/shared/exec.js'
-import { loadOrCreateToken } from '../src/shared/files.js'
 import { moxyPaths } from '../src/shared/paths.js'
 import { freePort } from '../src/shared/ports.js'
 import { initRepo } from '../src/testing/fixtures.js'
@@ -45,20 +42,16 @@ if (!engines.length) throw new Error('none of these engines is installed')
 
 const scratch = await realpath(await mkdtemp(join(tmpdir(), 'moxy-check-workers-')))
 const paths = moxyPaths(join(scratch, 'home'))
-await mkdir(dirname(paths.clawLog), { recursive: true })
 const repo = join(scratch, 'repo')
 await mkdir(repo)
 await initRepo(repo, 'Check')
 
-const clawPort = await freePort()
-const client = new ClawClient(`http://127.0.0.1:${clawPort}`, await loadOrCreateToken(paths.clawToken))
-const claw = new ClawProcess({ client, cliPath: await installedClawCli(), port: clawPort, logFile: paths.clawLog })
+const adapters = await startEngineAdapters({ home: paths.home, port: await freePort(), log: () => {} })
 const database = Database.open(paths.database, MOXY_SCHEMA)
 try {
-  assertSupportedClaw((await claw.start()).version)
   const workers = new Workers({
     store: new WorkerStore(database),
-    claw: client,
+    adapters,
     worktrees: new Worktrees(),
     protectedFolders: protectedFolders(paths.home),
     isInstalled: isEngineInstalled,
@@ -74,7 +67,7 @@ try {
     )
   process.exitCode = checks.every(result => result.ok) ? 0 : 1
 } finally {
-  await claw.stop()
+  await adapters.stop()
   database.close()
   await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }

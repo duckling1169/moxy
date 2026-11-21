@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { temporaryHome } from '../testing/harness.js'
 import { ACP_COMMANDS } from './adapters/acp/process.js'
-import { canRunOrchestrator } from './adapters/runners.js'
+import { canRunOrchestrator } from './adapters/registry.js'
 import { canSpawnDirectly, isEngineInstalled } from './specs.js'
 
 afterEach(() => {

@@ -7,13 +7,12 @@ import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
 import type { Limit } from '../src/contracts/api.js'
-import type { OrchestratorReply, OrchestratorRunner, OrchestratorTurnRequest } from '../src/engines/adapters/runner.js'
+import type { Adapter, AdapterSession, EngineAdapters, SessionOptions, TurnResult } from '../src/engines/adapters/adapter.js'
 import { inboxPart } from '../src/orchestrator/inbox.js'
 import { userMessage } from '../src/orchestrator/store.js'
 import { KeepAwake } from '../src/platform/keep-awake.js'
 import { freePort } from '../src/shared/ports.js'
 import { TaskStore } from '../src/tasks/store.js'
-import { FAKE_CLAW_CLI } from '../src/testing/fixtures.js'
 import { WorkerStore } from '../src/workers/store.js'
 import type { NewWorker } from '../src/workers/store.js'
 
@@ -21,9 +20,8 @@ const PREVIEW_PORT = 18799
 const LOGIN = 'preview@example.com'
 const REPLY_DELAY_MS = 4000
 
-class PreviewOrchestrator implements OrchestratorRunner {
+class PreviewAdapter implements Adapter, EngineAdapters {
   delayMs = 0
-  // Realistic replies for the README screenshots only; normal preview use gets the canned reply.
   seedReplies =
     process.env.MOXY_PREVIEW_SCREENSHOTS === '1'
       ? [
@@ -31,28 +29,57 @@ class PreviewOrchestrator implements OrchestratorRunner {
           "Yes. It's merged at 4f2a9c1. Refresh localhost:5173/settings and set Appearance to Dark. The setting is saved in localStorage, and the existing CSS variables handle the colours.",
         ]
       : []
-  private cancel: (() => void) | null = null
 
-  run(request: OrchestratorTurnRequest): Promise<OrchestratorReply> {
-    const message = inboxPart(request.message)
-    return new Promise(resolve => {
-      const reply = (output: string, error: string | null = null) => {
-        this.cancel = null
-        resolve({ output, error, nativeSessionId: 'preview' })
-      }
-      const timer = setTimeout(() => {
-        if (request.engine === 'claude' && /\bfail\b/i.test(message)) reply('', 'Claude usage limit reached; it resets at 16:00')
-        else reply(this.seedReplies.shift() ?? previewReply(message))
-      }, this.delayMs)
-      this.cancel = () => {
-        clearTimeout(timer)
-        reply('', 'Stopped')
-      }
-    })
+  forEngine(): Adapter {
+    return this
   }
 
-  async stop(): Promise<void> {
-    this.cancel?.()
+  async newSession(options: SessionOptions): Promise<AdapterSession> {
+    return this.session(options, false)
+  }
+
+  async loadSession(_nativeSessionId: string, options: SessionOptions): Promise<AdapterSession> {
+    return this.session(options, true)
+  }
+
+  async latestStep() {
+    return { text: 'Run the pager tests', at: new Date().toISOString() }
+  }
+
+  async reconcileSessions(): Promise<string[]> {
+    return []
+  }
+
+  async stop(): Promise<void> {}
+
+  private session(options: SessionOptions, loaded: boolean): AdapterSession {
+    let cancelTurn: (() => void) | null = null
+    return {
+      id: 'preview',
+      loaded,
+      prompt: text => {
+        const message = inboxPart(text)
+        return new Promise<TurnResult>(resolve => {
+          const finish = (output: string, error: string | null = null, stopReason: TurnResult['stopReason'] = 'end_turn') => {
+            cancelTurn = null
+            resolve({ stopReason, output, error, nativeSessionId: 'preview' })
+          }
+          const timer = setTimeout(() => {
+            if (options.engine === 'claude' && /\bfail\b/i.test(message)) finish('', 'Claude usage limit reached; it resets at 16:00')
+            else finish(this.seedReplies.shift() ?? previewReply(message))
+          }, this.delayMs)
+          cancelTurn = () => {
+            clearTimeout(timer)
+            finish('', 'Stopped', 'cancelled')
+          }
+        })
+      },
+      cancel: async () => {
+        cancelTurn?.()
+      },
+      latestStep: () => this.latestStep(),
+      close: async () => {},
+    }
   }
 }
 
@@ -65,7 +92,7 @@ const home = await mkdtemp(join(tmpdir(), 'moxy-web-preview-'))
 const staticDir = join(home, 'static')
 await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { recursive: true })
 await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
-const orchestrator = new PreviewOrchestrator()
+const previewAdapter = new PreviewAdapter()
 let claudeReads = 0
 const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
   { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
@@ -80,11 +107,9 @@ const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
 const moxy = await startMoxy({
   staticDir,
   home,
-  clawPort: await freePort(),
   mcpPort: await freePort(),
   webPort: await freePort(),
-  clawCli: FAKE_CLAW_CLI,
-  orchestrators: () => orchestrator,
+  adapters: previewAdapter,
   orchestratorAvailable: () => true,
   keepAwake: new KeepAwake({ command: null }),
   pushSender: async () => ({ ok: true }),
@@ -195,7 +220,7 @@ for (const [index, text] of [
   moxy.loop.wake()
   await moxy.loop.idle()
 }
-orchestrator.delayMs = REPLY_DELAY_MS
+previewAdapter.delayMs = REPLY_DELAY_MS
 
 const proxy = createServer((incoming, outgoing) => {
   const upstream = request(

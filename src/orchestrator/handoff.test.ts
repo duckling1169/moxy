@@ -4,7 +4,7 @@ import { expect, it, onTestFinished } from 'vitest'
 
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
-import type { OrchestratorTurnRequest } from '../engines/adapters/runner.js'
+import { FakeAdapter } from '../testing/fake-adapter.js'
 import { silentLog, temporaryHome } from '../testing/harness.js'
 import { OrchestratorLoop } from './loop.js'
 import { ConversationStore, userMessage } from './store.js'
@@ -84,7 +84,18 @@ it('starts fresh for model changes and atomic switch-and-retry without losing th
 
 it('rotates at reported context capacity and seeds fresh sessions while keeping ordinary native continuation lean', async () => {
   const { conversation } = await setup()
-  const requests: OrchestratorTurnRequest[] = []
+  let count = 0
+  const adapter = new FakeAdapter({
+    reply: () => {
+      count++
+      return {
+        output: 'Answer',
+        error: null,
+        nativeSessionId: `session-${count}`,
+        context: { used: count === 2 ? 85 : 10, limit: 100 },
+      }
+    },
+  })
   let instructions = 'Use focused tests'
   const loop = new OrchestratorLoop({
     conversation,
@@ -95,18 +106,7 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
     log: silentLog,
     seed: () => 'Preserved task plan and feedback',
     instructions: () => instructions,
-    runners: () => ({
-      stop: async () => {},
-      run: async request => {
-        requests.push(request)
-        return {
-          output: 'Answer',
-          error: null,
-          nativeSessionId: `session-${requests.length}`,
-          context: { used: requests.length === 2 ? 85 : 10, limit: 100 },
-        }
-      },
-    }),
+    adapters: adapter,
   })
   for (const id of ['one', 'two', 'three']) {
     if (id === 'two') instructions = 'Preserve the existing URL'
@@ -114,18 +114,50 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
     loop.wake()
     await loop.idle()
   }
-  expect(requests[0]).toMatchObject({ nativeSessionId: null })
-  expect(requests[0]!.message).toContain('Preserved task plan and feedback')
-  expect(requests[1]!.nativeSessionId).toBe('session-1')
-  expect(requests[1]!.message).not.toContain('Preserved task plan and feedback')
-  expect(requests[1]!.message).toContain('Preserve the existing URL')
-  expect(requests[2]!.nativeSessionId).toBeNull()
-  expect(requests[2]!.message).toContain('Preserved task plan and feedback')
+  expect(adapter.records[0]).toMatchObject({ resumeSessionId: null, loaded: false })
+  expect(adapter.records[0]!.prompts[0]).toContain('Preserved task plan and feedback')
+  expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'session-1', loaded: true })
+  expect(adapter.records[1]!.prompts[0]).not.toContain('Preserved task plan and feedback')
+  expect(adapter.records[1]!.prompts[0]).toContain('Preserve the existing URL')
+  expect(adapter.records[2]).toMatchObject({ resumeSessionId: null, loaded: false })
+  expect(adapter.records[2]!.prompts[0]).toContain('Preserved task plan and feedback')
+})
+
+it('seeds fresh context when loadSession falls back to a new session', async () => {
+  const { conversation } = await setup()
+  const adapter = new FakeAdapter({
+    loadFails: true,
+    reply: () => ({ output: 'Answer', error: null, nativeSessionId: 'fresh-session' }),
+  })
+  const loop = new OrchestratorLoop({
+    conversation,
+    cwd: '/work',
+    systemPrompt: async () => 'Orchestrator prompt',
+    mcp: { url: '', token: '' },
+    timeoutMs: 1000,
+    log: silentLog,
+    seed: () => 'Preserved task plan',
+    adapters: adapter,
+  })
+  conversation.receive(userMessage('First', 'one'))
+  loop.wake()
+  await loop.idle()
+  conversation.receive(userMessage('Second', 'two'))
+  loop.wake()
+  await loop.idle()
+  expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'fresh-session', loaded: false })
+  expect(adapter.records[1]!.prompts[0]).toContain('Preserved task plan')
 })
 
 it('does not spend a model turn when fresh cached engine limits are exhausted', async () => {
   const { conversation } = await setup()
   let calls = 0
+  const adapter = new FakeAdapter({
+    reply: () => {
+      calls++
+      return { output: '', error: null, nativeSessionId: null }
+    },
+  })
   const loop = new OrchestratorLoop({
     conversation,
     cwd: '/work',
@@ -145,13 +177,7 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
         ],
       },
     ],
-    runners: () => ({
-      stop: async () => {},
-      run: async () => {
-        calls++
-        return { output: '', error: null, nativeSessionId: null }
-      },
-    }),
+    adapters: adapter,
   })
   conversation.receive(userMessage('Do this', 'one'))
   loop.wake()

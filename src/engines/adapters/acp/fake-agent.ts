@@ -5,7 +5,7 @@ import { PassThrough, Readable, Writable } from 'node:stream'
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk'
 import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk'
 
-import type { SpawnPiped } from '../shared/exec.js'
+import type { SpawnPiped } from '../../../shared/exec.js'
 
 export type FakeAcpOptions = {
   http?: boolean
