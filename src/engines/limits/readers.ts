@@ -95,7 +95,7 @@ export class CliLimitReaders implements LimitReaders {
   }
 }
 
-export function codexCli(run: Exec): Promise<[string, string[]]> {
+function codexCli(run: Exec): Promise<[string, string[]]> {
   return execOk(run, 'npm', ['root', '-g'], 30_000).then(
     out => {
       const cli = join(out.trim(), '@openai', 'codex', 'bin', 'codex.js')

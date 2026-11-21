@@ -22,7 +22,7 @@ export type NotificationState =
   | { kind: 'blocked' }
   | { kind: 'on' | 'off' | 'renew'; publicKey: string; devices: number; endpoint: string | null }
 
-export function notificationBrowser(): NotificationBrowser {
+function notificationBrowser(): NotificationBrowser {
   return {
     secure: window.isSecureContext,
     supported: 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator,
@@ -57,7 +57,7 @@ export function notificationProblem(browser: NotificationBrowser): string | null
   return browser.supported ? null : 'This browser cannot receive push notifications.'
 }
 
-export function sameNotificationKey(subscription: PushSubscription, publicKey: string): boolean {
+function sameNotificationKey(subscription: PushSubscription, publicKey: string): boolean {
   const key = subscription.options.applicationServerKey
   if (!key) return false
   try {

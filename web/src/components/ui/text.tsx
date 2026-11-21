@@ -4,7 +4,7 @@ import type { ComponentPropsWithoutRef, ElementType } from 'react'
 
 import { cn } from '@/lib/utils'
 
-export const textVariants = cva('', {
+const textVariants = cva('', {
   variants: {
     size: {
       '2xs': 'text-2xs',

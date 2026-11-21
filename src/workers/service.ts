@@ -45,7 +45,7 @@ export type WorkersOptions = {
   onTurnEnded?: (worker: Worker, turn: Turn) => void
 }
 
-export const SESSION_PREFIX = 'moxy-w-'
+const SESSION_PREFIX = 'moxy-w-'
 const DEFAULT_TURN_TIMEOUT_MS = 3 * 24 * 60 * 60_000
 const TITLE_MAX_LENGTH = 80
 const WORKTREE_SETUP_ERROR = 'could not create the worktree: '
@@ -56,7 +56,7 @@ export const FOREGROUND_COMMANDS_RULE =
   'checking its status until it finishes. Never end your turn while a command is still running: the turn ends as ' +
   'failed and the command stops with it. Prefer several shorter commands to one very long one.'
 
-export const WORKER_PROMPT =
+const WORKER_PROMPT =
   'You are a worker started by Moxy. You may use subagents for parts of this task, but wait for each one to finish ' +
   'before you reply. Do not leave subagents or background jobs running when your turn ends: they stop with it, and ' +
   `nobody sees their results. ${FOREGROUND_COMMANDS_RULE} ${PLAIN_COMMANDS_RULE}`

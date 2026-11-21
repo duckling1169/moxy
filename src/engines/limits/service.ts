@@ -12,7 +12,7 @@ type Reading = { limits: Limit[]; checkedAt: string | null; error: string | null
 type Saved = { engines?: Partial<Record<LimitEngine, Reading>> }
 export type LimitsOptions = { path: string; readers: LimitReaders; now?: () => number }
 
-export const FREE_LIMIT_ENGINES: readonly LimitEngine[] = ['codex', 'agy']
+const FREE_LIMIT_ENGINES: readonly LimitEngine[] = ['codex', 'agy']
 
 export class Limits extends EventEmitter<{ change: [EngineLimits[]] }> {
   private readonly state = new Map<LimitEngine, Reading>()

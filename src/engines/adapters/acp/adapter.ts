@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url)
 const BRIDGE_AUTHORIZATION_ENV = 'MOXY_AUTHORIZATION'
 const STOP_GRACE_MS = 3000
 
-export function mcpRemoteBridge(mcp: McpEndpoint): McpServer {
+function mcpRemoteBridge(mcp: McpEndpoint): McpServer {
   return {
     name: MOXY_MCP_NAME,
     command: process.execPath,

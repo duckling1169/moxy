@@ -1,7 +1,7 @@
 import type { MessageAttachment } from '../contracts/attachments.js'
 import type { ReceivedItem, WorkerTurnEnded } from './store.js'
 
-export const WORKER_OUTPUT_EXCERPT = 1500
+const WORKER_OUTPUT_EXCERPT = 1500
 
 const INBOX_HEADING = '\n\n[Current inbox]\n'
 

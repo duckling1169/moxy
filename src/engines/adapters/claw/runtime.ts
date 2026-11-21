@@ -9,7 +9,7 @@ import { ClawClient } from './client.js'
 import { assertSupportedClaw, installedClawCli } from './install.js'
 import { ClawProcess } from './process.js'
 
-export const DEFAULT_CLAW_PORT = 18796
+const DEFAULT_CLAW_PORT = 18796
 const CLAW_MAX_SESSIONS = '64'
 
 export type ClawRuntimeOptions = {

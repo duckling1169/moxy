@@ -16,7 +16,7 @@ export function currentUser(env: NodeJS.ProcessEnv = process.env): string {
   return env.USERDOMAIN ? `${env.USERDOMAIN}\\${name}` : name
 }
 
-export const conhost = (env: NodeJS.ProcessEnv = process.env) => join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'conhost.exe')
+const conhost = (env: NodeJS.ProcessEnv = process.env) => join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'conhost.exe')
 
 const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    // Service worker loaded at runtime from /sw.js.
+    "web/public/sw.js",
+    // Vite aliases @/lib/api and @/hooks/use-live-state to these files in sandbox preview mode.
+    "web/src/preview/api.ts",
+    "web/src/preview/live.ts",
+    // Manual screenshot capture script documented in README.md.
+    "scripts/capture-screenshots.ts",
+  ],
+  "project": ["src/**/*.{ts,mjs}", "web/src/**/*.{ts,tsx,css}", "scripts/**/*.{ts,js}", "tests/**/*.ts"],
+  "ignore": [
+    // Upstream shadcn/ui primitive kept unchanged per AGENTS.md.
+    "web/src/components/ui/dropdown-menu.tsx",
+  ],
+}

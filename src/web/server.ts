@@ -29,7 +29,7 @@ export const DEFAULT_WEB_PORT = 18798
 const HEARTBEAT_MS = 25_000
 const SNAPSHOT_DELAY_MS = 50
 
-export type ChangeFeed = {
+type ChangeFeed = {
   readonly revision: number
   onChange(listener: () => void): () => void
 }
