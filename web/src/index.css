@@ -152,6 +152,23 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .markdown-mermaid {
+    max-width: 100%;
+    overflow-x: auto;
+    margin-bottom: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+  }
+  .markdown-mermaid:last-child {
+    margin-bottom: 0;
+  }
+  .markdown-mermaid svg {
+    display: block;
+    height: auto;
+    margin-inline: auto;
+  }
 }
 
 @layer base {
