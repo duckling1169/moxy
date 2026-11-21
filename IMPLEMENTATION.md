@@ -20,6 +20,7 @@
 - **Claw:** depend on the `>=7.23.4 <8` range, with startup compatibility checks and crash restart. No automatic updates; upgrading is an explicit command.
 - **Leaders:** Claude leaders run through Claw; other leaders run through ACP directly so they receive session-scoped MCP tools. Keep the Codex ACP adapter.
 - **Web:** `node:http`, SSE and the existing React/Vite/Tailwind/shadcn stack. Shared Zod schemas live in a browser-safe `contracts/` folder. Add Hono, TanStack Query or a router only for a demonstrated need.
+- **UI preview:** a separate `/preview/` static build aliases API/live state to tab-local sample adapters and blocks connections with a document CSP. It shares the real App and existing authenticated static hosting. Build/publish commands and artifact retention are documented in [Learn preview](docs/research/learn-preview.md).
 - **Tests:** Vitest with the fake Claw and fake ACP agent; a few Playwright journeys against the fake preview. Automated tests never call real models.
 - **Not adopted:** XState, LangGraph, an ORM, a DI framework, a plugin loader, generic base classes.
 
