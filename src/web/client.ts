@@ -48,7 +48,7 @@ export class MoxyClient {
       const message = entries.find(entry => entry.role === 'user' && entry.source === source)
       const turnId = message?.role === 'user' ? message.orchestratorTurnId : null
       const answer = entries.find(entry => entry.role === 'orchestrator' && entry.turn.id === turnId)
-      if (answer?.role === 'orchestrator' && answer.turn.status !== 'running') return answer.turn
+      if (answer?.role === 'orchestrator' && answer.turn.status !== 'in_progress') return answer.turn
       await sleep(pollMs)
     }
   }

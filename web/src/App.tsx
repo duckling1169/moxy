@@ -64,7 +64,7 @@ export function App() {
   if (!snapshot || denial) return <Splash connection={connection} denial={denial} />
 
   const offline = connection === 'offline'
-  const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'running')
+  const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
   const inspecting = !learning && selection !== null && inspectorOpen
   const home = () => {
     setLearning(false)

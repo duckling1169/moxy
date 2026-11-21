@@ -42,7 +42,7 @@ async function until(stream: AsyncGenerator<Snapshot>, done: (snapshot: Snapshot
 }
 
 const answered = (text: string) => (snapshot: Snapshot) =>
-  snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'finished' && entry.turn.output === text)
+  snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'completed' && entry.turn.output === text)
 
 describe('web server', () => {
   it('serves engine models, persists settings, and streams limit refreshes with protected writes', async () => {

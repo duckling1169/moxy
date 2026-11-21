@@ -115,12 +115,21 @@ export class Database {
     const backupPath = `${path}.v${version}.bak`
     rmSync(backupPath, { force: true })
     this.connection.prepare('VACUUM INTO ?').run(backupPath)
-    this.transaction(() => {
-      for (const statements of steps) {
-        for (const statement of statements) this.connection.exec(statement)
-      }
-      this.connection.exec(`PRAGMA user_version = ${schema.version}`)
-    })
+    this.connection.exec('PRAGMA foreign_keys = OFF')
+    this.connection.exec('PRAGMA legacy_alter_table = ON')
+    try {
+      this.transaction(() => {
+        for (const statements of steps) {
+          for (const statement of statements) this.connection.exec(statement)
+        }
+        const violations = this.connection.prepare('PRAGMA foreign_key_check').all()
+        if (violations.length) throw new Error('database upgrade violated foreign key constraints')
+        this.connection.exec(`PRAGMA user_version = ${schema.version}`)
+      })
+    } finally {
+      this.connection.exec('PRAGMA legacy_alter_table = OFF')
+      this.connection.exec('PRAGMA foreign_keys = ON')
+    }
   }
 }
 

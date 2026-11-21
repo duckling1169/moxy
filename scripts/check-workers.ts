@@ -85,7 +85,7 @@ async function check(engine: Engine, workers: Workers, models: ModelCatalog): Pr
   const effort = option?.efforts.includes('low') ? 'low' : (option?.efforts[0] ?? null)
   const result: Check = { engine, model: option?.id ?? null, effort, ok: false, notes: [] }
   try {
-    const worker = await workers.delegate({
+    const worker = await workers.start({
       folder: repo,
       engine,
       prompt: PROMPT,
@@ -97,7 +97,7 @@ async function check(engine: Engine, workers: Workers, models: ModelCatalog): Pr
     const { turns, facts } = await workers.result(worker.id)
     const turn = turns.at(-1)
     const output = turn?.output ?? ''
-    if (turn?.status !== 'finished') result.notes.push(`turn ${turn?.status ?? 'missing'}: ${turn?.error ?? 'no error given'}`)
+    if (turn?.status !== 'completed') result.notes.push(`turn ${turn?.status ?? 'missing'}: ${turn?.error ?? 'no error given'}`)
     const committed = facts?.lastCommit?.subject === 'Permission check' && facts.commitsAhead > 0
     if (!committed) result.notes.push(`no "Permission check" commit on the worker's branch (last: ${facts?.lastCommit?.subject ?? 'none'})`)
     const committedFiles = committed
@@ -111,7 +111,7 @@ async function check(engine: Engine, workers: Workers, models: ModelCatalog): Pr
     if (!ranNode) result.notes.push('the reply has no node version, so the command may not have run')
     const denied = output.match(/\[moxy\] .*denied.*/)
     if (denied) result.notes.push(denied[0])
-    result.ok = turn?.status === 'finished' && committed && wroteFiles && ranNode && !denied
+    result.ok = turn?.status === 'completed' && committed && wroteFiles && ranNode && !denied
   } catch (error) {
     result.notes.push(errorText(error))
   }

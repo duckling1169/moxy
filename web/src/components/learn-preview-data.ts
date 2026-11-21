@@ -133,7 +133,7 @@ export function sampleReply(text: string, id: number, orchestrator: ModelChoice)
     turn: {
       ...orchestrator,
       id,
-      status: 'finished',
+      status: 'completed',
       output: text,
       error: null,
       startedAt: at,

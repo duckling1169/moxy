@@ -46,6 +46,6 @@ function workerEvent(event: WorkerTurnEnded): string {
     const excerpt = event.output.length > WORKER_OUTPUT_EXCERPT ? `${event.output.slice(0, WORKER_OUTPUT_EXCERPT)}…` : event.output
     lines.push(`Output:\n${excerpt}`)
   }
-  lines.push(`Read it in full with result ${event.workerId}.`)
+  lines.push(`Read it in full with worker_result ${event.workerId}.`)
   return lines.join('\n')
 }

@@ -59,7 +59,7 @@ export class Worktrees {
     const ref = base
       ? `refs/heads/${base}`
       : await this.git(repoRoot, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => {
-          throw new Error(`check out the delivery branch in ${repoRoot} before calling ready`)
+          throw new Error(`check out the delivery branch in ${repoRoot} before completing the task`)
         })
     const branch = ref.slice('refs/heads/'.length)
     const tip = await this.git(repoRoot, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]).catch(() => {
@@ -67,7 +67,7 @@ export class Worktrees {
     })
     const ancestor = await git(this.run, repoRoot, ['merge-base', '--is-ancestor', commit, tip])
     if (ancestor.code === 1)
-      throw new Error(`${revision} has not reached delivery branch ${branch} in ${repoRoot}; integrate it before calling ready`)
+      throw new Error(`${revision} has not reached delivery branch ${branch} in ${repoRoot}; merge it before completing the task`)
     if (ancestor.code !== 0) throw new Error(`could not verify delivery branch ${branch} in ${repoRoot}: ${ancestor.stderr.trim()}`)
     return commit
   }

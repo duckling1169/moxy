@@ -120,7 +120,7 @@ function worker(id: string, fields: Partial<NewWorker> & Pick<NewWorker, 'title'
   return workers.create({ id, taskId: null, model: null, effort: null, folder: repoRoot, cwd: repoRoot, repo: null, ...fields }, input)
 }
 
-function finish(id: string, status: 'finished' | 'failed' | 'interrupted', output: string | null, error: string | null = null) {
+function finish(id: string, status: 'completed' | 'failed' | 'cancelled', output: string | null, error: string | null = null) {
   workers.endTurn({ workerId: id, number: 1 }, { status, output, error })
 }
 
@@ -137,8 +137,13 @@ worker(
   { title: 'Dark mode toggle', engine: 'codex', model: 'gpt-5.5', effort: 'high', taskId: 'dark-mode' },
   'Add an Appearance setting with System, Light and Dark under Settings.',
 )
-finish('codex-dark-mode', 'finished', 'Added an Appearance section to Settings. The choice is saved in localStorage. `npm test` passes.')
-tasks.deliver('dark-mode', '4f2a9c1e', 'Refresh `localhost:5173/settings`, then set Appearance to Dark.')
+finish('codex-dark-mode', 'completed', 'Added an Appearance section to Settings. The choice is saved in localStorage. `npm test` passes.')
+tasks.update('dark-mode', {
+  status: 'completed',
+  revision: '4f2a9c1e',
+  howToTry: 'Refresh `localhost:5173/settings`, then set Appearance to Dark.',
+  clearSuperseded: true,
+})
 
 tasks.create({
   id: 'pagination',
@@ -167,20 +172,20 @@ tasks.create({
   testing: 'npm run build && npm test',
 })
 worker('codex-vite', { title: 'Upgrade Vite', engine: 'codex', taskId: 'vite' }, 'Upgrade Vite and its plugins.')
-finish('codex-vite', 'finished', 'Upgraded Vite and both plugins. The build and tests pass.')
+finish('codex-vite', 'completed', 'Upgraded Vite and both plugins. The build and tests pass.')
 worker(
   'agy-vite-review',
   { title: 'Review the Vite upgrade', engine: 'agy', model: 'claude-sonnet-5-5', effort: 'high', taskId: 'vite' },
   'Review the Vite upgrade for breaking plugin changes.',
 )
-finish('agy-vite-review', 'finished', 'No breaking plugin changes found.')
+finish('agy-vite-review', 'completed', 'No breaking plugin changes found.')
 
 worker(
   'agy-cold-start',
   { title: 'Profile cold start', engine: 'agy', model: 'gemini-3-flash', effort: 'low' },
   'Profile the app cold start and list the three slowest steps.',
 )
-finish('agy-cold-start', 'interrupted', null, 'Moxy restarted during this turn')
+finish('agy-cold-start', 'cancelled', null, 'Moxy restarted during this turn')
 
 for (const [index, text] of [
   'The departures board needs pagination: 20 rows a page, and keep the page in the URL.',

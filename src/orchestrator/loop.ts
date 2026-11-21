@@ -126,7 +126,7 @@ export class OrchestratorLoop {
         timeoutMs: this.options.timeoutMs,
       })
       ending = {
-        status: reply.error ? 'failed' : 'finished',
+        status: reply.error ? 'failed' : 'completed',
         output: reply.output || null,
         error: reply.error,
         nativeSessionId: reply.nativeSessionId,

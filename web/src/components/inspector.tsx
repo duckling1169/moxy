@@ -6,7 +6,7 @@ import { Markdown } from '@/components/markdown'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { clockTime, folderName } from '@/lib/format'
-import { rowTone, STAGE_LABELS, STATUS_LABELS, taskStage } from '@/lib/status'
+import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
 import { fieldLabel, meta, mono, row, rowAside, rowLabel, rows, stack } from '@/lib/styles'
 import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
@@ -19,13 +19,12 @@ export function TaskInspector({ id, ...props }: InspectorProps & { id: string })
   const { data, error } = useFetched(signal => api.task(id, signal), [id, props.revision])
   if (!data || data.task.id !== id) return <Placeholder error={error} {...props} />
   const { task, workers, merges } = data
-  const stage = taskStage(task, workers)
   return (
     <>
       <Head title={task.title} {...props}>
         <div className={SUBTITLE}>
-          <WorkerIcon engine={sharedEngine(workers)} running={stage !== 'done'} small />
-          <span>{STAGE_LABELS[stage]}</span>
+          <WorkerIcon engine={sharedEngine(workers)} running={task.status === 'in_progress'} small />
+          <span>{TASK_STATUS_LABELS[task.status]}</span>
           {task.repoRoot && (
             <>
               <span aria-hidden="true">·</span>
@@ -69,7 +68,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
       onClick={onOpen}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <WorkerIcon engine={worker.engine} running={worker.status === 'running'} />
+        <WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} />
         <span className={rowLabel}>{worker.title}</span>
         <span className={rowAside}>{STATUS_LABELS[worker.status]}</span>
       </span>
@@ -107,7 +106,7 @@ function Merges({ merges }: { merges: Merge[] }) {
         {[...merges].reverse().map(merge => (
           <div key={merge.id} className="flex items-baseline gap-2">
             <span className="flex-none text-faint tabular-nums">{clockTime(merge.startedAt)}</span>
-            <span className={cn((merge.status === 'refused' || merge.status === 'interrupted') && 'text-destructive')}>
+            <span className={cn((merge.status === 'failed' || merge.status === 'cancelled') && 'text-destructive')}>
               {mergeText(merge)}
             </span>
           </div>
@@ -119,14 +118,14 @@ function Merges({ merges }: { merges: Merge[] }) {
 
 function mergeText(merge: Merge): ReactNode {
   const into = folderName(merge.repoRoot)
-  if (merge.status === 'merged')
+  if (merge.status === 'completed')
     return (
       <>
         Merged {merge.branch} into {into} at <span className={mono}>{merge.revision?.slice(0, 7)}</span>
       </>
     )
-  if (merge.status === 'running') return `Merging ${merge.branch} into ${into}`
-  return `${merge.status === 'refused' ? 'Refused' : 'Interrupted'}: ${merge.error ?? 'no reason given'}`
+  if (merge.status === 'in_progress') return `Merging ${merge.branch} into ${into}`
+  return `${merge.status === 'failed' ? 'Failed' : 'Cancelled'}: ${merge.error ?? 'no reason given'}`
 }
 
 function Field({ label, text }: { label: string; text: string }) {

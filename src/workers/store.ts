@@ -7,7 +7,7 @@ import { workerTurnEnded } from '../orchestrator/store.js'
 import type { ConversationStore } from '../orchestrator/store.js'
 import { now } from '../shared/clock.js'
 
-export type EndedTurnStatus = Exclude<TurnStatus, 'running'>
+export type EndedTurnStatus = Exclude<TurnStatus, 'in_progress'>
 
 export type NewWorker = Pick<Worker, 'id' | 'taskId' | 'title' | 'engine' | 'model' | 'effort' | 'folder' | 'cwd' | 'repo'>
 
@@ -28,8 +28,8 @@ export class WorkerStore {
 
   create(worker: NewWorker, input: string): Worker {
     this.database.transaction(() => {
-      if (worker.taskId && this.database.prepare('SELECT status FROM tasks WHERE id = ?').get(worker.taskId)?.status === 'done') {
-        throw new Error(`task ${worker.taskId} is done; reopen it first`)
+      if (worker.taskId && this.database.prepare('SELECT status FROM tasks WHERE id = ?').get(worker.taskId)?.status === 'completed') {
+        throw new Error(`task ${worker.taskId} is completed; reopen it first`)
       }
       this.database
         .prepare(
@@ -59,7 +59,7 @@ export class WorkerStore {
   startTurn(workerId: string, input: string): number {
     return this.database.transaction(() => {
       const worker = this.mustGet(workerId)
-      if (worker.status === 'running') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
+      if (worker.status === 'in_progress') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
       const number = worker.turnCount + 1
       this.insertTurn(workerId, number, worker, input)
       return number
@@ -70,7 +70,7 @@ export class WorkerStore {
     return this.database.transaction(() => {
       const ended = this.database
         .prepare(
-          `UPDATE worker_turns SET status = ?, output = ?, error = ?, ended_at = ? WHERE worker_id = ? AND number = ? AND status = 'running'`,
+          `UPDATE worker_turns SET status = ?, output = ?, error = ?, ended_at = ? WHERE worker_id = ? AND number = ? AND status = 'in_progress'`,
         )
         .run(ending.status, ending.output, ending.error, now(), ref.workerId, ref.number)
       if (ended.changes === 0 && ending.output !== null) {
@@ -88,11 +88,11 @@ export class WorkerStore {
   }
 
   stopRunningTurn(workerId: string): TurnRef | null {
-    return this.endRunning('stopped', null, 'AND worker_id = ?', workerId)[0] ?? null
+    return this.endRunning('cancelled', null, 'AND worker_id = ?', workerId)[0] ?? null
   }
 
   interruptRunningTurns(reason: string): TurnRef[] {
-    return this.endRunning('interrupted', reason, '')
+    return this.endRunning('cancelled', reason, '')
   }
 
   get(id: string): Worker | null {
@@ -132,7 +132,7 @@ export class WorkerStore {
   private insertTurn(workerId: string, number: number, settings: Pick<Worker, 'model' | 'effort'>, input: string): void {
     this.database
       .prepare(
-        `INSERT INTO worker_turns (worker_id, number, model, effort, input, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)`,
+        `INSERT INTO worker_turns (worker_id, number, model, effort, input, status, started_at) VALUES (?, ?, ?, ?, ?, 'in_progress', ?)`,
       )
       .run(workerId, number, settings.model, settings.effort, input, now())
   }
@@ -142,7 +142,7 @@ export class WorkerStore {
       const rows = this.database
         .prepare(
           `UPDATE worker_turns SET status = ?, error = ?, ended_at = ?
-           WHERE status = 'running' ${condition}
+           WHERE status = 'in_progress' ${condition}
            RETURNING worker_id, number`,
         )
         .all(status, error, now(), ...params) as Row[]

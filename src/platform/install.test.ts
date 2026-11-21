@@ -16,8 +16,8 @@ const PORT = 18798
 const serveJson = (proxy: string) => JSON.stringify({ Web: { 'pc.tail.ts.net:443': { Handlers: { '/': { Proxy: proxy } } } } })
 const idle = { workers: [], conversation: [] } as unknown as Snapshot
 const busy = {
-  workers: [{ status: 'running' }, { status: 'finished' }],
-  conversation: [{ role: 'orchestrator', turn: { status: 'running' } }],
+  workers: [{ status: 'in_progress' }, { status: 'completed' }],
+  conversation: [{ role: 'orchestrator', turn: { status: 'in_progress' } }],
 } as unknown as Snapshot
 
 type MachineOptions = {

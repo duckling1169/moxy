@@ -153,7 +153,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       workers,
       worktrees,
       merger: new Merger(),
-      onReady: task => {
+      onCompleted: task => {
         void push
           .ready(task)
           .then(report => {
@@ -245,7 +245,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
 
     const keepAwake = options.keepAwake ?? new KeepAwake({ log })
     const workRunning = database.prepare(
-      `SELECT EXISTS (SELECT 1 FROM worker_turns WHERE status = 'running') OR EXISTS (SELECT 1 FROM leader_turns WHERE status = 'running') AS running`,
+      `SELECT EXISTS (SELECT 1 FROM worker_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM orchestrator_turns WHERE status = 'in_progress') AS running`,
     )
     const stopFollowingWork = database.onChange(() => keepAwake.set(Number(workRunning.get()?.running) === 1))
 

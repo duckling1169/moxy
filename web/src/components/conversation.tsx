@@ -42,7 +42,7 @@ export function Conversation({
   const lastUserOfTurn = new Map<number, number>()
   for (const entry of entries)
     if (entry.role === 'user' && entry.orchestratorTurnId !== null) lastUserOfTurn.set(entry.orchestratorTurnId, entry.inboxId)
-  const running = entries.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'running')
+  const running = entries.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
 
   useLayoutEffect(() => {
     if (pinned.current && stream.current) stream.current.scrollTop = stream.current.scrollHeight
@@ -201,7 +201,7 @@ function UserMessage({
 }
 
 function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline: boolean; onRetry: (settings?: ModelChoice) => void }) {
-  if (turn.status === 'running') return <Working turn={turn} />
+  if (turn.status === 'in_progress') return <Working turn={turn} />
   if (turn.status === 'failed')
     return (
       <div className={MOXY_MESSAGE} data-testid="moxy-message">
@@ -214,11 +214,11 @@ function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline:
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
-  if (!turn.output) return turn.status === 'stopped' ? <Stopped /> : null
+  if (!turn.output) return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   return (
     <div className={MOXY_MESSAGE} data-testid="moxy-message">
       <Markdown text={turn.output} />
-      {turn.status === 'stopped' && <Stopped />}
+      {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output} />
     </div>
   )

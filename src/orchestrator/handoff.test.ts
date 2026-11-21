@@ -20,7 +20,7 @@ it('prefers current official occupancy over the character fallback and falls bac
   conversation.receive(userMessage('First', 'one'))
   const first = conversation.beginTurn()!
   conversation.endTurn(first.turn.id, {
-    status: 'finished',
+    status: 'completed',
     output: 'Done',
     error: null,
     nativeSessionId: 'native',
@@ -30,7 +30,7 @@ it('prefers current official occupancy over the character fallback and falls bac
   conversation.receive(userMessage('Next', 'two'))
   const second = conversation.beginTurn()!
   expect(second.nativeSessionId).toBe('native')
-  conversation.endTurn(second.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
+  conversation.endTurn(second.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
   conversation.receive(userMessage('Again', 'three'))
   expect(conversation.beginTurn()!.nativeSessionId).toBeNull()
 })
@@ -41,7 +41,7 @@ it('counts observed tool traffic only for its running turn and rotates at the ne
   const first = conversation.beginTurn()!
   conversation.recordToolTraffic(first.turn.id, 128000)
   expect(conversation.runningTurn()?.id).toBe(first.turn.id)
-  conversation.endTurn(first.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
+  conversation.endTurn(first.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
   conversation.receive(userMessage('Next', 'two'))
   const second = conversation.beginTurn()!
   expect(second.nativeSessionId).toBeNull()
@@ -57,7 +57,7 @@ it('switches at the boundary and refuses to persist a late native session from t
   conversation.receive(userMessage('First', 'one'))
   const first = conversation.beginTurn()!
   conversation.configure({ engine: 'codex', model: 'new-model', effort: 'high' })
-  conversation.endTurn(first.turn.id, { status: 'finished', output: 'First answer', error: null, nativeSessionId: 'claude-session' })
+  conversation.endTurn(first.turn.id, { status: 'completed', output: 'First answer', error: null, nativeSessionId: 'claude-session' })
   expect(conversation.orchestrator()).toMatchObject({ engine: 'codex', nativeSessionId: null })
   conversation.receive(userMessage('Second', 'two'))
   const next = conversation.beginTurn()!
@@ -75,7 +75,7 @@ it('starts fresh for model changes and atomic switch-and-retry without losing th
   expect(next.turn.engine).toBe('codex')
   expect(next.nativeSessionId).toBeNull()
   expect(next.items).toMatchObject([{ body: { text: 'Keep my task' } }])
-  conversation.endTurn(next.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'codex-session' })
+  conversation.endTurn(next.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'codex-session' })
   conversation.configure({ engine: 'codex', model: 'different-model', effort: null })
   expect(conversation.orchestrator().nativeSessionId).toBeNull()
   expect(() => conversation.retryTurn(first.turn.id, { engine: 'claude', model: null, effort: null })).toThrow('already retried')

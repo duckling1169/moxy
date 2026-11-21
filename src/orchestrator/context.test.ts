@@ -8,7 +8,7 @@ const task = (id: string, update: Partial<Task> = {}): Task => ({
   id,
   title: `Task ${id}`,
   repoRoot: 'C:/repos/moxy',
-  status: 'working',
+  status: 'in_progress',
   plan: 'Keep changes focused',
   notes: 'Feedback: fix mobile layout',
   testing: 'Run fake-backed preview',
@@ -34,7 +34,7 @@ const reply = (id: number, output: string): Message => ({
     engine: 'claude',
     model: 'sonnet',
     effort: 'high',
-    status: 'finished',
+    status: 'completed',
     output,
     error: null,
     recovery: null,
@@ -48,7 +48,7 @@ describe('handoffContext', () => {
   it('preserves open task pointers, plans, feedback, testing conventions and user preferences', () => {
     const context = handoffContext(
       {
-        tasks: [task('working'), task('second'), task('closed', { status: 'done', notes: 'DONE TASK DETAILS' })],
+        tasks: [task('working'), task('second'), task('closed', { status: 'completed', notes: 'DONE TASK DETAILS' })],
         conversation: [],
         memory,
         notes: [],
@@ -72,7 +72,7 @@ describe('handoffContext', () => {
 
   it('seeds historical conversation without duplicating the current inbox or queued user input', () => {
     const running = reply(5, 'CURRENT RUNNING OUTPUT')
-    if (running.role === 'orchestrator') running.turn.status = 'running'
+    if (running.role === 'orchestrator') running.turn.status = 'in_progress'
     const context = handoffContext(
       {
         tasks: [],

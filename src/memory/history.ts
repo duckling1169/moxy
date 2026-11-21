@@ -1,28 +1,28 @@
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 
-export type Speaker = 'user' | 'moxy'
+export type HistoryRole = 'user' | 'orchestrator'
 export type HistorySearchInput = { words: string; since?: string; until?: string; limit?: number }
-export type HistoryHit = { ref: string; at: string; speaker: Speaker; snippet: string }
+export type HistoryHit = { ref: string; at: string; role: HistoryRole; snippet: string }
 export type HistoryReadInput = { ref: string; around?: number }
-export type HistoryMessage = { ref: string; at: string; speaker: Speaker; text: string }
+export type HistoryMessage = { ref: string; at: string; role: HistoryRole; text: string }
 
 const TIMELINE_SQL = `
-  SELECT 'user:' || id AS ref, received_at AS at, 'user' AS speaker, json_extract(body, '$.text') AS text
+  SELECT 'user:' || id AS ref, received_at AS at, 'user' AS role, json_extract(body, '$.text') AS text
   FROM inbox
   WHERE kind = 'user_message' AND json_extract(body, '$.text') IS NOT NULL
   UNION ALL
-  SELECT 'moxy:' || id AS ref, COALESCE(ended_at, started_at) AS at, 'moxy' AS speaker, output AS text
-  FROM leader_turns
-  WHERE status != 'running' AND output IS NOT NULL
+  SELECT 'orchestrator:' || id AS ref, COALESCE(ended_at, started_at) AS at, 'orchestrator' AS role, output AS text
+  FROM orchestrator_turns
+  WHERE status != 'in_progress' AND output IS NOT NULL
 `
 
-const TIMELINE = `SELECT ref, at, speaker, text FROM (${TIMELINE_SQL})`
+const TIMELINE = `SELECT ref, at, role, text FROM (${TIMELINE_SQL})`
 
 const SNIPPET_CHARS = 300
 const READ_TEXT_LIMIT = 4000
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
-const REF_PATTERN = /^(user|moxy):(\d+)$/
+const REF_PATTERN = /^(user|orchestrator):(\d+)$/
 
 export class ConversationHistory {
   constructor(private readonly database: Database) {}
@@ -104,8 +104,8 @@ function makeSnippet(text: string, terms: readonly string[]): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
 }
 
-function messageMeta(row: Row): Pick<HistoryMessage, 'ref' | 'at' | 'speaker'> {
-  return { ref: String(row.ref), at: String(row.at), speaker: String(row.speaker) as Speaker }
+function messageMeta(row: Row): Pick<HistoryMessage, 'ref' | 'at' | 'role'> {
+  return { ref: String(row.ref), at: String(row.at), role: String(row.role) as HistoryRole }
 }
 
 function toMessage(row: Row): HistoryMessage {

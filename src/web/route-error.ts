@@ -12,7 +12,7 @@ export function routeError(error: unknown, path: string): HttpError | undefined 
     return new HttpError(404, message)
   if (
     (path === '/api/orchestrator/retry' &&
-      /^orchestrator turn -?\d+ is (?:already retried|running|finished|stopped|interrupted); only a failed turn can be retried$/.test(
+      /^orchestrator turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/.test(
         message,
       )) ||
     (path.startsWith('/api/workers/') &&

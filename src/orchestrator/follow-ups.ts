@@ -13,7 +13,7 @@ export type FollowUp = {
   source: string
   prompt: string
   dueAt: string
-  status: 'pending' | 'done' | 'cancelled'
+  status: 'pending' | 'completed' | 'cancelled'
   createdAt: string
   endedAt: string | null
 }
@@ -89,7 +89,9 @@ export class FollowUps {
           .prepare(`INSERT INTO inbox (source, kind, body, received_at) VALUES (?, 'follow_up', ?, ?) ON CONFLICT (source) DO NOTHING`)
           .run(row.source, body, at)
         count += Number(result.changes)
-        this.database.prepare(`UPDATE follow_ups SET status = 'done', ended_at = ? WHERE id = ? AND status = 'pending'`).run(at, row.id)
+        this.database
+          .prepare(`UPDATE follow_ups SET status = 'completed', ended_at = ? WHERE id = ? AND status = 'pending'`)
+          .run(at, row.id)
       }
       return count
     })

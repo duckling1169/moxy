@@ -3,7 +3,9 @@ import type { Engine, ModelChoice } from './engines.js'
 
 export type { ModelChoice }
 
-export type TaskStatus = 'working' | 'done'
+export type StopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
+
+export type TaskStatus = 'in_progress' | 'completed'
 
 export type Task = {
   id: string
@@ -20,7 +22,7 @@ export type Task = {
   updatedAt: string
 }
 
-export type MergeStatus = 'running' | 'merged' | 'refused' | 'interrupted'
+export type MergeStatus = 'in_progress' | 'completed' | 'failed' | 'cancelled'
 
 export type Merge = {
   id: number
@@ -35,7 +37,7 @@ export type Merge = {
   endedAt: string | null
 }
 
-export type TurnStatus = 'running' | 'finished' | 'failed' | 'stopped' | 'interrupted'
+export type TurnStatus = 'in_progress' | 'completed' | 'failed' | 'cancelled'
 
 export type WorkerRepo = { root: string; branch: string; base: string; baseCommit: string }
 

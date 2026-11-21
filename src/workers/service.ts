@@ -17,7 +17,7 @@ import type { Log } from '../shared/log.js'
 import { latestStep } from './activity.js'
 import type { TurnEnding, TurnRef, WorkerStore } from './store.js'
 
-export type DelegateInput = {
+export type StartWorkerInput = {
   taskId?: string
   folder: string
   engine: Engine
@@ -78,7 +78,7 @@ export class Workers {
     return this.options.store
   }
 
-  async delegate(input: DelegateInput): Promise<Worker> {
+  async start(input: StartWorkerInput): Promise<Worker> {
     const prompt = input.prompt.trim()
     if (!prompt) throw new Error('a prompt is required')
     if (!this.options.isInstalled(input.engine)) throw new Error(engineUnavailable(input.engine))
@@ -155,7 +155,7 @@ export class Workers {
   async activity(id: string): Promise<WorkerActivity> {
     const worker = this.store.mustGet(id)
     const [step, changedFiles] = await Promise.all([
-      worker.status === 'running'
+      worker.status === 'in_progress'
         ? this.options.claw.history(sessionName(id)).then(
             events => latestStep(events, worker.cwd),
             () => null,
@@ -227,7 +227,7 @@ export class Workers {
     const spec = engineSpec(worker.engine)
     let ending: TurnEnding
     try {
-      if (this.store.turnStatus(turn) !== 'running') throw new Error('stopped before the turn began')
+      if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
       await claw.startSession({
         name,
         cwd: worker.cwd,
@@ -240,13 +240,13 @@ export class Workers {
         ...(worker.nativeSessionId ? { resumeSessionId: worker.nativeSessionId } : {}),
         ...WORKER_SESSION_OPTIONS,
       })
-      if (this.store.turnStatus(turn) !== 'running') throw new Error('stopped before the turn began')
+      if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
       const sent = await claw.sendMessage(name, input, {
         timeoutMs: this.options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS,
         ...(worker.effort ? { effort: worker.effort } : {}),
       })
       ending = {
-        status: sent.error ? 'failed' : 'finished',
+        status: sent.error ? 'failed' : 'completed',
         output: replyText(sent),
         error: sent.error ?? null,
         nativeSessionId: sent.sessionId ?? null,
@@ -257,7 +257,7 @@ export class Workers {
       await claw.stopSession(name).catch(() => undefined)
     }
     const ended = this.store.endTurn(turn, ending)
-    if (ended.status === 'failed' || ended.status === 'finished') this.announce(turn)
+    if (ended.status === 'failed' || ended.status === 'completed') this.announce(turn)
   }
 
   private announce(turn: TurnRef): void {

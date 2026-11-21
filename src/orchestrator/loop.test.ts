@@ -43,7 +43,7 @@ const workerEvent = (overrides: Partial<WorkerTurnEnded> = {}): WorkerTurnEnded 
   taskId: 't1',
   title: 'Fix the bug',
   turn: 1,
-  status: 'finished',
+  status: 'completed',
   output: 'Fixed it.',
   error: null,
   ...overrides,
@@ -136,7 +136,7 @@ describe('ConversationStore', () => {
     conversation.receive(userMessage('one', 'a'))
     conversation.beginTurn()
     const reopened = reopen()
-    expect(reopened.interruptRunningTurn('restarted')).toMatchObject({ status: 'interrupted', error: 'restarted' })
+    expect(reopened.interruptRunningTurn('restarted')).toMatchObject({ status: 'cancelled', error: 'restarted' })
     const again = reopened.beginTurn()
     expect(again?.items).toMatchObject([{ source: 'user:a', interruptedDeliveries: 1 }])
   })
@@ -156,8 +156,8 @@ describe('renderInbox', () => {
       },
       { ...base, id: 1, kind: 'user_message', source: 'user:a', body: { text: 'Status?' }, interruptedDeliveries: 1 },
     ])
-    expect(text.startsWith('Status?\n\n[moxy] Worker w1 "Fix the bug" (task t1) finished turn 1.')).toBe(true)
-    expect(text).toContain(`${'x'.repeat(1500)}…\nRead it in full with result w1.`)
+    expect(text.startsWith('Status?\n\n[moxy] Worker w1 "Fix the bug" (task t1) completed turn 1.')).toBe(true)
+    expect(text).toContain(`${'x'.repeat(1500)}…\nRead it in full with worker_result w1.`)
     expect(text).toContain('Your last turn was interrupted')
   })
 })
@@ -178,7 +178,7 @@ describe('OrchestratorLoop', () => {
     orchestrator.reply({ output: 'Hi!', error: null, nativeSessionId: 'native-1' })
     await loop.idle()
 
-    expect(ended).toMatchObject([{ status: 'finished', output: 'Hi!' }])
+    expect(ended).toMatchObject([{ status: 'completed', output: 'Hi!' }])
     expect(conversation.orchestrator().nativeSessionId).toBe('native-1')
     expect(conversation.conversation()).toMatchObject([
       { role: 'user', text: 'Hello', orchestratorTurnId: ended[0]?.id },
@@ -230,7 +230,7 @@ describe('OrchestratorLoop', () => {
     await loop.close()
 
     expect(orchestrator.stopped).toBe(1)
-    expect(ended).toMatchObject([{ status: 'interrupted', error: 'Moxy stopped during this turn' }])
+    expect(ended).toMatchObject([{ status: 'cancelled', error: 'Moxy stopped during this turn' }])
     expect(conversation.beginTurn()?.items).toMatchObject([{ source: 'user:a', interruptedDeliveries: 1 }])
   })
 
@@ -243,7 +243,7 @@ describe('OrchestratorLoop', () => {
     expect(await loop.stop()).toBe(true)
     await orchestrator.started(2)
 
-    expect(ended[0]).toMatchObject({ status: 'stopped', error: 'Stopped by the user' })
+    expect(ended[0]).toMatchObject({ status: 'cancelled', error: 'Stopped by the user' })
     expect(orchestrator.requests[1]?.message).toBe('Later')
     orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
     await loop.idle()
@@ -259,7 +259,7 @@ describe('OrchestratorLoop', () => {
     expect(await loop.sendNow()).toBe(true)
     await orchestrator.started(2)
 
-    expect(ended[0]).toMatchObject({ status: 'interrupted' })
+    expect(ended[0]).toMatchObject({ status: 'cancelled' })
     expect(orchestrator.requests[1]?.message).toContain('Hello\n\nActually, this first')
     orchestrator.reply({ output: 'ok', error: null, nativeSessionId: null })
     await loop.idle()

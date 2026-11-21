@@ -45,7 +45,7 @@ describe('FollowUps', () => {
     const { followUps, database } = fixture.restart()
     followUps.start()
     expect(fixture.wake).toHaveBeenCalledTimes(1)
-    expect(followUps.list()).toMatchObject([{ id: scheduled.id, status: 'done' }])
+    expect(followUps.list()).toMatchObject([{ id: scheduled.id, status: 'completed' }])
     expect(followUps.deliverDue()).toBe(0)
     const conversation = new ConversationStore(database)
     const turn = conversation.beginTurn()
@@ -68,7 +68,7 @@ describe('FollowUps', () => {
     expect(wake).not.toHaveBeenCalled()
     database.prepare('DROP TRIGGER refuse_done').run()
     wake.mockImplementation(() => {
-      expect(followUps.list()[0]?.status).toBe('done')
+      expect(followUps.list()[0]?.status).toBe('completed')
       expect(database.prepare('SELECT COUNT(*) AS count FROM inbox').get()?.count).toBe(1)
     })
     expect(followUps.deliverDue()).toBe(1)
@@ -126,7 +126,7 @@ describe('FollowUps', () => {
       clock.now += 1000
       await vi.advanceTimersByTimeAsync(1000)
       expect(wake).toHaveBeenCalledTimes(1)
-      expect(followUps.list().find(row => row.prompt === 'Earlier')?.status).toBe('done')
+      expect(followUps.list().find(row => row.prompt === 'Earlier')?.status).toBe('completed')
       clock.now += 3000
       await vi.advanceTimersByTimeAsync(3000)
       expect(wake).toHaveBeenCalledTimes(2)
@@ -156,7 +156,7 @@ describe('FollowUps', () => {
       clock.now += 1000
       await vi.advanceTimersByTimeAsync(500)
       expect(wake).toHaveBeenCalledTimes(1)
-      expect(followUps.list()[0]?.status).toBe('done')
+      expect(followUps.list()[0]?.status).toBe('completed')
     } finally {
       followUps.close()
       vi.useRealTimers()

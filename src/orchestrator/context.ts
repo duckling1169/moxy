@@ -22,7 +22,7 @@ export function handoffContext(input: HandoffInput, currentTurnId: number): stri
 }
 
 function taskContext(tasks: readonly Task[]): string {
-  const open = tasks.filter(task => task.status !== 'done')
+  const open = tasks.filter(task => task.status !== 'completed')
   const included: { task: Task; pointer: string }[] = []
   let pointerLength = 0
   for (const task of open.slice(0, 30)) {
@@ -31,9 +31,9 @@ function taskContext(tasks: readonly Task[]): string {
     included.push({ task, pointer })
     pointerLength += pointer.length
   }
-  if (!included.length) return open.length ? '[Task context clipped; use tasks and task_get for full records.]' : '(no open tasks)'
+  if (!included.length) return open.length ? '[Task context clipped; use task_list and task_get for full records.]' : '(no open tasks)'
   const omitted = open.length - included.length
-  const notice = omitted ? `\n[${omitted} open tasks omitted; context clipped. Use tasks and task_get for full records.]` : ''
+  const notice = omitted ? `\n[${omitted} open tasks omitted; context clipped. Use task_list and task_get for full records.]` : ''
   const fieldLimit = Math.max(0, Math.floor(((12000 - pointerLength - notice.length - 128) / included.length - 40) / 3))
   const text = included
     .map(({ task, pointer }) =>
@@ -68,7 +68,7 @@ function conversationContext(conversation: readonly Message[], currentTurnId: nu
   const historical = conversation.filter(entry =>
     entry.role === 'user'
       ? entry.orchestratorTurnId !== null && entry.orchestratorTurnId < currentTurnId
-      : entry.turn.id < currentTurnId && entry.turn.status !== 'running' && (entry.turn.output !== null || entry.turn.error !== null),
+      : entry.turn.id < currentTurnId && entry.turn.status !== 'in_progress' && (entry.turn.output !== null || entry.turn.error !== null),
   )
   const recent = historical.slice(-20)
   const messages: string[] = []

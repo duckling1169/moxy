@@ -26,13 +26,13 @@ export function registerWorkerReadTools(
   workers: Workers,
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
-  const workerId = z.string().describe('A worker id from delegate or workers')
+  const workerId = z.string().describe('A worker id from worker_start or worker_list')
   const readOnly = { annotations: { readOnlyHint: true } }
   server.registerTool(
-    'workers',
+    'worker_list',
     {
       title: 'List workers',
-      description: 'Recent workers, newest first (20 by default). Page with offset/limit; active=true filters to running workers.',
+      description: 'Recent workers, newest first (20 by default). Page with offset/limit; active=true filters to in_progress workers.',
       inputSchema: {
         offset: z.number().int().min(0).optional(),
         limit: z.number().int().min(1).max(100).optional(),
@@ -42,7 +42,7 @@ export function registerWorkerReadTools(
     },
     args =>
       asToolResult(() => {
-        const all = workers.list().filter(worker => !args.active || worker.status === 'running')
+        const all = workers.list().filter(worker => !args.active || worker.status === 'in_progress')
         const offset = args.offset ?? 0
         const page = all.slice(offset, offset + (args.limit ?? 20))
         const nextOffset = offset + page.length
@@ -52,14 +52,14 @@ export function registerWorkerReadTools(
           nextOffset: nextOffset < all.length ? nextOffset : null,
           omitted:
             nextOffset < all.length
-              ? `${all.length - nextOffset} worker(s) omitted; workers(offset=${nextOffset}${args.active ? ', active=true' : ''})`
+              ? `${all.length - nextOffset} worker(s) omitted; worker_list(offset=${nextOffset}${args.active ? ', active=true' : ''})`
               : null,
         }
       }),
   )
 
   server.registerTool(
-    'result',
+    'worker_result',
     {
       title: "Read a worker's result",
       description:
@@ -82,7 +82,7 @@ export function registerWorkerReadTools(
               ? result.turns
               : result.turns.slice(-1)
         if (args.turn !== undefined && selected.length === 0) throw new Error(`unknown turn ${args.turn} of worker ${args.worker_id}`)
-        const retrieve = `result(worker_id="${args.worker_id}", full=true)`
+        const retrieve = `worker_result(worker_id="${args.worker_id}", full=true)`
         const turns = selected.map(turn =>
           args.full
             ? turn

@@ -65,7 +65,7 @@ describe('startMoxy', () => {
       await expect.poll(() => orphan.running).toBe(false)
       await moxy.loop.idle()
       const turns = moxy.conversation.conversation().flatMap(entry => (entry.role === 'orchestrator' ? [entry.turn.status] : []))
-      expect(turns).toEqual(['interrupted', 'finished'])
+      expect(turns).toEqual(['cancelled', 'completed'])
       await moxy.stop()
       expect(await client.health(500)).toBeNull()
     } finally {
@@ -125,13 +125,13 @@ describe('startMoxy', () => {
     expect(await new ClawClient(`http://127.0.0.1:${clawPort}`, '').health(500)).toBeNull()
   })
 
-  it('answers a message through the local API and serves the leader its tools', async () => {
+  it('answers a message through the local API and serves the orchestrator its tools', async () => {
     const moxy = await start()
     const client = new MoxyClient(`http://127.0.0.1:${moxy.webPort}`, await readFile(moxy.paths.webToken, 'utf8'))
     const posted = await client.post('Hello', 'first')
     expect(posted).toEqual({ source: 'user:first', received: true })
     expect(await client.post('Hello', 'first')).toEqual({ source: 'user:first', received: false })
-    expect(await client.reply(posted.source, 10)).toMatchObject({ status: 'finished', output: 'You said: Hello' })
+    expect(await client.reply(posted.source, 10)).toMatchObject({ status: 'completed', output: 'You said: Hello' })
 
     const request = orchestrator.requests.at(-1)
     expect(request).toMatchObject({ cwd: moxy.paths.orchestratorWorkspace, mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` } })
@@ -142,33 +142,33 @@ describe('startMoxy', () => {
       }),
     )
     expect((await mcp.listTools()).tools.map(tool => tool.name).sort()).toEqual([
-      'delegate',
-      'follow_up',
+      'follow_up_cancel',
+      'follow_up_create',
+      'follow_up_list',
       'history_read',
       'history_search',
-      'integrate',
+      'limit_list',
       'memory_read',
       'memory_update',
-      'message',
-      'models',
+      'model_list',
       'notes_read',
       'notes_update',
-      'quota',
-      'ready',
-      'reopen',
-      'result',
-      'stop',
       'task_create',
       'task_get',
+      'task_list',
       'task_update',
-      'tasks',
-      'workers',
+      'worker_list',
+      'worker_merge',
+      'worker_message',
+      'worker_result',
+      'worker_start',
+      'worker_stop',
     ])
     const created = await mcp.callTool({ name: 'task_create', arguments: { title: 'Notes' } })
-    expect(await mcp.callTool({ name: 'models', arguments: { engine: 'codex' } })).toMatchObject({
+    expect(await mcp.callTool({ name: 'model_list', arguments: { engine: 'codex' } })).toMatchObject({
       content: [{ text: expect.stringContaining('codex') as unknown }],
     })
-    expect(await mcp.callTool({ name: 'quota', arguments: {} })).toMatchObject({
+    expect(await mcp.callTool({ name: 'limit_list', arguments: {} })).toMatchObject({
       content: [{ text: expect.stringContaining('checkedAt') as unknown }],
     })
     expect(
@@ -195,28 +195,30 @@ describe('startMoxy', () => {
       content: [{ text: expect.stringContaining('Hello') as unknown }],
     })
     const scheduled = await mcp.callTool({
-      name: 'follow_up',
-      arguments: { action: 'schedule', due_at: '2099-01-01T00:00:00Z', prompt: 'Check the task again' },
+      name: 'follow_up_create',
+      arguments: { due_at: '2099-01-01T00:00:00Z', prompt: 'Check the task again' },
     })
     const timer = JSON.parse((scheduled.content as { text: string }[])[0]?.text ?? '{}') as { id: string }
     expect(timer.id).toBeTruthy()
-    expect(await mcp.callTool({ name: 'follow_up', arguments: { action: 'cancel', id: timer.id } })).toMatchObject({
+    expect(await mcp.callTool({ name: 'follow_up_cancel', arguments: { id: timer.id } })).toMatchObject({
       content: [{ text: expect.stringContaining('cancelled') as unknown }],
     })
     const task = JSON.parse((created.content as { text: string }[])[0]?.text ?? '{}') as { id: string }
     expect(
-      await mcp.callTool({ name: 'delegate', arguments: { task_id: task.id, engine: 'claude', prompt: 'Add notes', model: 'opus' } }),
+      await mcp.callTool({ name: 'worker_start', arguments: { task_id: task.id, engine: 'claude', prompt: 'Add notes', model: 'opus' } }),
     ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('choose an effort for Claude opus') as unknown }] })
-    expect(await mcp.callTool({ name: 'ready', arguments: { task_id: task.id, how_to_try: 'Read them' } })).toMatchObject({
-      content: [{ text: expect.stringContaining('"status": "done"') as unknown }],
+    expect(
+      await mcp.callTool({ name: 'task_update', arguments: { task_id: task.id, status: 'completed', how_to_try: 'Read them' } }),
+    ).toMatchObject({
+      content: [{ text: expect.stringContaining('"status": "completed"') as unknown }],
     })
     expect(
       await mcp.callTool({
-        name: 'delegate',
+        name: 'worker_start',
         arguments: { task_id: task.id, engine: 'claude', prompt: 'More notes', model: 'haiku' },
       }),
-    ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('is done; reopen it first') as unknown }] })
-    expect(await mcp.callTool({ name: 'workers', arguments: {} })).toMatchObject({
+    ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('is completed; reopen it first') as unknown }] })
+    expect(await mcp.callTool({ name: 'worker_list', arguments: {} })).toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('"workers": []') as unknown }],
     })
     await mcp.close()

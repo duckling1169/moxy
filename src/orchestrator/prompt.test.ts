@@ -18,7 +18,7 @@ describe('orchestrator prompt', () => {
     expect(prompt).toContain('Read the full skill')
   })
 
-  it('skips missing and malformed skill files without interrupting the leader', () => {
+  it('skips missing and malformed skill files without interrupting the orchestrator', () => {
     const root = mkdtempSync(join(tmpdir(), 'moxy-skills-'))
     try {
       expect(skillSection(join(root, 'missing'))).toContain('No packaged skills are available')

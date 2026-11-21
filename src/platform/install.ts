@@ -167,8 +167,8 @@ export async function status(context: CommandContext): Promise<void> {
 }
 
 export function workingText(state: Pick<Snapshot, 'workers' | 'conversation'>): string {
-  const workers = state.workers.filter(worker => worker.status === 'running').length
-  const orchestrating = state.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'running')
+  const workers = state.workers.filter(worker => worker.status === 'in_progress').length
+  const orchestrating = state.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
   const parts = [
     ...(orchestrating ? ['Moxy is replying'] : []),
     ...(workers ? [`${workers} worker${workers === 1 ? ' is' : 's are'} working`] : []),
