@@ -2,11 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
-import type { ConversationHistory } from '../moxy/history.js'
-import { MEMORY_LIMITS } from '../moxy/memory.js'
-import type { Memory } from '../moxy/memory.js'
-import { PROJECT_NOTE_LIMIT } from '../moxy/notes.js'
-import type { ProjectNotes } from '../moxy/notes.js'
+import type { ConversationHistory } from '../memory/history.js'
+import { MEMORY_LIMITS } from '../memory/memory.js'
+import type { Memory } from '../memory/memory.js'
+import { PROJECT_NOTE_LIMIT } from '../memory/notes.js'
+import type { ProjectNotes } from '../memory/notes.js'
 
 const readOnly = { annotations: { readOnlyHint: true } }
 

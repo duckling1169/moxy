@@ -20,7 +20,7 @@ describe('web notifications', () => {
   it('owns notification devices by login, sends title-only ready notifications once, and does not replay them on restart', async () => {
     const home = await temporaryHome()
     const otherLogin = 'other@example.com'
-    await writeFile(join(home, 'config.json'), JSON.stringify({ allowedLogins: [ALLOWED_LOGIN, otherLogin], quotaRefreshMinutes: 0 }))
+    await writeFile(join(home, 'config.json'), JSON.stringify({ allowedLogins: [ALLOWED_LOGIN, otherLogin], limitsRefreshMinutes: 0 }))
     const sent: { endpoint: string; message: PushMessage }[] = []
     const sender: PushSender = async (subscription, payload) => {
       sent.push({ endpoint: subscription.endpoint, message: JSON.parse(payload) as PushMessage })

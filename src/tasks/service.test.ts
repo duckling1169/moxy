@@ -5,9 +5,9 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
-import { exec, execOk } from '../exec.js'
-import { Integrator } from '../repos/integration.js'
+import { Merger } from '../repos/merge.js'
 import { Worktrees } from '../repos/worktrees.js'
+import { exec, execOk } from '../shared/exec.js'
 import { FakeClaw } from '../testing/fake-claw.js'
 import { silentLog, temporaryHome, temporaryRepo } from '../testing/harness.js'
 import { sessionName, Workers } from '../workers/service.js'
@@ -32,7 +32,7 @@ async function setup(onReady?: (task: Task) => void) {
       isInstalled: () => true,
       log: silentLog,
     })
-    return { workers, tasks: new Tasks({ store: new TaskStore(database), workers, worktrees, integrator: new Integrator(), onReady }) }
+    return { workers, tasks: new Tasks({ store: new TaskStore(database), workers, worktrees, merger: new Merger(), onReady }) }
   }
   const services = open()
   const work = async (taskId: string, prompt: string, files: Record<string, string>) => {
@@ -83,11 +83,11 @@ describe('Tasks', () => {
     await git('switch', '--detach', revision)
     await expect(tasks.ready(task.id, delivery)).rejects.toThrow('delivery branch main')
     await git('switch', 'main')
-    expect(await tasks.integrate(task.id, worker.id)).toMatchObject({ status: 'merged' })
+    expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'merged' })
     expect(await tasks.ready(task.id, delivery)).toMatchObject({ status: 'done', revision })
   })
 
-  it('requires active workers and integrations to finish before delivery', async () => {
+  it('requires active workers and merges to finish before delivery', async () => {
     const { repo, tasks, claw, workers } = await setup()
     const task = await tasks.create({ title: 'Busy task', folder: repo })
     const worker = await tasks.delegate(task.id, { engine: 'claude', prompt: 'Change' })
@@ -97,9 +97,9 @@ describe('Tasks', () => {
     claw.answer(sessionName(worker.id), { output: 'Done' })
     await workers.settled(worker.id)
 
-    const integration = tasks.integrate(task.id, worker.id)
-    await expect(tasks.ready(task.id, delivery)).rejects.toThrow('integration is still running')
-    await integration
+    const merging = tasks.merge(task.id, worker.id)
+    await expect(tasks.ready(task.id, delivery)).rejects.toThrow('merge is still running')
+    await merging
     expect(tasks.get(task.id).task.status).toBe('working')
   })
 
@@ -134,32 +134,32 @@ describe('Tasks', () => {
     expect(tasks.get(header.id).workers.map(worker => worker.id)).toEqual([headerWorker.id])
 
     await writeFile(join(repo, 'README.md'), '# edited on the desktop\n')
-    const refused = await tasks.integrate(header.id, headerWorker.id)
+    const refused = await tasks.merge(header.id, headerWorker.id)
     expect(refused).toMatchObject({ status: 'refused', error: `${repo} has uncommitted changes: README.md` })
     expect(await readFile(join(repo, 'README.md'), 'utf8')).toBe('# edited on the desktop\n')
 
     await git('commit', '-qam', 'Desktop edit')
-    const first = await tasks.integrate(header.id, headerWorker.id)
+    const first = await tasks.merge(header.id, headerWorker.id)
     expect(first).toMatchObject({ status: 'merged' })
     const readyHeader = await tasks.ready(header.id, { revision: String(first.revision), howToTry: 'Refresh the page' })
     expect(readyHeader).toMatchObject({ status: 'done', revision: first.revision, supersededBy: null })
 
-    const second = await tasks.integrate(footer.id, footerWorker.id)
+    const second = await tasks.merge(footer.id, footerWorker.id)
     expect(second).toMatchObject({ status: 'merged' })
     expect((await git('ls-files')).split('\n').sort()).toEqual(['README.md', 'footer.txt', 'header.txt'])
     expect(tasks.get(header.id).task.supersededBy).toBe(second.revision)
 
-    expect(await tasks.integrate(footer.id, footerWorker.id)).toMatchObject({ status: 'merged', revision: second.revision })
+    expect(await tasks.merge(footer.id, footerWorker.id)).toMatchObject({ status: 'merged', revision: second.revision })
   })
 
-  it('runs integrations into one repo one at a time', async () => {
+  it('runs merges into one repo one at a time', async () => {
     const { repo, tasks, work, git } = await setup()
     const one = await tasks.create({ title: 'One', folder: repo })
     const two = await tasks.create({ title: 'Two', folder: repo })
     const [oneWorker, twoWorker] = [await work(one.id, 'One', { 'one.txt': '1\n' }), await work(two.id, 'Two', { 'two.txt': '2\n' })]
 
-    const merged = await Promise.all([tasks.integrate(one.id, oneWorker.id), tasks.integrate(two.id, twoWorker.id)])
-    expect(merged.map(integration => integration.status)).toEqual(['merged', 'merged'])
+    const merged = await Promise.all([tasks.merge(one.id, oneWorker.id), tasks.merge(two.id, twoWorker.id)])
+    expect(merged.map(merge => merge.status)).toEqual(['merged', 'merged'])
     expect(merged[1]?.revision).toBe(await git('rev-parse', 'HEAD'))
     expect((await git('ls-files')).split('\n').sort()).toEqual(['README.md', 'one.txt', 'two.txt'])
   })
@@ -171,7 +171,7 @@ describe('Tasks', () => {
     await writeFile(join(repo, 'README.md'), '# from the desktop\n')
     await git('commit', '-qam', 'Desktop edit')
 
-    const refused = await tasks.integrate(task.id, worker.id)
+    const refused = await tasks.merge(task.id, worker.id)
     expect(refused).toMatchObject({ status: 'refused', error: `${worker.repo?.branch} conflicts with main in README.md` })
     expect(await git('status', '--porcelain')).toBe('')
   })
@@ -181,10 +181,10 @@ describe('Tasks', () => {
     const task = await tasks.create({ title: 'One', folder: repo })
     const other = await tasks.create({ title: 'Two', folder: repo })
     const worker = await work(task.id, 'One', { 'one.txt': '1\n' })
-    await expect(tasks.integrate(other.id, worker.id)).rejects.toThrow('does not belong to task')
+    await expect(tasks.merge(other.id, worker.id)).rejects.toThrow('does not belong to task')
 
     await git('switch', '-qc', 'elsewhere')
-    expect(await tasks.integrate(task.id, worker.id)).toMatchObject({ status: 'refused', error: `${repo} is on elsewhere, not main` })
+    expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'refused', error: `${repo} is on elsewhere, not main` })
   })
 
   it('finishes a task when it is ready, and feedback reopens it with the feedback in its notes', async () => {
@@ -202,15 +202,15 @@ describe('Tasks', () => {
     })
   })
 
-  it('keeps tasks across a restart and marks an unfinished integration interrupted', async () => {
+  it('keeps tasks across a restart and marks an unfinished merge interrupted', async () => {
     const { repo, tasks, work, restart, taskStore } = await setup()
     const task = await tasks.create({ title: 'Keep me', folder: repo, plan: 'Small change' })
     const worker = await work(task.id, 'Keep me', { 'keep.txt': 'kept\n' })
-    taskStore().startIntegration({ taskId: task.id, workerId: worker.id, repoRoot: repo, branch: String(worker.repo?.branch) })
+    taskStore().startMerge({ taskId: task.id, workerId: worker.id, repoRoot: repo, branch: String(worker.repo?.branch) })
 
     const restarted = restart()
     expect(restarted.tasks.reconcile()).toMatchObject([{ status: 'interrupted', workerId: worker.id }])
     expect(restarted.tasks.get(task.id)).toMatchObject({ task: { title: 'Keep me', plan: 'Small change' }, workers: [{ id: worker.id }] })
-    expect(await restarted.tasks.integrate(task.id, worker.id)).toMatchObject({ status: 'merged' })
+    expect(await restarted.tasks.merge(task.id, worker.id)).toMatchObject({ status: 'merged' })
   })
 })

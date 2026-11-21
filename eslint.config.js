@@ -37,7 +37,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/errors.ts', 'src/workers/activity.ts'],
+    files: ['src/shared/errors.ts', 'src/workers/activity.ts'],
     rules: {
       // Error and activity summaries intentionally coerce unknown payload values to strings.
       '@typescript-eslint/no-base-to-string': 'off',

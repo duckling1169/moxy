@@ -3,10 +3,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Task, Turn, WorktreeDiff } from '../contracts/api.js'
-import { userMessage } from '../moxy/store.js'
+import { userMessage } from '../orchestrator/store.js'
 import { startTestMoxy } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
-import { createLeaderMcpServer } from './tools.js'
+import { createOrchestratorMcpServer } from './tools.js'
 
 type Acknowledgement = Pick<Task, 'id' | 'title' | 'status' | 'revision'> & { changed: string[] }
 type ToolReplies = {
@@ -22,7 +22,10 @@ type ToolReplies = {
 
 async function setup() {
   const moxy = await startTestMoxy()
-  const server = createLeaderMcpServer({ ...moxy, models: { get: async () => ({ engine: 'codex', models: [], error: null }) } }, 'test')
+  const server = createOrchestratorMcpServer(
+    { ...moxy, models: { get: async () => ({ engine: 'codex', models: [], error: null }) } },
+    'test',
+  )
   const client = new Client({ name: 'test', version: '1' })
   const [local, remote] = InMemoryTransport.createLinkedPair()
   await server.connect(remote)
@@ -114,17 +117,17 @@ it('pages recent workers with an explicit continuation and an active filter', as
   expect((await call('workers', { active: true })).workers.map((worker: { id: string }) => worker.id)).toEqual(['w24'])
 })
 
-it('accounts for serialized MCP responses including failures during a leader turn', async () => {
+it('accounts for serialized MCP responses including failures during an orchestrator turn', async () => {
   const { call, client, conversation } = await setup()
   conversation.receive(userMessage('Work', 'test'))
   const turn = conversation.beginTurn()!
   await call('tasks')
-  const before = conversation.leader().sessionChars
+  const before = conversation.orchestrator().sessionChars
   expect(before).toBeGreaterThan(0)
   expect((await client.callTool({ name: 'task_get', arguments: { task_id: 'missing' } })).isError).toBe(true)
-  expect(conversation.leader().sessionChars).toBeGreaterThan(before)
+  expect(conversation.orchestrator().sessionChars).toBeGreaterThan(before)
   conversation.endTurn(turn.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
-  const ended = conversation.leader().sessionChars
+  const ended = conversation.orchestrator().sessionChars
   await call('tasks')
-  expect(conversation.leader().sessionChars).toBe(ended)
+  expect(conversation.orchestrator().sessionChars).toBe(ended)
 })

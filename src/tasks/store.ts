@@ -1,8 +1,8 @@
-import type { Integration, IntegrationStatus, Task, TaskStatus } from '../contracts/api.js'
-import { now } from '../clock.js'
+import type { Merge, MergeStatus, Task, TaskStatus } from '../contracts/api.js'
 import type { Database } from '../db/database.js'
 import { textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
+import { now } from '../shared/clock.js'
 
 export type TaskNotes = Partial<Pick<Task, 'title' | 'plan' | 'notes' | 'testing'>>
 
@@ -75,37 +75,37 @@ export class TaskStore {
     return (this.database.prepare('SELECT * FROM tasks ORDER BY updated_at DESC').all() as Row[]).map(toTask)
   }
 
-  startIntegration(integration: Pick<Integration, 'taskId' | 'workerId' | 'repoRoot' | 'branch'>): number {
+  startMerge(merge: Pick<Merge, 'taskId' | 'workerId' | 'repoRoot' | 'branch'>): number {
     const row = this.database
       .prepare(
         `INSERT INTO integrations (task_id, worker_id, repo_root, branch, status, started_at) VALUES (?, ?, ?, ?, 'running', ?) RETURNING id`,
       )
-      .get(integration.taskId, integration.workerId, integration.repoRoot, integration.branch, now()) as Row
+      .get(merge.taskId, merge.workerId, merge.repoRoot, merge.branch, now()) as Row
     return Number(row.id)
   }
 
-  endIntegration(id: number, ending: { status: 'merged' | 'refused'; revision: string | null; error: string | null }): Integration {
+  endMerge(id: number, ending: { status: 'merged' | 'refused'; revision: string | null; error: string | null }): Merge {
     this.database
       .prepare(`UPDATE integrations SET status = ?, revision = ?, error = ?, ended_at = ? WHERE id = ? AND status = 'running'`)
       .run(ending.status, ending.revision, ending.error, now(), id)
-    return this.mustGetIntegration(id)
+    return this.mustGetMerge(id)
   }
 
-  interruptRunningIntegrations(reason: string): Integration[] {
+  interruptRunningMerges(reason: string): Merge[] {
     const rows = this.database
       .prepare(`UPDATE integrations SET status = 'interrupted', error = ?, ended_at = ? WHERE status = 'running' RETURNING *`)
       .all(reason, now()) as Row[]
-    return rows.map(toIntegration)
+    return rows.map(toMerge)
   }
 
-  integrations(taskId: string): Integration[] {
-    return (this.database.prepare('SELECT * FROM integrations WHERE task_id = ? ORDER BY id').all(taskId) as Row[]).map(toIntegration)
+  merges(taskId: string): Merge[] {
+    return (this.database.prepare('SELECT * FROM integrations WHERE task_id = ? ORDER BY id').all(taskId) as Row[]).map(toMerge)
   }
 
-  private mustGetIntegration(id: number): Integration {
+  private mustGetMerge(id: number): Merge {
     const row = this.database.prepare('SELECT * FROM integrations WHERE id = ?').get(id) as Row | undefined
-    if (!row) throw new Error(`unknown integration ${id}`)
-    return toIntegration(row)
+    if (!row) throw new Error(`unknown merge ${id}`)
+    return toMerge(row)
   }
 
   private changed(run: { changes: number | bigint }, id: string): void {
@@ -130,14 +130,14 @@ function toTask(row: Row): Task {
   }
 }
 
-function toIntegration(row: Row): Integration {
+function toMerge(row: Row): Merge {
   return {
     id: Number(row.id),
     taskId: String(row.task_id),
     workerId: String(row.worker_id),
     repoRoot: String(row.repo_root),
     branch: String(row.branch),
-    status: String(row.status) as IntegrationStatus,
+    status: String(row.status) as MergeStatus,
     revision: textOrNull(row, 'revision'),
     error: textOrNull(row, 'error'),
     startedAt: String(row.started_at),

@@ -1,6 +1,6 @@
-import { errorText, lastLine } from '../errors.js'
-import { exec as defaultExec } from '../exec.js'
-import type { Exec } from '../exec.js'
+import { errorText, lastLine } from '../shared/errors.js'
+import { exec as defaultExec } from '../shared/exec.js'
+import type { Exec } from '../shared/exec.js'
 
 type Status = {
   BackendState?: string

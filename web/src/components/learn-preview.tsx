@@ -1,7 +1,7 @@
 import { List, Search, Waypoints } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import type { ConversationEntry, LeaderSettings } from '@contracts/api'
+import type { Message, ModelChoice } from '@contracts/api'
 import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, topicScore } from '@/components/learn-preview-data'
@@ -16,11 +16,11 @@ import { cn } from '@/lib/utils'
 export type HiddenLearnPane = 'map' | 'chat' | ''
 
 export function LearnPreview({
-  leader,
+  orchestrator,
   hidden,
   onHide,
 }: {
-  leader: LeaderSettings
+  orchestrator: ModelChoice
   hidden: HiddenLearnPane
   onHide: (pane: HiddenLearnPane) => void
 }) {
@@ -150,7 +150,7 @@ export function LearnPreview({
             <TopicChat
               topic={topics.find(topic => topic.id === id)}
               topics={topics}
-              leader={leader}
+              orchestrator={orchestrator}
               onBack={() => setSelected(null)}
               onCreate={create}
             />
@@ -164,34 +164,34 @@ export function LearnPreview({
 function TopicChat({
   topic,
   topics,
-  leader,
+  orchestrator,
   onBack,
   onCreate,
 }: {
   topic: Topic | undefined
   topics: Topic[]
-  leader: LeaderSettings
+  orchestrator: ModelChoice
   onBack: () => void
   onCreate: (text: string) => string
 }) {
-  const [entries, setEntries] = useState(() => sampleHistory(topic, leader))
+  const [entries, setEntries] = useState(() => sampleHistory(topic, orchestrator))
   const [files, setFiles] = useState<Record<number, File[]>>({})
   const [error, setError] = useState('')
   const send = (text: string, attached: File[]) => {
     const id = entries.length + 1
-    const user: ConversationEntry = {
-      type: 'user',
+    const user: Message = {
+      role: 'user',
       inboxId: id,
       source: `preview-${id}`,
       text,
       at: new Date().toISOString(),
-      leaderTurnId: null,
+      orchestratorTurnId: null,
     }
     setFiles(current => ({ ...current, [id]: attached }))
     const reply = sampleReply(
       topic ? `Let’s explore ${topic.title}. What would you predict in a small example, and why?` : onCreate(text),
       id,
-      leader,
+      orchestrator,
     )
     setEntries(current => [...current, user, reply])
   }
@@ -215,7 +215,7 @@ function TopicChat({
         </p>
       )}
       <Composer
-        leader={leader}
+        orchestrator={orchestrator}
         running={false}
         offline={false}
         onError={setError}

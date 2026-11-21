@@ -2,22 +2,8 @@ export type ClawEngine = 'claude' | 'codex-app' | 'agy' | 'cursor' | 'grok' | 'o
 export type ClawPermissionMode = 'auto' | 'bypassPermissions'
 export type ClawSandboxMode = 'danger-full-access'
 
-export const FAMILY_NAMES = {
-  claude: 'Claude',
-  gpt: 'GPT',
-  gemini: 'Gemini',
-  cursor: 'Cursor',
-  grok: 'Grok',
-  opencode: 'OpenCode',
-  kimi: 'Kimi',
-  deepseek: 'DeepSeek',
-} as const
-
-export type Family = keyof typeof FAMILY_NAMES
-
 export type EngineSpec = {
   name: string
-  family: Family
   claw: ClawEngine
   acpAgent?: string
   bin: string
@@ -26,20 +12,23 @@ export type EngineSpec = {
 }
 
 export const ENGINE_SPECS = {
-  claude: { name: 'Claude', family: 'claude', claw: 'claude', bin: 'claude', permissionMode: 'auto' },
-  codex: { name: 'Codex', family: 'gpt', claw: 'codex-app', bin: 'codex', sandboxMode: 'danger-full-access' },
-  agy: { name: 'Antigravity', family: 'gemini', claw: 'agy', bin: 'agy', permissionMode: 'bypassPermissions' },
-  cursor: { name: 'Cursor', family: 'cursor', claw: 'cursor', bin: 'cursor-agent' },
-  grok: { name: 'Grok', family: 'grok', claw: 'grok', bin: 'grok', permissionMode: 'auto' },
-  opencode: { name: 'OpenCode', family: 'opencode', claw: 'opencode', bin: 'opencode' },
-  kimi: { name: 'Kimi', family: 'kimi', claw: 'acp', acpAgent: 'kimi-code', bin: 'kimi' },
-  deepseek: { name: 'DeepSeek', family: 'deepseek', claw: 'acp', acpAgent: 'dsh', bin: 'dsh' },
+  claude: { name: 'Claude', claw: 'claude', bin: 'claude', permissionMode: 'auto' },
+  codex: { name: 'Codex', claw: 'codex-app', bin: 'codex', sandboxMode: 'danger-full-access' },
+  agy: { name: 'Antigravity', claw: 'agy', bin: 'agy', permissionMode: 'bypassPermissions' },
+  cursor: { name: 'Cursor', claw: 'cursor', bin: 'cursor-agent' },
+  grok: { name: 'Grok', claw: 'grok', bin: 'grok', permissionMode: 'auto' },
+  opencode: { name: 'OpenCode', claw: 'opencode', bin: 'opencode' },
+  kimi: { name: 'Kimi', claw: 'acp', acpAgent: 'kimi-code', bin: 'kimi' },
+  deepseek: { name: 'DeepSeek', claw: 'acp', acpAgent: 'dsh', bin: 'dsh' },
 } as const satisfies Record<string, EngineSpec>
 
 export type Engine = keyof typeof ENGINE_SPECS
 export const ENGINES = Object.keys(ENGINE_SPECS) as Engine[]
 
-export const LEADER_ENGINES = ['claude', 'codex', 'agy', 'kimi', 'deepseek'] as const satisfies readonly Engine[]
+export const ORCHESTRATOR_ENGINES = ['claude', 'codex', 'agy', 'kimi', 'deepseek'] as const satisfies readonly Engine[]
+
+export type ModelChoice = { engine: Engine; model: string | null; effort: string | null }
+export type SharedEngine = Engine | 'mixed' | null
 
 export const PLAIN_COMMANDS_RULE =
   'Write each shell command as a plain, literal command: no shell variables, loops or command substitution such as $(...), ' +
@@ -55,18 +44,8 @@ export function isEngine(value: string): value is Engine {
   return Object.hasOwn(ENGINE_SPECS, value)
 }
 
-const FAMILIES = Object.keys(FAMILY_NAMES) as Family[]
-
-export type ModelChoice = { engine: Engine; model: string | null }
-export type SharedFamily = Family | 'mixed' | null
-
-export function modelFamily({ engine, model }: ModelChoice): Family {
-  const name = model?.toLowerCase().split('/').at(-1) ?? ''
-  return FAMILIES.find(family => name.startsWith(family)) ?? ENGINE_SPECS[engine].family
-}
-
-export function sharedFamily(choices: ModelChoice[]): SharedFamily {
-  const families = new Set(choices.map(modelFamily))
-  if (families.size > 1) return 'mixed'
-  return families.values().next().value ?? null
+export function sharedEngine(items: readonly { engine: Engine }[]): SharedEngine {
+  const engines = new Set(items.map(item => item.engine))
+  if (engines.size > 1) return 'mixed'
+  return engines.values().next().value ?? null
 }

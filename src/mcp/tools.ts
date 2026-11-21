@@ -2,31 +2,31 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
+import type { Task } from '../contracts/api.js'
 import { ENGINES } from '../contracts/engines.js'
-import { MOXY_MCP_NAME } from '../contracts/mcp.js'
 import type { Engine } from '../contracts/engines.js'
-import { errorText } from '../errors.js'
+import { MOXY_MCP_NAME } from '../contracts/mcp.js'
+import type { Limits } from '../engines/limits/service.js'
+import { checkModelChoice } from '../engines/models.js'
+import type { ModelCatalog } from '../engines/models.js'
+import type { ConversationHistory } from '../memory/history.js'
+import type { Memory } from '../memory/memory.js'
+import type { ProjectNotes } from '../memory/notes.js'
+import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
+import type { FollowUps } from '../orchestrator/follow-ups.js'
+import type { ConversationStore } from '../orchestrator/store.js'
+import { errorText } from '../shared/errors.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
-import type { Task } from '../contracts/api.js'
-import type { ConversationStore } from '../moxy/store.js'
-import { checkModelChoice } from '../providers/models.js'
-import type { ModelCatalog } from '../providers/models.js'
-import type { Quota } from '../providers/quota.js'
-import { FOLLOW_UP_PROMPT_LIMIT } from '../moxy/follow-ups.js'
-import type { FollowUps } from '../moxy/follow-ups.js'
-import type { Memory } from '../moxy/memory.js'
-import type { ProjectNotes } from '../moxy/notes.js'
-import type { ConversationHistory } from '../moxy/history.js'
+import { registerMemoryTools } from './memory-tools.js'
 import { clipped } from './tool-result.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
-import { registerMemoryTools } from './memory-tools.js'
 
-export type LeaderToolsDeps = {
+export type OrchestratorToolsDeps = {
   workers: Workers
   tasks: Tasks
   models: Pick<ModelCatalog, 'get'>
-  quota: Pick<Quota, 'snapshot'>
+  limits: Pick<Limits, 'snapshot'>
   followUps: FollowUps
   memory: Memory
   notes: ProjectNotes
@@ -50,8 +50,8 @@ function acknowledge(task: Task, changed: string[]) {
   return { id: task.id, title: task.title, status: task.status, changed, revision: task.revision }
 }
 
-export function createLeaderMcpServer(
-  { workers, tasks, models, quota, followUps, memory, notes, history, conversation }: LeaderToolsDeps,
+export function createOrchestratorMcpServer(
+  { workers, tasks, models, limits, followUps, memory, notes, history, conversation }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
@@ -103,11 +103,11 @@ export function createLeaderMcpServer(
   server.registerTool(
     'quota',
     {
-      title: 'Read provider quota',
-      description: 'Cached provider quota windows with observation time, staleness and errors. Does not spend a Claude probe turn.',
+      title: 'Read engine limits',
+      description: 'Cached engine limits with observation time, staleness and errors. Does not spend a Claude probe turn.',
       ...readOnly,
     },
-    () => asToolResult(() => quota.snapshot()),
+    () => asToolResult(() => limits.snapshot()),
   )
 
   server.registerTool(
@@ -241,7 +241,7 @@ export function createLeaderMcpServer(
         'a worker or a question, then integrate again. Verify the combined result before calling ready.',
       inputSchema: { task_id: taskId, worker_id: workerId },
     },
-    args => asToolResult(() => tasks.integrate(args.task_id, args.worker_id)),
+    args => asToolResult(() => tasks.merge(args.task_id, args.worker_id)),
   )
 
   server.registerTool(

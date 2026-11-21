@@ -6,19 +6,19 @@ export const initialSnapshot: Snapshot = {
   revision: 1,
   host: 'Preview samples',
   login: 'Preview · local samples',
-  leader: { engine: 'codex', model: 'preview', effort: 'medium' },
-  settings: { quotaRefreshMinutes: 5 },
-  quota: ['codex', 'claude', 'agy'].map(engine => ({
+  orchestrator: { engine: 'codex', model: 'preview', effort: 'medium' },
+  settings: { limitsRefreshMinutes: 5 },
+  limits: ['codex', 'claude', 'agy'].map(engine => ({
     engine: engine as 'codex' | 'claude' | 'agy',
-    windows: [{ name: 'Sample quota', usedPercent: 22, resetsAt: null, stale: false, observedAt: at }],
+    limits: [{ name: 'Sample limit', usedPercent: 22, resetsAt: null, stale: false, observedAt: at }],
     checkedAt: at,
     error: null,
     busy: false,
   })),
   conversation: [
-    { type: 'user', inboxId: 1, source: 'sample', text: 'What can I try here?', at, leaderTurnId: 1 },
+    { role: 'user', inboxId: 1, source: 'sample', text: 'What can I try here?', at, orchestratorTurnId: 1 },
     {
-      type: 'moxy',
+      role: 'orchestrator',
       turn: {
         id: 1,
         engine: 'codex',

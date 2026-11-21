@@ -3,9 +3,9 @@ import { unlink, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
-import { lastLine } from '../errors.js'
-import { exec as defaultExec } from '../exec.js'
-import type { Exec } from '../exec.js'
+import { lastLine } from '../shared/errors.js'
+import { exec as defaultExec } from '../shared/exec.js'
+import type { Exec } from '../shared/exec.js'
 
 export const TASK_NAME = 'Moxy'
 
@@ -28,7 +28,7 @@ export function taskXml(command: TaskCommand, user: string, host = conhost()): s
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Moxy: one conversation that coordinates coding agents, from your tailnet devices. Made by moxy install.</Description>
+    <Description>Moxy: one conversation that orchestrates coding workers, from your tailnet devices. Made by moxy install.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

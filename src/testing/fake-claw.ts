@@ -1,5 +1,12 @@
 import { waitUntil } from './fixtures.js'
-import type { ClawEvent, ClawSendResult, ClawSession, ClawSessions, ClawStatus, StartSessionOptions } from '../runtime/claw/client.js'
+import type {
+  ClawEvent,
+  ClawSendResult,
+  ClawSession,
+  ClawSessions,
+  ClawStatus,
+  StartSessionOptions,
+} from '../engines/adapters/claw/client.js'
 
 type PendingTurn = { resolve: (result: ClawSendResult) => void; reject: (error: Error) => void }
 

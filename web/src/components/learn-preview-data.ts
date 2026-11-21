@@ -1,4 +1,4 @@
-import type { ConversationEntry, LeaderSettings } from '@contracts/api'
+import type { Message, ModelChoice } from '@contracts/api'
 
 export type Topic = {
   id: string
@@ -126,19 +126,29 @@ export function topicRequest(text: string, topics: Topic[]): { added: Topic[]; r
   }
 }
 
-export function sampleReply(text: string, id: number, leader: LeaderSettings): ConversationEntry {
+export function sampleReply(text: string, id: number, orchestrator: ModelChoice): Message {
   const at = new Date().toISOString()
   return {
-    type: 'moxy',
-    turn: { ...leader, id, status: 'finished', output: text, error: null, startedAt: at, endedAt: at, retried: false, recovery: null },
+    role: 'orchestrator',
+    turn: {
+      ...orchestrator,
+      id,
+      status: 'finished',
+      output: text,
+      error: null,
+      startedAt: at,
+      endedAt: at,
+      retried: false,
+      recovery: null,
+    },
   }
 }
 
-export function sampleHistory(topic: Topic | undefined, leader: LeaderSettings): ConversationEntry[] {
+export function sampleHistory(topic: Topic | undefined, orchestrator: ModelChoice): Message[] {
   if (!topic) return []
-  if (!topic.history) return [sampleReply(`What would you like to understand about ${topic.title}?`, 0, leader)]
+  if (!topic.history) return [sampleReply(`What would you like to understand about ${topic.title}?`, 0, orchestrator)]
   return [
-    { type: 'user', inboxId: 0, source: 'sample', text: topic.history[0], at: new Date().toISOString(), leaderTurnId: null },
-    sampleReply(topic.history[1], 1, leader),
+    { role: 'user', inboxId: 0, source: 'sample', text: topic.history[0], at: new Date().toISOString(), orchestratorTurnId: null },
+    sampleReply(topic.history[1], 1, orchestrator),
   ]
 }

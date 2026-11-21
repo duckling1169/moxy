@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
-import type { EngineUsage } from '../src/contracts/api.js'
-import { inboxPart } from '../src/moxy/prompt.js'
-import { freePort } from '../src/ports.js'
+import type { Limit } from '../src/contracts/api.js'
+import type { OrchestratorReply, OrchestratorRunner, OrchestratorTurnRequest } from '../src/engines/adapters/runner.js'
+import { inboxPart } from '../src/orchestrator/inbox.js'
+import { userMessage } from '../src/orchestrator/store.js'
 import { KeepAwake } from '../src/platform/keep-awake.js'
-import { userMessage } from '../src/moxy/store.js'
-import type { LeaderReply, LeaderRunner, LeaderTurnRequest } from '../src/runtime/leaders/leader.js'
+import { freePort } from '../src/shared/ports.js'
 import { TaskStore } from '../src/tasks/store.js'
 import { FAKE_CLAW_CLI } from '../src/testing/fixtures.js'
 import { WorkerStore } from '../src/workers/store.js'
@@ -21,7 +21,7 @@ const PREVIEW_PORT = 18799
 const LOGIN = 'preview@example.com'
 const REPLY_DELAY_MS = 4000
 
-class PreviewLeader implements LeaderRunner {
+class PreviewOrchestrator implements OrchestratorRunner {
   delayMs = 0
   // Realistic replies for the README screenshots only; normal preview use gets the canned reply.
   seedReplies =
@@ -33,7 +33,7 @@ class PreviewLeader implements LeaderRunner {
       : []
   private cancel: (() => void) | null = null
 
-  run(request: LeaderTurnRequest): Promise<LeaderReply> {
+  run(request: OrchestratorTurnRequest): Promise<OrchestratorReply> {
     const message = inboxPart(request.message)
     return new Promise(resolve => {
       const reply = (output: string, error: string | null = null) => {
@@ -65,21 +65,18 @@ const home = await mkdtemp(join(tmpdir(), 'moxy-web-preview-'))
 const staticDir = join(home, 'static')
 await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { recursive: true })
 await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
-const leader = new PreviewLeader()
+const orchestrator = new PreviewOrchestrator()
 let claudeReads = 0
-const usage = (engine: EngineUsage['engine'], usedPercent: number, stale = false): EngineUsage => ({
-  engine,
-  windows: [
-    { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
-    {
-      name: 'week',
-      usedPercent: 72,
-      resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
-      stale,
-      observedAt: new Date().toISOString(),
-    },
-  ],
-})
+const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
+  { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
+  {
+    name: 'week',
+    usedPercent: 72,
+    resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    stale,
+    observedAt: new Date().toISOString(),
+  },
+]
 const moxy = await startMoxy({
   staticDir,
   home,
@@ -87,15 +84,15 @@ const moxy = await startMoxy({
   mcpPort: await freePort(),
   webPort: await freePort(),
   clawCli: FAKE_CLAW_CLI,
-  leaders: () => leader,
-  leaderAvailable: () => true,
+  orchestrators: () => orchestrator,
+  orchestratorAvailable: () => true,
   keepAwake: new KeepAwake({ command: null }),
   pushSender: async () => ({ ok: true }),
-  quotaReaders: {
-    claude: async () => usage('claude', ++claudeReads === 1 ? 35 : 42, true),
-    codex: async () => usage('codex', 22),
+  limitReaders: {
+    claude: async () => sampleLimits(++claudeReads === 1 ? 35 : 42, true),
+    codex: async () => sampleLimits(22),
     agy: async () => {
-      throw new Error('Antigravity quota temporarily unavailable')
+      throw new Error('Antigravity limits temporarily unavailable')
     },
   },
   models: {
@@ -113,7 +110,7 @@ const moxy = await startMoxy({
   log: () => {},
 })
 
-await moxy.quota.refresh(['claude', 'codex', 'agy'])
+await moxy.limits.refresh(['claude', 'codex', 'agy'])
 
 const tasks = new TaskStore(moxy.database)
 const workers = new WorkerStore(moxy.database)
@@ -193,7 +190,7 @@ for (const [index, text] of [
   moxy.loop.wake()
   await moxy.loop.idle()
 }
-leader.delayMs = REPLY_DELAY_MS
+orchestrator.delayMs = REPLY_DELAY_MS
 
 const proxy = createServer((incoming, outgoing) => {
   const upstream = request(

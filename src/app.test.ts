@@ -9,22 +9,22 @@ import type { MoxyOptions } from './app.js'
 import type { WorkerChanges } from './contracts/api.js'
 import { Database, DatabaseInUseError } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
-import { exec, execOk } from './exec.js'
-import { loadOrCreateToken } from './files.js'
-import { ConversationStore, userMessage } from './moxy/store.js'
-import { moxyPaths } from './paths.js'
-import type { LeaderReply } from './runtime/leaders/leader.js'
-import { ClawClient } from './runtime/claw/client.js'
-import { ClawProcess } from './runtime/claw/process.js'
-import { freePort } from './ports.js'
+import { ClawClient } from './engines/adapters/claw/client.js'
+import { ClawProcess } from './engines/adapters/claw/process.js'
+import type { OrchestratorReply } from './engines/adapters/runner.js'
+import { ConversationStore, userMessage } from './orchestrator/store.js'
+import { exec, execOk } from './shared/exec.js'
+import { loadOrCreateToken } from './shared/files.js'
+import { moxyPaths } from './shared/paths.js'
+import { freePort } from './shared/ports.js'
 import { FAKE_CLAW_CLI } from './testing/fixtures.js'
 import { temporaryHome, temporaryRepo } from './testing/harness.js'
-import { echoLeader, startTestMoxy } from './testing/test-moxy.js'
+import { echoOrchestrator, startTestMoxy } from './testing/test-moxy.js'
 import { MoxyClient } from './web/client.js'
 import { WorkerStore } from './workers/store.js'
 
-const leader = echoLeader()
-const start = (options: MoxyOptions = {}) => startTestMoxy({ leaders: () => leader, ...options })
+const orchestrator = echoOrchestrator()
+const start = (options: MoxyOptions = {}) => startTestMoxy({ orchestrators: () => orchestrator, ...options })
 
 describe('startMoxy', () => {
   it('starts Claw with a token kept in the data home', async () => {
@@ -64,7 +64,7 @@ describe('startMoxy', () => {
       expect(oldPid).not.toBeNull()
       await expect.poll(() => orphan.running).toBe(false)
       await moxy.loop.idle()
-      const turns = moxy.conversation.conversation().flatMap(entry => (entry.type === 'moxy' ? [entry.turn.status] : []))
+      const turns = moxy.conversation.conversation().flatMap(entry => (entry.role === 'orchestrator' ? [entry.turn.status] : []))
       expect(turns).toEqual(['interrupted', 'finished'])
       await moxy.stop()
       expect(await client.health(500)).toBeNull()
@@ -73,17 +73,17 @@ describe('startMoxy', () => {
     }
   })
 
-  it('stops despite a leader that never finishes its run or stop', async () => {
+  it('stops despite an orchestrator that never finishes its run or stop', async () => {
     const running = Promise.withResolvers<void>()
-    const leader = {
+    const hung = {
       run: () => {
         running.resolve()
-        return new Promise<LeaderReply>(() => {})
+        return new Promise<OrchestratorReply>(() => {})
       },
       stop: () => new Promise<void>(() => {}),
     }
-    const moxy = await startTestMoxy({ leaders: () => leader })
-    moxy.conversation.receive(userMessage('Do this', 'hung-leader'))
+    const moxy = await startTestMoxy({ orchestrators: () => hung })
+    moxy.conversation.receive(userMessage('Do this', 'hung-orchestrator'))
     moxy.loop.wake()
     await running.promise
     await moxy.stop()
@@ -94,11 +94,12 @@ describe('startMoxy', () => {
   it('keeps the machine awake only while a turn runs', async () => {
     const held: boolean[] = []
     let finish = () => {}
-    const slowLeader = {
-      run: () => new Promise<LeaderReply>(resolve => (finish = () => resolve({ output: 'Done.', error: null, nativeSessionId: null }))),
+    const slow = {
+      run: () =>
+        new Promise<OrchestratorReply>(resolve => (finish = () => resolve({ output: 'Done.', error: null, nativeSessionId: null }))),
       stop: async () => {},
     }
-    const moxy = await startTestMoxy({ leaders: () => slowLeader, keepAwake: { set: active => held.push(active), release: () => {} } })
+    const moxy = await startTestMoxy({ orchestrators: () => slow, keepAwake: { set: active => held.push(active), release: () => {} } })
     moxy.conversation.receive(userMessage('Work on it', 'awake'))
     moxy.loop.wake()
     await expect.poll(() => held.at(-1)).toBe(true)
@@ -132,8 +133,8 @@ describe('startMoxy', () => {
     expect(await client.post('Hello', 'first')).toEqual({ source: 'user:first', received: false })
     expect(await client.reply(posted.source, 10)).toMatchObject({ status: 'finished', output: 'You said: Hello' })
 
-    const request = leader.requests.at(-1)
-    expect(request).toMatchObject({ cwd: moxy.paths.leaderWorkspace, mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` } })
+    const request = orchestrator.requests.at(-1)
+    expect(request).toMatchObject({ cwd: moxy.paths.orchestratorWorkspace, mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` } })
     const mcp = new Client({ name: 'test', version: '1' })
     await mcp.connect(
       new StreamableHTTPClientTransport(new URL(request!.mcp.url), {

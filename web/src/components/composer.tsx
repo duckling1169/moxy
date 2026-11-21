@@ -2,9 +2,9 @@ import { ArrowUp, Plus } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import type { LeaderSettings } from '@contracts/api'
+import type { ModelChoice } from '@contracts/api'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS } from '@contracts/attachments'
-import { LEADER_ENGINES } from '@contracts/engines'
+import { ORCHESTRATOR_ENGINES } from '@contracts/engines'
 import { DraftAttachment } from '@/components/attachments'
 import { EngineIcon, engineName } from '@/components/engine-icon'
 import {
@@ -24,14 +24,14 @@ import { cn } from '@/lib/utils'
 type Choice = { value: string | null; label: string }
 
 export function Composer({
-  leader: actualLeader,
+  orchestrator: actualOrchestrator,
   running,
   offline,
   onError,
   preview,
   placeholder = "What's up?",
 }: {
-  leader: LeaderSettings
+  orchestrator: ModelChoice
   running: boolean
   offline: boolean
   onError: (message: string) => void
@@ -39,8 +39,8 @@ export function Composer({
   placeholder?: string
 }) {
   const messageId = useId()
-  const [previewLeader, setPreviewLeader] = useState(actualLeader)
-  const leader = preview ? previewLeader : actualLeader
+  const [previewOrchestrator, setPreviewOrchestrator] = useState(actualOrchestrator)
+  const orchestrator = preview ? previewOrchestrator : actualOrchestrator
   const [text, setText] = useState('')
   const [files, setFiles] = useState<{ id: number; file: File }[]>([])
   const [sending, setSending] = useState(false)
@@ -50,13 +50,14 @@ export function Composer({
   const uploaded = useRef(new WeakMap<File, string>())
   const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
   const catalog = useFetched(
-    signal => (offline ? Promise.resolve(null) : api.models(leader.engine, signal)),
-    [leader.engine, offline, !!preview],
+    signal => (offline ? Promise.resolve(null) : api.models(orchestrator.engine, signal)),
+    [orchestrator.engine, offline, !!preview],
   )
-  const models = catalog.data?.engine === leader.engine ? catalog.data.models : []
+  const models = catalog.data?.engine === orchestrator.engine ? catalog.data.models : []
   const selectedModel =
-    models.find(model => model.id === leader.model) ?? (leader.model === null ? models.find(model => model.isDefault) : undefined)
-  const modelLabel = selectedModel?.label ?? leader.model ?? 'Default model'
+    models.find(model => model.id === orchestrator.model) ??
+    (orchestrator.model === null ? models.find(model => model.isDefault) : undefined)
+  const modelLabel = selectedModel?.label ?? orchestrator.model ?? 'Default model'
   const empty = text.trim() === '' && files.length === 0
   const stopping = running && empty
   const act = reportingTo(onError)
@@ -203,17 +204,17 @@ export function Composer({
           {preview && <span className="mr-auto text-muted-foreground">Scripted preview</span>}
           <Picker
             label="Next-turn orchestrator"
-            trigger={<EngineIcon engine={leader.engine} className="size-3.5" />}
-            triggerLabel={`Orchestrator: ${engineName(leader.engine)}`}
-            choices={LEADER_ENGINES.map(engine => ({ value: engine, label: engineName(engine) }))}
-            value={leader.engine}
+            trigger={<EngineIcon engine={orchestrator.engine} className="size-3.5" />}
+            triggerLabel={`Orchestrator: ${engineName(orchestrator.engine)}`}
+            choices={ORCHESTRATOR_ENGINES.map(engine => ({ value: engine, label: engineName(engine) }))}
+            value={orchestrator.engine}
             disabled={offline}
-            icon={value => value && <EngineIcon engine={value as LeaderSettings['engine']} className="size-3.5" />}
+            icon={value => value && <EngineIcon engine={value as ModelChoice['engine']} className="size-3.5" />}
             onChange={engine => {
               if (engine) {
-                const settings = { engine: engine as LeaderSettings['engine'], model: null, effort: null }
-                if (preview) setPreviewLeader(settings)
-                else void act(() => api.configure(settings))
+                const choice = { engine: engine as ModelChoice['engine'], model: null, effort: null }
+                if (preview) setPreviewOrchestrator(choice)
+                else void act(() => api.configure(choice))
               }
             }}
           />
@@ -223,30 +224,30 @@ export function Composer({
             triggerLabel={`Next-turn model: ${modelLabel}`}
             choices={withCurrent(
               [{ value: null, label: 'Default' }, ...models.map(model => ({ value: model.id, label: model.label }))],
-              leader.model,
+              orchestrator.model,
             )}
-            value={leader.model}
+            value={orchestrator.model}
             disabled={offline}
             onChange={model => {
-              const settings = { engine: leader.engine, model, effort: null }
-              if (preview) setPreviewLeader(settings)
-              else void act(() => api.configure(settings))
+              const choice = { engine: orchestrator.engine, model, effort: null }
+              if (preview) setPreviewOrchestrator(choice)
+              else void act(() => api.configure(choice))
             }}
           />
           <Picker
             label="Next-turn effort"
-            trigger={leader.effort ?? 'Default effort'}
-            triggerLabel={`Next-turn effort: ${leader.effort ?? 'default'}`}
+            trigger={orchestrator.effort ?? 'Default effort'}
+            triggerLabel={`Next-turn effort: ${orchestrator.effort ?? 'default'}`}
             choices={withCurrent(
               [{ value: null, label: 'Default' }, ...(selectedModel?.efforts ?? []).map(effort => ({ value: effort, label: effort }))],
-              leader.effort,
+              orchestrator.effort,
             )}
-            value={leader.effort}
+            value={orchestrator.effort}
             disabled={offline}
             onChange={effort => {
-              const settings = { engine: leader.engine, model: leader.model, effort }
-              if (preview) setPreviewLeader(settings)
-              else void act(() => api.configure(settings))
+              const choice = { engine: orchestrator.engine, model: orchestrator.model, effort }
+              if (preview) setPreviewOrchestrator(choice)
+              else void act(() => api.configure(choice))
             }}
           />
         </div>

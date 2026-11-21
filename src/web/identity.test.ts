@@ -2,7 +2,7 @@ import { request } from 'node:http'
 
 import { expect, it, onTestFinished } from 'vitest'
 
-import { listenOnLoopback } from '../http.js'
+import { listenOnLoopback } from '../shared/http.js'
 import { writeCheck } from './identity.js'
 
 it('accepts only its own HTTPS tailnet origin and matching local HTTP origins', async () => {

@@ -1,5 +1,7 @@
 import type { MessageAttachment } from './attachments.js'
-import type { Engine } from './engines.js'
+import type { Engine, ModelChoice } from './engines.js'
+
+export type { ModelChoice }
 
 export type TaskStatus = 'working' | 'done'
 
@@ -18,15 +20,15 @@ export type Task = {
   updatedAt: string
 }
 
-export type IntegrationStatus = 'running' | 'merged' | 'refused' | 'interrupted'
+export type MergeStatus = 'running' | 'merged' | 'refused' | 'interrupted'
 
-export type Integration = {
+export type Merge = {
   id: number
   taskId: string
   workerId: string
   repoRoot: string
   branch: string
-  status: IntegrationStatus
+  status: MergeStatus
   revision: string | null
   error: string | null
   startedAt: string
@@ -81,49 +83,45 @@ export type FileChange = {
 
 export type WorktreeDiff = { files: FileChange[]; patch: string; truncated: boolean }
 
-export type Recovery = { provider: Engine; resetsAt: string | null; suggested: LeaderSettings | null; reason: string }
+export type Recovery = { engine: Engine; resetsAt: string | null; suggested: ModelChoice | null; reason: string }
 
-export type LeaderTurn = TurnFields & { id: number; engine: Engine; retried: boolean; recovery: Recovery | null }
+export type OrchestratorTurn = TurnFields & { id: number; engine: Engine; retried: boolean; recovery: Recovery | null }
 
-export type LeaderSettings = { engine: Engine; model: string | null; effort: string | null }
-
-export type ConversationEntry =
+export type Message =
   | {
-      type: 'user'
+      role: 'user'
       inboxId: number
       source: string
       text: string
       attachments?: MessageAttachment[]
       at: string
-      leaderTurnId: number | null
+      orchestratorTurnId: number | null
     }
-  | { type: 'moxy'; turn: LeaderTurn }
+  | { role: 'orchestrator'; turn: OrchestratorTurn }
 
-export type UsageWindow = { name: string; usedPercent: number; resetsAt: string | null; stale: boolean; observedAt: string | null }
+export type Limit = { name: string; usedPercent: number; resetsAt: string | null; stale: boolean; observedAt: string | null }
 
-export type EngineUsage = { engine: Engine; windows: UsageWindow[] }
-
-export type EngineQuota = EngineUsage & { checkedAt: string | null; error: string | null; busy: boolean }
+export type EngineLimits = { engine: Engine; limits: Limit[]; checkedAt: string | null; error: string | null; busy: boolean }
 
 export type ModelOption = { id: string; label: string; efforts: string[]; isDefault: boolean }
 
 export type EngineModels = { engine: Engine; models: ModelOption[]; error: string | null }
 
-export type MoxySettings = { quotaRefreshMinutes: number }
+export type MoxySettings = { limitsRefreshMinutes: number }
 
 export type Snapshot = {
   revision: number
   login: string
   host: string
-  leader: LeaderSettings
+  orchestrator: ModelChoice
   settings: MoxySettings
-  quota: EngineQuota[]
-  conversation: ConversationEntry[]
+  limits: EngineLimits[]
+  conversation: Message[]
   tasks: Task[]
   workers: Worker[]
 }
 
-export type TaskDetail = { task: Task; workers: Worker[]; integrations: Integration[] }
+export type TaskDetail = { task: Task; workers: Worker[]; merges: Merge[] }
 
 export type WorkerDetail = { worker: Worker; turns: Turn[] }
 

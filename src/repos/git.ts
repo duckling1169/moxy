@@ -1,5 +1,5 @@
-import { lastLine } from '../errors.js'
-import type { Exec, ExecResult } from '../exec.js'
+import { lastLine } from '../shared/errors.js'
+import type { Exec, ExecResult } from '../shared/exec.js'
 
 const GIT_TIMEOUT_MS = 120_000
 

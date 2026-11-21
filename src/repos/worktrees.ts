@@ -2,8 +2,8 @@ import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
 import type { FileChange, WorktreeDiff } from '../contracts/api.js'
-import { exec as defaultExec } from '../exec.js'
-import type { Exec } from '../exec.js'
+import { exec as defaultExec } from '../shared/exec.js'
+import type { Exec } from '../shared/exec.js'
 import { git, gitOk } from './git.js'
 import { basename, gitPaths, parseDiff, parseStatusFiles, slugify, UNKNOWN_COUNTS } from './git-parse.js'
 

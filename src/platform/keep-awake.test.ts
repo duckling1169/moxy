@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 
 import { describe, expect, it } from 'vitest'
 
-import type { SpawnPiped } from '../exec.js'
+import type { SpawnPiped } from '../shared/exec.js'
 import { KeepAwake, keepAwakeCommand } from './keep-awake.js'
 
 function fakeHelper() {

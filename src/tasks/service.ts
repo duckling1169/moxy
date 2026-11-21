@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 
-import { errorText } from '../errors.js'
+import type { Merge, Task, TaskDetail, Worker } from '../contracts/api.js'
 import { samePath } from '../repos/folders.js'
-import type { Integrator } from '../repos/integration.js'
+import type { Merger } from '../repos/merge.js'
 import type { Worktrees } from '../repos/worktrees.js'
+import { errorText } from '../shared/errors.js'
 import type { DelegateInput, Workers } from '../workers/service.js'
-import type { Integration, Task, TaskDetail, Worker } from '../contracts/api.js'
 import type { TaskNotes, TaskStore } from './store.js'
 
 export type NewTask = { title: string; folder?: string; plan?: string; testing?: string }
@@ -16,7 +16,7 @@ export type TasksOptions = {
   store: TaskStore
   workers: Workers
   worktrees: Worktrees
-  integrator: Integrator
+  merger: Merger
   onReady?: (task: Task) => void
 }
 
@@ -50,7 +50,7 @@ export class Tasks {
   }
 
   get(id: string): TaskDetail {
-    return { task: this.store.mustGet(id), workers: this.options.workers.listForTask(id), integrations: this.store.integrations(id) }
+    return { task: this.store.mustGet(id), workers: this.options.workers.listForTask(id), merges: this.store.merges(id) }
   }
 
   list(): Task[] {
@@ -69,17 +69,17 @@ export class Tasks {
     return this.options.workers.delegate({ ...input, folder, taskId })
   }
 
-  async integrate(taskId: string, workerId: string): Promise<Integration> {
+  async merge(taskId: string, workerId: string): Promise<Merge> {
     this.store.mustGet(taskId)
     const worker = this.options.workers.get(workerId)
     if (worker.taskId !== taskId) throw new Error(`worker ${workerId} does not belong to task ${taskId}`)
-    if (!worker.repo) throw new Error(`worker ${workerId} did not work in a git repo, so there is nothing to integrate`)
+    if (!worker.repo) throw new Error(`worker ${workerId} did not work in a git repo, so there is nothing to merge`)
     if (worker.status === 'running') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
     const repo = worker.repo
-    const id = this.store.startIntegration({ taskId, workerId, repoRoot: repo.root, branch: repo.branch })
+    const id = this.store.startMerge({ taskId, workerId, repoRoot: repo.root, branch: repo.branch })
     let revision: string
     try {
-      revision = await this.options.integrator.integrate({
+      revision = await this.options.merger.merge({
         repoRoot: repo.root,
         base: repo.base,
         branch: repo.branch,
@@ -87,9 +87,9 @@ export class Tasks {
         title: worker.title,
       })
     } catch (error) {
-      return this.store.endIntegration(id, { status: 'refused', revision: null, error: errorText(error) })
+      return this.store.endMerge(id, { status: 'refused', revision: null, error: errorText(error) })
     }
-    const merged = this.store.endIntegration(id, { status: 'merged', revision, error: null })
+    const merged = this.store.endMerge(id, { status: 'merged', revision, error: null })
     this.store.supersedeDone(repo.root, revision)
     return merged
   }
@@ -119,8 +119,8 @@ export class Tasks {
     const workers = this.options.workers.listForTask(taskId)
     const running = workers.find(worker => worker.status === 'running')
     if (running) throw new Error(`worker ${running.id} is still running on task ${taskId}; wait for it or stop it before calling ready`)
-    if (this.store.integrations(taskId).some(integration => integration.status === 'running')) {
-      throw new Error(`an integration is still running on task ${taskId}; wait for it before calling ready`)
+    if (this.store.merges(taskId).some(merge => merge.status === 'running')) {
+      throw new Error(`a merge is still running on task ${taskId}; wait for it before calling ready`)
     }
     return workers
   }
@@ -131,7 +131,7 @@ export class Tasks {
     return this.store.reopen(taskId, `Feedback: ${note}`)
   }
 
-  reconcile(): Integration[] {
-    return this.store.interruptRunningIntegrations('Moxy restarted during this integration; check the checkout for an unfinished merge')
+  reconcile(): Merge[] {
+    return this.store.interruptRunningMerges('Moxy restarted during this merge; check the checkout for an unfinished merge')
   }
 }

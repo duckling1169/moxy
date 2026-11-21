@@ -4,7 +4,7 @@
 import { relative, isAbsolute } from 'node:path'
 
 import type { WorkerStep } from '../contracts/api.js'
-import type { ClawEvent } from '../runtime/claw/client.js'
+import type { ClawEvent } from '../engines/adapters/claw/client.js'
 
 const MAX_STEP_LENGTH = 140
 

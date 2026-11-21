@@ -184,7 +184,7 @@ test('the running worker ring is static and muted offline or with reduced motion
   await page.goto('/')
   await showTasks(page)
   const task = page.getByRole('button', { name: /Departures board pagination/ }).first()
-  const icon = task.getByRole('img', { name: 'Mixed models', exact: true })
+  const icon = task.getByRole('img', { name: 'Mixed engines', exact: true })
   const ring = () =>
     icon.evaluate(element => {
       const style = getComputedStyle(element.parentElement!, '::after')
@@ -226,17 +226,17 @@ test('a task opens in the inspector and leads to its workers', async ({ page }) 
   }
 })
 
-test('icons follow the model family, and a task with mixed families shows a neutral icon', async ({ page }) => {
+test('icons follow the engine, and a task with mixed engines shows a neutral icon', async ({ page }) => {
   await page.goto('/')
   await showTasks(page)
   const tasks = page.getByRole('navigation', { name: 'Tasks' })
   const darkMode = tasks.getByRole('button', { name: 'Dark mode toggle in settings' })
-  await expect(darkMode.getByRole('img', { name: 'GPT', exact: true }).first()).toBeVisible()
+  await expect(darkMode.getByRole('img', { name: 'Codex', exact: true }).first()).toBeVisible()
   const vite = tasks.getByRole('button', { name: 'Upgrade Vite to 8' })
-  await expect(vite.getByRole('img', { name: 'Mixed models', exact: true })).toBeVisible()
+  await expect(vite.getByRole('img', { name: 'Mixed engines', exact: true })).toBeVisible()
   await vite.click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   const review = inspector.getByRole('button', { name: /Review the Vite upgrade/ })
   await expect(review.getByText('Antigravity · claude-sonnet-5-5 · high')).toBeVisible()
-  await expect(review.getByRole('img', { name: 'Claude', exact: true }).first()).toBeVisible()
+  await expect(review.getByRole('img', { name: 'Antigravity', exact: true }).first()).toBeVisible()
 })

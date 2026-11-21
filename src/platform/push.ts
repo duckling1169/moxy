@@ -5,9 +5,9 @@ import { readFile } from 'node:fs/promises'
 import { generateVAPIDKeys, sendNotification } from 'web-push'
 
 import type { PushMessage, PushReport, PushStatus, PushSubscriptionJson } from '../contracts/push.js'
-import { errorText } from '../errors.js'
-import { isMissing, writeFileAtomic } from '../files.js'
-import { withTimeout } from '../runtime/deadline.js'
+import { withTimeout } from '../shared/deadline.js'
+import { errorText } from '../shared/errors.js'
+import { isMissing, writeFileAtomic } from '../shared/files.js'
 
 type VapidKeys = { publicKey: string; privateKey: string }
 type Device = PushSubscriptionJson & { login: string }

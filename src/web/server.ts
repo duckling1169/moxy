@@ -5,20 +5,20 @@ import { z } from 'zod'
 
 import type { PostedMessage, Snapshot } from '../contracts/api.js'
 import { MAX_ATTACHMENTS } from '../contracts/attachments.js'
-import { isEngine, LEADER_ENGINES } from '../contracts/engines.js'
+import { isEngine, ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
 import { MoxySettingsBody } from '../contracts/settings.js'
 import type { Database } from '../db/database.js'
-import { errorText } from '../errors.js'
-import { HttpError, listenOnLoopback, readJsonBody, sendJson } from '../http.js'
-import type { LoopbackServer } from '../http.js'
-import type { LeaderLoop } from '../moxy/loop.js'
-import { userMessage } from '../moxy/store.js'
-import type { ConversationStore } from '../moxy/store.js'
-import type { ModelCatalog } from '../providers/models.js'
-import type { Quota } from '../providers/quota.js'
-import { QUOTA_ENGINES } from '../providers/quota-readers.js'
-import type { Settings } from '../settings.js'
+import { LIMIT_ENGINES } from '../engines/limits/readers.js'
+import type { Limits } from '../engines/limits/service.js'
+import type { ModelCatalog } from '../engines/models.js'
+import type { OrchestratorLoop } from '../orchestrator/loop.js'
+import { userMessage } from '../orchestrator/store.js'
+import type { ConversationStore } from '../orchestrator/store.js'
 import type { PushNotifier } from '../platform/push.js'
+import { errorText } from '../shared/errors.js'
+import { HttpError, listenOnLoopback, readJsonBody, sendJson } from '../shared/http.js'
+import type { LoopbackServer } from '../shared/http.js'
+import type { Settings } from '../shared/settings.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { Identity } from './identity.js'
@@ -33,7 +33,7 @@ const SNAPSHOT_DELAY_MS = 50
 
 export type WebServerOptions = {
   conversation: ConversationStore
-  loop: Pick<LeaderLoop, 'wake' | 'stop' | 'sendNow'>
+  loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
   tasks: Pick<Tasks, 'list' | 'get'>
   workers: Pick<Workers, 'list' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'>
   database: Pick<Database, 'revision' | 'onChange'>
@@ -43,7 +43,7 @@ export type WebServerOptions = {
   host: string
   staticDir: string
   uploadsDir: string
-  quota: Quota
+  limits: Limits
   models: Pick<ModelCatalog, 'get'>
   settings: Settings
   push: PushNotifier
@@ -60,8 +60,12 @@ const MessageBody = z
       .default([]),
   })
   .refine(message => message.text.length > 0 || message.attachments.length > 0, { path: ['text'], message: 'text is required' })
-const SettingsBody = z.object({ engine: z.enum(LEADER_ENGINES), model: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })
-const RetryBody = z.object({ turnId: z.number().int(), settings: SettingsBody.optional() })
+const ChoiceBody = z.object({
+  engine: z.enum(ORCHESTRATOR_ENGINES),
+  model: z.string().min(1).nullable(),
+  effort: z.string().min(1).nullable(),
+})
+const RetryBody = z.object({ turnId: z.number().int(), settings: ChoiceBody.optional() })
 const WorkerMessageBody = z.object({ text: z.string().trim().min(1, 'text is required') })
 const PushDeviceBody = z.object({ endpoint: z.string().url().max(4096) })
 const PushSubscribeBody = z.object({
@@ -79,26 +83,26 @@ async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
 }
 
 export async function startWebServer(options: WebServerOptions): Promise<LoopbackServer> {
-  const { conversation, loop, tasks, workers, database, quota, models, settings, push } = options
+  const { conversation, loop, tasks, workers, database, limits, models, settings, push } = options
   const streams = new Map<ServerResponse, string>()
   const uploads = new Uploads(options.uploadsDir)
   const referenced = new Set<string>()
   for (const entry of conversation.conversation()) {
-    if (entry.type === 'user') for (const attachment of entry.attachments ?? []) referenced.add(attachment.id)
+    if (entry.role === 'user') for (const attachment of entry.attachments ?? []) referenced.add(attachment.id)
   }
   await uploads.initialize(referenced)
   const checkWrite = writeCheck()
   let revision = database.revision
 
   const snapshot = (login: string): Snapshot => {
-    const leader = conversation.leader()
+    const orchestrator = conversation.orchestrator()
     return {
       revision,
       login,
       host: options.host,
-      leader: { engine: leader.engine, model: leader.model, effort: leader.effort },
+      orchestrator: { engine: orchestrator.engine, model: orchestrator.model, effort: orchestrator.effort },
       settings: settings.current(),
-      quota: quota.snapshot(),
+      limits: limits.snapshot(),
       conversation: conversation.conversation(),
       tasks: tasks.list(),
       workers: workers.list(),
@@ -115,7 +119,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     }, SNAPSHOT_DELAY_MS)
   }
   const unsubscribe = database.onChange(publish)
-  quota.on('change', publish)
+  limits.on('change', publish)
   settings.on('change', publish)
 
   const openStream = (res: ServerResponse, login: string): void => {
@@ -179,11 +183,11 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       if (!isEngine(engine)) throw new HttpError(400, `unknown engine ${engine}`)
       return models.get(engine)
     }
-    const quotaRoute = /^\/api\/quota\/([\w-]+)\/refresh$/.exec(path)
-    if (method === 'POST' && quotaRoute) {
-      const engine = QUOTA_ENGINES.find(engine => engine === quotaRoute[1])
-      if (!engine) throw new HttpError(400, `quota is not supported for ${quotaRoute[1]}`)
-      return quota.refresh([engine])
+    const limitsRoute = /^\/api\/limits\/([\w-]+)\/refresh$/.exec(path)
+    if (method === 'POST' && limitsRoute) {
+      const engine = LIMIT_ENGINES.find(engine => engine === limitsRoute[1])
+      if (!engine) throw new HttpError(400, `limits are not supported for ${limitsRoute[1]}`)
+      return limits.refresh([engine])
     }
     if (method === 'POST' && path === '/api/messages') return postMessage(req)
     if (method === 'POST' && path === '/api/uploads') return uploads.save(req)
@@ -193,15 +197,15 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       if (!attachment) throw new HttpError(404, 'Attachment not found')
       return uploads.serve(res, attachment)
     }
-    if (method === 'POST' && path === '/api/leader/stop') return { stopped: await loop.stop() }
-    if (method === 'POST' && path === '/api/leader/send-now') return { stopped: await loop.sendNow() }
-    if (method === 'POST' && path === '/api/leader/retry') {
+    if (method === 'POST' && path === '/api/orchestrator/stop') return { stopped: await loop.stop() }
+    if (method === 'POST' && path === '/api/orchestrator/send-now') return { stopped: await loop.sendNow() }
+    if (method === 'POST' && path === '/api/orchestrator/retry') {
       const retry = await body(req, RetryBody)
       const turn = conversation.retryTurn(retry.turnId, retry.settings)
       loop.wake()
       return turn
     }
-    if (method === 'POST' && path === '/api/leader/settings') return conversation.configure(await body(req, SettingsBody))
+    if (method === 'POST' && path === '/api/orchestrator/settings') return conversation.configure(await body(req, ChoiceBody))
 
     const task = /^\/api\/tasks\/([\w-]+)$/.exec(path)
     if (task && method === 'GET') return tasks.get(task[1] as string)
@@ -247,7 +251,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     port: server.port,
     close: async () => {
       unsubscribe()
-      quota.off('change', publish)
+      limits.off('change', publish)
       settings.off('change', publish)
       if (pending) clearTimeout(pending)
       for (const res of streams.keys()) res.end()

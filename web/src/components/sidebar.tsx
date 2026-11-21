@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import type { Task, Worker } from '@contracts/api'
-import { modelFamily, sharedFamily } from '@contracts/engines'
+import { sharedEngine } from '@contracts/engines'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/lib/stored'
 import { latestWorker, rowTone, STAGE_LABELS, STATUS_LABELS, taskStage, workersByTask } from '@/lib/status'
@@ -39,7 +39,7 @@ export function Sidebar({
                   key={task.id}
                   label={task.title}
                   tip={`${task.title} · ${STAGE_LABELS[stage]}`}
-                  icon={<WorkerIcon family={sharedFamily(taskWorkers)} running={stage !== 'done'} />}
+                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={stage !== 'done'} />}
                   tone={stage === 'reviewing' && latest ? rowTone(latest.status) : null}
                   selected={selection?.kind === 'task' && selection.id === task.id}
                   onOpen={() => onSelect({ kind: 'task', id: task.id })}
@@ -56,7 +56,7 @@ export function Sidebar({
               key={worker.id}
               label={worker.title}
               tip={`${worker.title} · ${STATUS_LABELS[worker.status]}`}
-              icon={<WorkerIcon family={modelFamily(worker)} running={worker.status === 'running'} />}
+              icon={<WorkerIcon engine={worker.engine} running={worker.status === 'running'} />}
               tone={rowTone(worker.status)}
               selected={selection?.kind === 'worker' && selection.id === worker.id}
               onOpen={() => onSelect({ kind: 'worker', id: worker.id })}

@@ -2,19 +2,19 @@ import { onTestFinished } from 'vitest'
 
 import { startMoxy } from '../app.js'
 import type { Moxy, MoxyOptions } from '../app.js'
-import { inboxPart } from '../moxy/prompt.js'
+import type { OrchestratorRunner, OrchestratorTurnRequest } from '../engines/adapters/runner.js'
+import { ModelCatalog } from '../engines/models.js'
+import { inboxPart } from '../orchestrator/inbox.js'
 import { KeepAwake } from '../platform/keep-awake.js'
-import { ModelCatalog } from '../providers/models.js'
-import type { LeaderRunner, LeaderTurnRequest } from '../runtime/leaders/leader.js'
-import { freePort } from '../ports.js'
+import { freePort } from '../shared/ports.js'
 import { FAKE_CLAW_CLI } from './fixtures.js'
 import { silentLog, temporaryHome } from './harness.js'
 
 export const ALLOWED_LOGIN = 'you@example.com'
 
-export type EchoLeader = LeaderRunner & { requests: LeaderTurnRequest[] }
+export type EchoOrchestrator = OrchestratorRunner & { requests: OrchestratorTurnRequest[] }
 
-export function echoLeader(): EchoLeader {
+export function echoOrchestrator(): EchoOrchestrator {
   return {
     requests: [],
     async run(request) {
@@ -26,23 +26,23 @@ export function echoLeader(): EchoLeader {
 }
 
 export async function startTestMoxy(options: MoxyOptions = {}): Promise<Moxy> {
-  const leader = echoLeader()
+  const orchestrator = echoOrchestrator()
   const moxy = await startMoxy({
     home: await temporaryHome(),
     clawPort: await freePort(),
     mcpPort: await freePort(),
     webPort: await freePort(),
     clawCli: FAKE_CLAW_CLI,
-    leaders: () => leader,
+    orchestrators: () => orchestrator,
     tailscaleOwner: async () => ALLOWED_LOGIN,
     log: silentLog,
-    quotaReaders: {
-      codex: async () => ({ engine: 'codex', windows: [] }),
-      agy: async () => ({ engine: 'agy', windows: [] }),
-      claude: async () => ({ engine: 'claude', windows: [] }),
+    limitReaders: {
+      codex: async () => [],
+      agy: async () => [],
+      claude: async () => [],
     },
     models: new ModelCatalog({ installed: () => true, probe: async () => [] }),
-    leaderAvailable: () => true,
+    orchestratorAvailable: () => true,
     keepAwake: new KeepAwake({ command: null }),
     pushSender: async () => ({ ok: true }),
     ...options,

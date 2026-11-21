@@ -2,7 +2,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ClawEvent } from '../runtime/claw/client.js'
+import type { ClawEvent } from '../engines/adapters/claw/client.js'
 import { latestStep } from './activity.js'
 
 const CWD = join('/work', 'repo')

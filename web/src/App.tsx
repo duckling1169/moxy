@@ -64,7 +64,7 @@ export function App() {
   if (!snapshot || denial) return <Splash connection={connection} denial={denial} />
 
   const offline = connection === 'offline'
-  const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
+  const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'running')
   const inspecting = !learning && selection !== null && inspectorOpen
   const home = () => {
     setLearning(false)
@@ -129,7 +129,7 @@ export function App() {
         >
           <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
           <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
-            <Quota quota={snapshot.quota} offline={offline} onError={setError} />
+            <Quota limits={snapshot.limits} offline={offline} onError={setError} />
           </div>
           <ResizeHandle
             column={sidebarWidth}
@@ -145,10 +145,10 @@ export function App() {
               <div className={cn(readingColumn, errorNote)}>{error}</div>
             </div>
           )}
-          <Composer leader={snapshot.leader} running={running} offline={offline} onError={setError} />
+          <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
         </main>
-        <section className={cn(contentColumn, 'overflow-auto px-4 py-4.5', shown(false, tab === 'quota'))} aria-label="Quota">
-          <Quota quota={snapshot.quota} offline={offline} onError={setError} />
+        <section className={cn(contentColumn, 'overflow-auto px-4 py-4.5', shown(false, tab === 'quota'))} aria-label="Limits">
+          <Quota limits={snapshot.limits} offline={offline} onError={setError} />
         </section>
         <Settings
           className={shown(view === 'settings', tab === 'settings')}
@@ -163,7 +163,7 @@ export function App() {
             className={cn(contentColumn, 'bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
-            <LearnPreview leader={snapshot.leader} hidden={learnHidden} onHide={setLearnHidden} />
+            <LearnPreview orchestrator={snapshot.orchestrator} hidden={learnHidden} onHide={setLearnHidden} />
           </section>
         )}
         {selection && !learning && (
@@ -192,7 +192,7 @@ export function App() {
       >
         <TabButton on={tab === 'moxy' || tab === 'learn'} icon={<MessageSquare />} label="Moxy" onClick={home} />
         <TabButton on={tab === 'tasks' || tab === 'inspect'} icon={<ListTodo />} label="Tasks" onClick={() => setTab('tasks')} />
-        <TabButton on={tab === 'quota'} icon={<Gauge />} label="Quota" onClick={() => setTab('quota')} />
+        <TabButton on={tab === 'quota'} icon={<Gauge />} label="Limits" onClick={() => setTab('quota')} />
         <TabButton on={tab === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setTab('settings')} />
       </nav>
     </div>

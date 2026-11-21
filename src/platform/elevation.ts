@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 
-import { exec as defaultExec } from '../exec.js'
-import type { Exec } from '../exec.js'
+import { exec as defaultExec } from '../shared/exec.js'
+import type { Exec } from '../shared/exec.js'
 
 const ELEVATED_LEVELS = ['S-1-16-12288', 'S-1-16-16384']
 

@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { exec } from '../src/exec.js'
+import { exec } from '../src/shared/exec.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const revision = await exec('git', ['rev-parse', 'HEAD'], { cwd: root })

@@ -15,13 +15,13 @@ test('sandbox transport keeps mutations and files local and rejects runtime acti
   const { api, readSnapshot, subscribe, uploadPath } = await import('./api')
   const changed = vi.fn()
   const unsubscribe = subscribe(changed)
-  await api.settings({ quotaRefreshMinutes: 0 })
+  await api.settings({ limitsRefreshMinutes: 0 })
   await api.configure({ engine: 'claude', model: 'preview', effort: 'high' })
   const { id } = await api.upload(new File(['local'], 'local.txt', { type: 'text/plain' }))
   await api.send('A local message', 'local-message', [id])
-  expect(readSnapshot()).toMatchObject({ settings: { quotaRefreshMinutes: 0 }, leader: { engine: 'claude' } })
+  expect(readSnapshot()).toMatchObject({ settings: { limitsRefreshMinutes: 0 }, orchestrator: { engine: 'claude' } })
   expect(readSnapshot().conversation.at(-1)).toMatchObject({
-    type: 'user',
+    role: 'user',
     text: 'A local message',
     attachments: [{ id, name: 'local.txt' }],
   })

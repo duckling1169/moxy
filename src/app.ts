@@ -1,48 +1,48 @@
 import { mkdir } from 'node:fs/promises'
 import { hostname } from 'node:os'
 
-import { loadConfig } from './config.js'
+import type { Engine } from './contracts/engines.js'
 import { Database } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
-import { errorText } from './errors.js'
-import { loadOrCreateToken } from './files.js'
-import { fileLog } from './log.js'
-import type { Log } from './log.js'
+import { ClawClient } from './engines/adapters/claw/client.js'
+import { assertSupportedClaw, installedClawCli } from './engines/adapters/claw/install.js'
+import { ClawProcess } from './engines/adapters/claw/process.js'
+import { ClawOrchestrator, ORCHESTRATOR_SESSION_PREFIX } from './engines/adapters/claw/runner.js'
+import { canRunOrchestrator, orchestratorRunners } from './engines/adapters/runners.js'
+import type { OrchestratorRunners } from './engines/adapters/runners.js'
+import { CliLimitReaders } from './engines/limits/readers.js'
+import type { LimitReaders } from './engines/limits/readers.js'
+import { Limits } from './engines/limits/service.js'
+import { ModelCatalog } from './engines/models.js'
+import { isEngineInstalled } from './engines/specs.js'
 import { DEFAULT_MCP_PORT, startMcpServer } from './mcp/server.js'
-import { LeaderLoop } from './moxy/loop.js'
-import { ConversationStore } from './moxy/store.js'
-import { FollowUps } from './moxy/follow-ups.js'
-import { ConversationHistory } from './moxy/history.js'
-import { Memory } from './moxy/memory.js'
-import { ProjectNotes } from './moxy/notes.js'
-import { handoffContext } from './moxy/context.js'
-import { leaderPrompt } from './moxy/leader-prompt.js'
-import { knownRepos } from './repos/known.js'
-import type { Engine } from './contracts/engines.js'
-import { moxyPaths } from './paths.js'
+import { ConversationHistory } from './memory/history.js'
+import { Memory } from './memory/memory.js'
+import { ProjectNotes } from './memory/notes.js'
+import { handoffContext } from './orchestrator/context.js'
+import { FollowUps } from './orchestrator/follow-ups.js'
+import { OrchestratorLoop } from './orchestrator/loop.js'
+import { orchestratorPrompt } from './orchestrator/prompt.js'
+import { ConversationStore } from './orchestrator/store.js'
 import { KeepAwake } from './platform/keep-awake.js'
-import { tailscaleOwner } from './platform/tailscale.js'
 import { PushNotifier } from './platform/push.js'
 import type { PushSender } from './platform/push.js'
-import type { MoxyPaths } from './paths.js'
-import { ModelCatalog } from './providers/models.js'
-import { Quota } from './providers/quota.js'
-import { CliQuotaReaders } from './providers/quota-readers.js'
-import type { QuotaReaders } from './providers/quota-readers.js'
-import { Settings } from './settings.js'
+import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
-import { Integrator } from './repos/integration.js'
+import { knownRepos } from './repos/known.js'
+import { Merger } from './repos/merge.js'
 import { Worktrees } from './repos/worktrees.js'
-import { ClawClient } from './runtime/claw/client.js'
-import { assertSupportedClaw, installedClawCli } from './runtime/claw/install.js'
-import { ClawProcess } from './runtime/claw/process.js'
-import { isEngineInstalled } from './runtime/engines.js'
-import { ClawLeader, LEADER_SESSION_PREFIX } from './runtime/leaders/claw-leader.js'
-import { canRunLeader, leaderRunners } from './runtime/leaders/runners.js'
-import type { LeaderRunners } from './runtime/leaders/runners.js'
+import { loadConfig } from './shared/config.js'
+import { errorText } from './shared/errors.js'
+import { loadOrCreateToken } from './shared/files.js'
+import { fileLog } from './shared/log.js'
+import type { Log } from './shared/log.js'
+import { moxyPaths } from './shared/paths.js'
+import type { MoxyPaths } from './shared/paths.js'
+import { Settings } from './shared/settings.js'
+import { MOXY_VERSION } from './shared/version.js'
 import { Tasks } from './tasks/service.js'
 import { TaskStore } from './tasks/store.js'
-import { MOXY_VERSION } from './version.js'
 import { DEFAULT_WEB_PORT, startWebServer } from './web/server.js'
 import { DEFAULT_STATIC_DIR } from './web/static.js'
 import { Workers } from './workers/service.js'
@@ -50,7 +50,7 @@ import { WorkerStore } from './workers/store.js'
 
 export const DEFAULT_CLAW_PORT = 18796
 const CLAW_MAX_SESSIONS = '64'
-const LEADER_TURN_TIMEOUT_MS = 60 * 60_000
+const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
 
 export type MoxyOptions = {
   home?: string
@@ -59,15 +59,15 @@ export type MoxyOptions = {
   webPort?: number
   clawCli?: string
   workspace?: string
-  leaders?: LeaderRunners
-  leaderTimeoutMs?: number
+  orchestrators?: OrchestratorRunners
+  orchestratorTimeoutMs?: number
   tailscaleOwner?: () => Promise<string | null>
   staticDir?: string
   log?: Log
-  quotaReaders?: QuotaReaders
+  limitReaders?: LimitReaders
   models?: Pick<ModelCatalog, 'get'>
   pushSender?: PushSender
-  leaderAvailable?: (engine: Engine) => boolean
+  orchestratorAvailable?: (engine: Engine) => boolean
   keepAwake?: Pick<KeepAwake, 'set' | 'release'>
 }
 
@@ -77,8 +77,8 @@ export type Moxy = {
   workers: Workers
   tasks: Tasks
   conversation: ConversationStore
-  loop: LeaderLoop
-  quota: Quota
+  loop: OrchestratorLoop
+  limits: Limits
   push: PushNotifier
   followUps: FollowUps
   memory: Memory
@@ -104,11 +104,11 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
   try {
     const push = await PushNotifier.open({ path: paths.push, allowedLogins: () => config.allowedLogins, sender: options.pushSender })
     undo.push(() => push.close())
-    const quota = await Quota.open({ path: paths.quota, readers: options.quotaReaders ?? new CliQuotaReaders() })
-    undo.push(() => quota.close())
-    const settings = new Settings(paths.config, { quotaRefreshMinutes: config.quotaRefreshMinutes })
+    const limits = await Limits.open({ path: paths.limits, readers: options.limitReaders ?? new CliLimitReaders() })
+    undo.push(() => limits.close())
+    const settings = new Settings(paths.config, { limitsRefreshMinutes: config.limitsRefreshMinutes })
     const models = options.models ?? new ModelCatalog()
-    settings.on('change', value => quota.startTimer(value.quotaRefreshMinutes * 60_000))
+    settings.on('change', value => limits.startTimer(value.limitsRefreshMinutes * 60_000))
     const clawPort = options.clawPort ?? DEFAULT_CLAW_PORT
     const client = new ClawClient(`http://127.0.0.1:${clawPort}`, await loadOrCreateToken(paths.clawToken))
     const claw = new ClawProcess({
@@ -127,7 +127,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         .finally(() => client.close())
 
     const conversation = new ConversationStore(database)
-    let loop: LeaderLoop | null = null
+    let loop: OrchestratorLoop | null = null
     const memory = new Memory(database)
     const history = new ConversationHistory(database)
     const followUps = new FollowUps(database, { wake: () => loop?.wake(), onError: error => log(`follow-up failed: ${errorText(error)}`) })
@@ -142,7 +142,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       isInstalled: isEngineInstalled,
       log,
       onTurnEnded: (worker, turn) => {
-        quota.afterTurn(worker.engine)
+        limits.afterTurn(worker.engine)
         log(`worker ${worker.id} turn ${turn.number} ${turn.status}`)
         loop?.wake()
       },
@@ -152,7 +152,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       store: new TaskStore(database),
       workers,
       worktrees,
-      integrator: new Integrator(),
+      merger: new Merger(),
       onReady: task => {
         void push
           .ready(task)
@@ -166,11 +166,12 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     undo.push(stopClaw)
     const { version } = await claw.start(async version => {
       assertSupportedClaw(version)
-      const interruptedLeader = conversation.interruptRunningTurn('Moxy restarted during this turn')
-      if (interruptedLeader) log(`marked leader turn ${interruptedLeader.id} interrupted; its messages will be delivered again`)
-      const leaderSessions = (await client.listSessions()).filter(session => session.name.startsWith(LEADER_SESSION_PREFIX))
-      await Promise.all(leaderSessions.map(session => client.stopSession(session.name).catch(() => undefined)))
-      for (const integration of tasks.reconcile()) log(`integration of ${integration.branch} into ${integration.repoRoot} was interrupted`)
+      const interruptedOrchestrator = conversation.interruptRunningTurn('Moxy restarted during this turn')
+      if (interruptedOrchestrator)
+        log(`marked orchestrator turn ${interruptedOrchestrator.id} interrupted; its messages will be delivered again`)
+      const orchestratorSessions = (await client.listSessions()).filter(session => session.name.startsWith(ORCHESTRATOR_SESSION_PREFIX))
+      await Promise.all(orchestratorSessions.map(session => client.stopSession(session.name).catch(() => undefined)))
+      for (const merge of tasks.reconcile()) log(`merge of ${merge.branch} into ${merge.repoRoot} was interrupted`)
       const { interruptedTurns, orphanedSessions } = await workers.reconcile()
       if (interruptedTurns.length) log(`marked ${interruptedTurns.length} interrupted worker turn(s)`)
       if (orphanedSessions.length) log(`stopped ${orphanedSessions.length} Claw session(s) with no running worker turn`)
@@ -180,23 +181,23 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
 
     const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const mcp = await startMcpServer({
-      tools: { workers, tasks, quota, models, followUps, memory, notes, history, conversation },
+      tools: { workers, tasks, limits, models, followUps, memory, notes, history, conversation },
       token: mcpToken,
       port: options.mcpPort ?? DEFAULT_MCP_PORT,
       version: MOXY_VERSION,
     })
     undo.push(() => mcp.close())
 
-    const workspace = options.workspace ?? paths.leaderWorkspace
+    const workspace = options.workspace ?? paths.orchestratorWorkspace
     await mkdir(workspace, { recursive: true })
-    const activeLoop = new LeaderLoop({
+    const activeLoop = new OrchestratorLoop({
       conversation,
-      runners: options.leaders ?? leaderRunners(new ClawLeader(client, paths.leaderMcpConfig)),
+      runners: options.orchestrators ?? orchestratorRunners(new ClawOrchestrator(client, paths.orchestratorMcpConfig)),
       mcp: { url: `http://127.0.0.1:${mcp.port}/mcp`, token: mcpToken },
       cwd: workspace,
       systemPrompt: async engine =>
-        leaderPrompt({ machine: hostname(), engine, repoFolders: config.repoFolders, repos: await knownRepos(config.repoFolders) }),
-      timeoutMs: options.leaderTimeoutMs ?? LEADER_TURN_TIMEOUT_MS,
+        orchestratorPrompt({ machine: hostname(), engine, repoFolders: config.repoFolders, repos: await knownRepos(config.repoFolders) }),
+      timeoutMs: options.orchestratorTimeoutMs ?? ORCHESTRATOR_TURN_TIMEOUT_MS,
       log,
       seed: turnId =>
         handoffContext(
@@ -207,11 +208,11 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         const instructions = memory.read().instructions
         return instructions ? `[User standing instructions]\n${instructions}` : ''
       },
-      quota: () => quota.snapshot(),
-      available: options.leaderAvailable ?? canRunLeader,
+      limits: () => limits.snapshot(),
+      available: options.orchestratorAvailable ?? canRunOrchestrator,
       onTurnEnded: turn => {
-        quota.afterTurn(turn.engine)
-        log(`leader turn ${turn.id} ${turn.status}${turn.error ? `: ${turn.error}` : ''}`)
+        limits.afterTurn(turn.engine)
+        log(`orchestrator turn ${turn.id} ${turn.status}${turn.error ? `: ${turn.error}` : ''}`)
       },
     })
     loop = activeLoop
@@ -229,7 +230,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       host: hostname(),
       staticDir: options.staticDir ?? DEFAULT_STATIC_DIR,
       uploadsDir: paths.uploads,
-      quota,
+      limits,
       models,
       settings,
       push,
@@ -240,7 +241,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     log(`Moxy on 127.0.0.1:${web.port}, MCP on 127.0.0.1:${mcp.port}`)
     activeLoop.wake()
     followUps.start()
-    quota.startTimer(settings.current().quotaRefreshMinutes * 60_000)
+    limits.startTimer(settings.current().limitsRefreshMinutes * 60_000)
 
     const keepAwake = options.keepAwake ?? new KeepAwake({ log })
     const workRunning = database.prepare(
@@ -257,14 +258,14 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         stopFollowingWork()
         keepAwake.release()
         followUps.close()
-        const quotaClosed = quota.close()
+        const limitsClosed = limits.close()
         const pushClosed = push.close()
         const webClosed = web.close()
-        const leaderClosed = activeLoop.close().catch(error => log(`leader stop failed: ${errorText(error)}`))
+        const orchestratorClosed = activeLoop.close().catch(error => log(`orchestrator stop failed: ${errorText(error)}`))
         workers.interruptAll()
         const mcpClosed = mcp.close()
         await stopClaw()
-        await Promise.all([webClosed, leaderClosed, mcpClosed, workers.idle(), quotaClosed, pushClosed])
+        await Promise.all([webClosed, orchestratorClosed, mcpClosed, workers.idle(), limitsClosed, pushClosed])
         database.close()
       })().finally(markStopped))
     return {
@@ -274,7 +275,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       tasks,
       conversation,
       loop: activeLoop,
-      quota,
+      limits,
       push,
       followUps,
       memory,
