@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Copy, RotateCw } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
@@ -7,11 +7,12 @@ import { LocalMessageAttachment, MessageAttachments } from '@/components/attachm
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { Elapsed } from '@/components/ui/elapsed'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
-import { clockTime, elapsed } from '@/lib/format'
+import { clockTime } from '@/lib/format'
 import { readingColumn, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
@@ -258,15 +259,12 @@ function TurnRecovery({ recovery, offline, onRetry }: { recovery: Recovery; offl
 }
 
 function Working({ turn }: { turn: OrchestratorTurn }) {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const timer = setInterval(() => tick(value => value + 1), 1000)
-    return () => clearInterval(timer)
-  }, [])
   return (
     <div className={working} role="status">
       <WorkerIcon engine={turn.engine} running small />
-      <span>Moxy is working · {elapsed(turn.startedAt, null)}</span>
+      <span>
+        Moxy is working · <Elapsed from={turn.startedAt} />
+      </span>
     </div>
   )
 }

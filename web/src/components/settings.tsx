@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { Snapshot } from '@contracts/api'
 import { NotificationSettings } from '@/components/notifications'
 import { Button } from '@/components/ui/button'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Segmented } from '@/components/ui/segmented'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
@@ -48,9 +49,7 @@ export function Settings({
       <div className="mx-auto flex w-full max-w-140 flex-col gap-4.5">
         <NotificationSettings offline={offline} />
         <div>
-          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
-            Limits refresh
-          </Text>
+          <SectionTitle className="mb-1.5">Limits refresh</SectionTitle>
           <div className={settingRow}>
             <label className="flex-1" htmlFor="limits-minutes">
               Every (minutes)
@@ -91,9 +90,7 @@ export function Settings({
           )}
         </div>
         <div>
-          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
-            Appearance
-          </Text>
+          <SectionTitle className="mb-1.5">Appearance</SectionTitle>
           <div className={settingRow}>
             <span className="flex-1">Theme</span>
             <Segmented label="Theme" options={THEMES} labels={THEME_LABELS} value={theme} onChange={setTheme} />
@@ -118,9 +115,7 @@ export function Settings({
           </div>
         </div>
         <div>
-          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
-            About
-          </Text>
+          <SectionTitle className="mb-1.5">About</SectionTitle>
           <div className={settingRow}>
             <span className="flex-1">Signed in as</span>
             <Text tone="faint">{snapshot.login}</Text>

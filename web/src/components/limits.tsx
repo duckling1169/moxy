@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { EngineLimits, Limit } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
 import { Button } from '@/components/ui/button'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
@@ -39,9 +40,7 @@ export function LimitsPanel({
   }
   return (
     <section className="text-xs" aria-label="Engine limits">
-      <Text as="h2" size="2xs" tone="faint" weight="semibold" className="px-1.5 pb-1.5">
-        Limits
-      </Text>
+      <SectionTitle className="px-1.5 pb-1.5">Limits</SectionTitle>
       {error && (
         <Text as="div" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
           {error}

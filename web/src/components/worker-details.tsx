@@ -9,12 +9,13 @@ import {
   DetailsHead,
   DetailsPlaceholder,
   modelLine,
-  timing,
   useActivity,
+  WorkerTiming,
 } from '@/components/details'
 import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
@@ -47,7 +48,7 @@ export function WorkerDetails({ id, ...props }: DetailsProps & { id: string }) {
           <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
             {STATUS_LABELS[worker.status]}
           </Text>
-          <span title={worker.createdAt}>{timing(worker)}</span>
+          <WorkerTiming worker={worker} />
           {worker.repo && (
             <Text size="xs" tone="muted" mono>
               {worker.repo.branch}
@@ -100,15 +101,15 @@ function TurnView({ turn, worker }: { turn: Turn; worker: Worker }) {
         Turn {turn.number}
         {turn.model ? ` · ${turn.model}` : ''} · {clockTime(turn.startedAt)}
       </Text>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="div" className="mb-1">
         Moxy asked
-      </Text>
+      </SectionTitle>
       <Text as="div" tone="muted" className="border-l-2 py-0.5 pl-2.5 whitespace-pre-wrap wrap-anywhere">
         {turn.input}
       </Text>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="div" className="mb-1">
         Worker said
-      </Text>
+      </SectionTitle>
       {turn.output && <Markdown text={turn.output} />}
       {turn.status === 'in_progress' && (
         <div className={working}>

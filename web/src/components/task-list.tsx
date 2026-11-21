@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { Task, TaskStatus, Worker } from '@contracts/api'
 import { Button } from '@/components/ui/button'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/hooks/use-stored-state'
@@ -74,13 +75,8 @@ function Section({ id, label, count, children }: { id: string; label: string; co
   const [open, setOpen] = useStoredFlag(`section:${id}`, true)
   return (
     <div>
-      <Button
-        variant="ghost"
-        className="w-full px-1.5 py-1 text-2xs font-semibold text-muted-foreground max-md:min-h-11"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>{label}</span>
+      <Button variant="ghost" className="w-full px-1.5 py-1 max-md:min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <SectionTitle as="span">{label}</SectionTitle>
         <Text size="2xs" tone="faint" weight="medium" className="ml-auto tabular-nums">
           {count}
         </Text>

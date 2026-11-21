@@ -23,6 +23,7 @@
   --popover: #ffffff;
   --app-accent: var(--accent-choice, var(--accent-green));
   --accent: color-mix(in srgb, var(--app-accent) 6%, var(--background));
+  --muted: #f5f5f5;
   --muted-foreground: #525252;
   --faint: #6b6b6b;
   --border: #e5e5e5;
@@ -39,6 +40,7 @@
   --card: #111111;
   --popover: #181818;
   --accent: color-mix(in srgb, var(--app-accent) 10%, var(--background));
+  --muted: #1f1f1f;
   --muted-foreground: #a3a3a3;
   --faint: #8f8f8f;
   --border: #262626;
@@ -66,7 +68,7 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--app-accent);
   --color-primary-foreground: var(--background);
-  --color-muted: var(--accent);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--foreground);

@@ -5,11 +5,14 @@ import type { Merge, Task, Worker, WorkerActivity } from '@contracts/api'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { Elapsed } from '@/components/ui/elapsed'
+import { EmptyState } from '@/components/ui/empty-state'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
-import { clockTime, elapsed, folderName } from '@/lib/format'
+import { clockTime, folderName } from '@/lib/format'
 import type { Route } from '@/lib/route'
 import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
 import { meta, rowLabel, rows, stack } from '@/lib/styles'
@@ -64,11 +67,15 @@ export function modelLine(worker: Worker): string {
   return [engineName(worker.engine), worker.model, worker.effort].filter(Boolean).join(' · ')
 }
 
-export function timing(worker: Worker): string {
+export function WorkerTiming({ worker }: { worker: Worker }) {
   const started = `Started ${clockTime(worker.createdAt)}`
-  if (worker.status !== 'in_progress') return started
+  if (worker.status !== 'in_progress') return <span title={worker.createdAt}>{started}</span>
   const turn = worker.turnCount > 1 ? `turn ${worker.turnCount} running` : 'running'
-  return `${started} · ${turn} ${elapsed(worker.turnStartedAt, null)}`
+  return (
+    <span title={worker.createdAt}>
+      {started} · {turn} <Elapsed from={worker.turnStartedAt} />
+    </span>
+  )
 }
 
 export function DetailsHead({
@@ -140,9 +147,9 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
         <Field label="Notes" text={task.notes} />
         <Field label="Testing" text={task.testing} />
         <div>
-          <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+          <SectionTitle as="h3" className="mb-1">
             Workers
-          </Text>
+          </SectionTitle>
           {workers.length ? (
             <div className={rows}>
               {workers.map(worker => (
@@ -150,9 +157,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
               ))}
             </div>
           ) : (
-            <Text as="div" tone="faint">
-              No workers.
-            </Text>
+            <EmptyState description="No workers." />
           )}
         </div>
         {merges.length > 0 && <Merges merges={merges} />}
@@ -181,7 +186,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
       </span>
       <span className={cn(meta, 'pl-6')}>
         <span>{modelLine(worker)}</span>
-        <span>{timing(worker)}</span>
+        <WorkerTiming worker={worker} />
       </span>
       <ActivityLines worker={worker} activity={activity} className="pl-6" />
     </Button>
@@ -191,9 +196,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
 function Delivery({ task }: { task: Task }) {
   return (
     <div className={cn(stack, 'rounded-md border bg-background px-3 py-2.5')}>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
-        How to try it
-      </Text>
+      <SectionTitle as="h3">How to try it</SectionTitle>
       <Markdown text={task.howToTry ?? ''} />
       {(task.revision || task.supersededBy) && (
         <div className={meta}>
@@ -214,9 +217,9 @@ function Delivery({ task }: { task: Task }) {
 function Merges({ merges }: { merges: Merge[] }) {
   return (
     <div>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="h3" className="mb-1">
         Merges
-      </Text>
+      </SectionTitle>
       <div className={cn(stack, 'text-xs')}>
         {[...merges].reverse().map(merge => (
           <div key={merge.id} className="flex items-baseline gap-2">
@@ -252,9 +255,9 @@ function Field({ label, text }: { label: string; text: string }) {
   if (!text.trim()) return null
   return (
     <div>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="h3" className="mb-1">
         {label}
-      </Text>
+      </SectionTitle>
       <Markdown text={text} />
     </div>
   )
