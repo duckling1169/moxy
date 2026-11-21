@@ -44,7 +44,7 @@ describe('PushNotifier', () => {
       expect(request.headers.Authorization).toMatch(/^vapid /)
       expect(request.headers.Topic).toBeUndefined()
       expect(request.body).toBeInstanceOf(Buffer)
-      expect(request.body?.toString()).not.toContain('notification title')
+      expect(request.body.toString()).not.toContain('notification title')
       expect(options?.timeout).toBe(15000)
       return { statusCode: 201, body: '', headers: {} }
     })

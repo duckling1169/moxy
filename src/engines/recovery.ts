@@ -23,9 +23,10 @@ export function recoveryFor(
     return entries.length > 0 && entries.every(entry => fresh(entry, now) && entry.usedPercent < 100)
   })
   const fallback = knownAvailable ?? candidates[0]
+  const resetTimes = exhausted.map(entry => entry.resetsAt).filter((value): value is string => value !== null)
   const resetsAt =
-    exhausted.length && exhausted.every(entry => entry.resetsAt !== null)
-      ? exhausted.map(entry => entry.resetsAt!).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!
+    exhausted.length > 0 && resetTimes.length === exhausted.length
+      ? (resetTimes.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null)
       : null
   return {
     engine,

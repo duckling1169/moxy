@@ -149,7 +149,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
           .then(report => {
             if (report.failed) log(`push: ${report.failed} of ${report.attempted} notifications failed`)
           })
-          .catch(error => log(`push failed: ${errorText(error)}`))
+          .catch((error: unknown) => log(`push failed: ${errorText(error)}`))
       },
     })
 
@@ -166,8 +166,9 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     if (options.adapters) {
-      await reconcile(options.adapters)
-      undo.push(() => options.adapters!.stop())
+      const provided = options.adapters
+      await reconcile(provided)
+      undo.push(() => provided.stop())
     } else {
       const runtime = await startEngineAdapters({
         home: paths.home,
@@ -235,7 +236,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       models,
       settings,
       push,
-      shutdown: () => void stop().catch(error => log(`stop failed: ${errorText(error)}`)),
+      shutdown: () => void stop().catch((error: unknown) => log(`stop failed: ${errorText(error)}`)),
     })
     if (config.allowedLogins.length === 0) log(`no Tailscale login is allowed yet; add one to allowedLogins in ${paths.config}`)
     undo.push(() => web.close())
@@ -262,7 +263,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         const limitsClosed = limits.close()
         const pushClosed = push.close()
         const webClosed = web.close()
-        const orchestratorClosed = activeLoop.close().catch(error => log(`orchestrator stop failed: ${errorText(error)}`))
+        const orchestratorClosed = activeLoop.close().catch((error: unknown) => log(`orchestrator stop failed: ${errorText(error)}`))
         workers.interruptAll()
         const mcpClosed = mcp.close()
         await adaptersProxy.stop()

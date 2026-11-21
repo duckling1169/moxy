@@ -93,7 +93,9 @@ describe('AcpAdapter', () => {
   })
 
   it('rejects a full access session when advertised modes lack full access', async () => {
-    const { adapter, log } = adapterWith({ modes: { ...modes, availableModes: [modes.availableModes[0]!] } })
+    const firstMode = modes.availableModes[0]
+    if (!firstMode) throw new Error('Expected a sample mode')
+    const { adapter, log } = adapterWith({ modes: { ...modes, availableModes: [firstMode] } })
     await expect(adapter.newSession(sessionOptions())).rejects.toThrow('codex has no full-access session mode')
     expect(log.killed).toBe(1)
   })

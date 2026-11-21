@@ -15,10 +15,16 @@ async function setup() {
   return { database, conversation: new ConversationStore(database) }
 }
 
+function mustBeginTurn(conversation: ConversationStore) {
+  const begun = conversation.beginTurn()
+  if (!begun) throw new Error('Expected orchestrator turn')
+  return begun
+}
+
 it('prefers current official occupancy over the character fallback and falls back when usage is absent', async () => {
   const { conversation } = await setup()
   conversation.receive(userMessage('First', 'one'))
-  const first = conversation.beginTurn()!
+  const first = mustBeginTurn(conversation)
   conversation.endTurn(first.turn.id, {
     status: 'completed',
     output: 'Done',
@@ -28,22 +34,22 @@ it('prefers current official occupancy over the character fallback and falls bac
     context: { used: 10, limit: 100 },
   })
   conversation.receive(userMessage('Next', 'two'))
-  const second = conversation.beginTurn()!
+  const second = mustBeginTurn(conversation)
   expect(second.nativeSessionId).toBe('native')
   conversation.endTurn(second.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
   conversation.receive(userMessage('Again', 'three'))
-  expect(conversation.beginTurn()!.nativeSessionId).toBeNull()
+  expect(mustBeginTurn(conversation).nativeSessionId).toBeNull()
 })
 
 it('counts observed tool traffic only for its running turn and rotates at the next boundary', async () => {
   const { conversation } = await setup()
   conversation.receive(userMessage('First', 'one'))
-  const first = conversation.beginTurn()!
+  const first = mustBeginTurn(conversation)
   conversation.recordToolTraffic(first.turn.id, 128000)
   expect(conversation.runningTurn()?.id).toBe(first.turn.id)
   conversation.endTurn(first.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
   conversation.receive(userMessage('Next', 'two'))
-  const second = conversation.beginTurn()!
+  const second = mustBeginTurn(conversation)
   expect(second.nativeSessionId).toBeNull()
   conversation.recordToolTraffic(first.turn.id, 128000)
   expect(conversation.orchestrator().sessionChars).toBe(0)
@@ -55,12 +61,12 @@ it('counts observed tool traffic only for its running turn and rotates at the ne
 it('switches at the boundary and refuses to persist a late native session from the old engine', async () => {
   const { conversation } = await setup()
   conversation.receive(userMessage('First', 'one'))
-  const first = conversation.beginTurn()!
+  const first = mustBeginTurn(conversation)
   conversation.configure({ engine: 'codex', model: 'new-model', effort: 'high' })
   conversation.endTurn(first.turn.id, { status: 'completed', output: 'First answer', error: null, nativeSessionId: 'claude-session' })
   expect(conversation.orchestrator()).toMatchObject({ engine: 'codex', nativeSessionId: null })
   conversation.receive(userMessage('Second', 'two'))
-  const next = conversation.beginTurn()!
+  const next = mustBeginTurn(conversation)
   expect(next.turn).toMatchObject({ engine: 'codex', model: 'new-model', effort: 'high' })
   expect(next.nativeSessionId).toBeNull()
 })
@@ -68,10 +74,10 @@ it('switches at the boundary and refuses to persist a late native session from t
 it('starts fresh for model changes and atomic switch-and-retry without losing the failed inbox', async () => {
   const { conversation } = await setup()
   conversation.receive(userMessage('Keep my task', 'one'))
-  const first = conversation.beginTurn()!
+  const first = mustBeginTurn(conversation)
   conversation.endTurn(first.turn.id, { status: 'failed', output: null, error: 'limit exhausted', nativeSessionId: 'old-session' })
   conversation.retryTurn(first.turn.id, { engine: 'codex', model: null, effort: null })
-  const next = conversation.beginTurn()!
+  const next = mustBeginTurn(conversation)
   expect(next.turn.engine).toBe('codex')
   expect(next.nativeSessionId).toBeNull()
   expect(next.items).toMatchObject([{ body: { text: 'Keep my task' } }])
@@ -115,12 +121,12 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
     await loop.idle()
   }
   expect(adapter.records[0]).toMatchObject({ resumeSessionId: null, loaded: false })
-  expect(adapter.records[0]!.prompts[0]).toContain('Preserved task plan and feedback')
+  expect(adapter.records[0]?.prompts[0]).toContain('Preserved task plan and feedback')
   expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'session-1', loaded: true })
-  expect(adapter.records[1]!.prompts[0]).not.toContain('Preserved task plan and feedback')
-  expect(adapter.records[1]!.prompts[0]).toContain('Preserve the existing URL')
+  expect(adapter.records[1]?.prompts[0]).not.toContain('Preserved task plan and feedback')
+  expect(adapter.records[1]?.prompts[0]).toContain('Preserve the existing URL')
   expect(adapter.records[2]).toMatchObject({ resumeSessionId: null, loaded: false })
-  expect(adapter.records[2]!.prompts[0]).toContain('Preserved task plan and feedback')
+  expect(adapter.records[2]?.prompts[0]).toContain('Preserved task plan and feedback')
 })
 
 it('seeds fresh context when loadSession falls back to a new session', async () => {
@@ -146,7 +152,7 @@ it('seeds fresh context when loadSession falls back to a new session', async () 
   loop.wake()
   await loop.idle()
   expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'fresh-session', loaded: false })
-  expect(adapter.records[1]!.prompts[0]).toContain('Preserved task plan')
+  expect(adapter.records[1]?.prompts[0]).toContain('Preserved task plan')
 })
 
 it('does not spend a model turn when fresh cached engine limits are exhausted', async () => {

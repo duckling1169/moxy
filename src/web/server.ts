@@ -70,10 +70,10 @@ const ChoiceBody = z.object({
 })
 const RetryBody = z.object({ turnId: z.number().int(), settings: ChoiceBody.optional() })
 const WorkerMessageBody = z.object({ text: z.string().trim().min(1, 'text is required') })
-const PushDeviceBody = z.object({ endpoint: z.string().url().max(4096) })
+const PushDeviceBody = z.object({ endpoint: z.url().max(4096) })
 const PushSubscribeBody = z.object({
   subscription: z.object({
-    endpoint: z.string().url().max(4096),
+    endpoint: z.url().max(4096),
     keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
   }),
 })
@@ -209,8 +209,8 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   const routeCollection = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> => {
     const method = req.method ?? 'GET'
     const modelRoute = /^\/api\/models\/([\w-]+)$/.exec(path)
-    if (method === 'GET' && modelRoute) {
-      const engine = modelRoute[1]!
+    if (method === 'GET' && modelRoute?.[1]) {
+      const engine = modelRoute[1]
       if (!isEngine(engine)) throw new HttpError(400, `unknown engine ${engine}`)
       return models.get(engine)
     }
@@ -241,7 +241,8 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     const method = req.method ?? 'GET'
     switch (`${method} ${path}`) {
       case 'GET /api/events':
-        return openStream(res, login)
+        openStream(res, login)
+        return
       case 'GET /api/state':
         return snapshot(login)
       case 'POST /api/shutdown':
@@ -273,15 +274,25 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
 
   const server = await listenOnLoopback(options.port, async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
-    if (req.method === 'GET' && path === '/health') return sendJson(res, 200, { ok: true, app: 'moxy' })
+    if (req.method === 'GET' && path === '/health') {
+      sendJson(res, 200, { ok: true, app: 'moxy' })
+      return
+    }
     const who = identify(req.headers, options.allowedLogins, options.token)
-    if (!who.ok) return sendJson(res, who.status, { error: who.error })
+    if (!who.ok) {
+      sendJson(res, who.status, { error: who.error })
+      return
+    }
     const isUpload = req.method === 'POST' && path === '/api/uploads'
     const refused = await checkWrite(req, isUpload ? UPLOAD_TYPE : undefined)
-    if (refused) return sendJson(res, 403, { error: refused })
+    if (refused) {
+      sendJson(res, 403, { error: refused })
+      return
+    }
     if (!path.startsWith('/api/')) {
       if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, options.staticDir)
-      return sendJson(res, 404, { error: 'not found' })
+      sendJson(res, 404, { error: 'not found' })
+      return
     }
     try {
       const result = await route(req, res, { ...who, path })

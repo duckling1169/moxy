@@ -217,7 +217,7 @@ export class Workers {
 
   private runInBackground(worker: Worker, turn: TurnRef, input: string): void {
     const work = this.runTurn(worker, turn, input)
-      .catch(error => this.options.log(`worker ${worker.id} turn ${turn.number} could not be recorded: ${errorText(error)}`))
+      .catch((error: unknown) => this.options.log(`worker ${worker.id} turn ${turn.number} could not be recorded: ${errorText(error)}`))
       .finally(() => this.inFlight.delete(worker.id))
     this.inFlight.set(worker.id, work)
   }

@@ -189,7 +189,7 @@ export function createOrchestratorMcpServer(
         if (!args.full) {
           for (const field of ['plan', 'notes', 'testing', 'howToTry'] as const) {
             const text = task[field]
-            if (text !== null) task[field] = clipped(text, 2000, `task_get(task_id="${task.id}", full=true)`)!
+            if (text !== null) task[field] = clipped(text, 2000, `task_get(task_id="${task.id}", full=true)`) ?? ''
           }
         }
         return { ...detail, task, workers: detail.workers.map(summarizeWorker) }

@@ -47,7 +47,9 @@ describe('engine limit recovery', () => {
 
   it('uses only fresh exhausted limits and waits for every exhausted limit to reset', () => {
     const exhausted = reading('codex', 100)
-    exhausted.limits.push({ ...exhausted.limits[0]!, name: 'week', resetsAt: '2099-11-25T12:00:00.000Z' })
+    const first = exhausted.limits[0]
+    if (!first) throw new Error('Expected initial limit')
+    exhausted.limits.push({ ...first, name: 'week', resetsAt: '2099-11-25T12:00:00.000Z' })
     expect(recoveryFor('codex', null, [exhausted], () => false)).toMatchObject({
       engine: 'codex',
       resetsAt: '2099-11-25T12:00:00.000Z',
@@ -63,9 +65,11 @@ describe('engine limit recovery', () => {
   it('prefers known available installed orchestrators and falls back to installed unknown limits', () => {
     const current = reading('codex', 100)
     const claude = reading('claude', 10)
-    claude.limits.push({ ...claude.limits[0]!, name: 'week', usedPercent: 100 })
+    const claudeLimit = claude.limits[0]
+    if (!claudeLimit) throw new Error('Expected claude limit')
+    claude.limits.push({ ...claudeLimit, name: 'week', usedPercent: 100 })
     const stale = reading('agy', 10)
-    stale.limits[0]!.stale = true
+    if (stale.limits[0]) stale.limits[0].stale = true
     expect(recoveryFor('codex', 'rate limited', [current, claude, stale, reading('cursor', 10)], () => true)?.suggested).toEqual({
       engine: 'agy',
       model: null,
@@ -78,7 +82,9 @@ describe('engine limit recovery', () => {
 
   it('does not treat model-specific buckets as whole-engine exhaustion', () => {
     const claude = reading('claude', 20)
-    claude.limits.push({ ...claude.limits[0]!, name: 'opus', usedPercent: 100 })
+    const claudeLimit = claude.limits[0]
+    if (!claudeLimit) throw new Error('Expected claude limit')
+    claude.limits.push({ ...claudeLimit, name: 'opus', usedPercent: 100 })
     expect(recoveryFor('claude', null, [claude], () => true)).toBeNull()
     expect(recoveryFor('codex', 'rate limited', [claude], () => true)?.suggested?.engine).toBe('claude')
   })
@@ -89,7 +95,7 @@ describe('engine limit recovery', () => {
 
   it('ignores passed reset times even if a cached flag was not updated', () => {
     const past = reading('codex', 100)
-    past.limits[0]!.resetsAt = '2000-01-01T00:00:00.000Z'
+    if (past.limits[0]) past.limits[0].resetsAt = '2000-01-01T00:00:00.000Z'
     expect(recoveryFor('codex', null, [past], () => true)).toBeNull()
   })
 })

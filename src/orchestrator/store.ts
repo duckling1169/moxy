@@ -242,11 +242,10 @@ export class ConversationStore {
 
   private sessionFull(state: OrchestratorState): boolean {
     const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
-    const hasContext = state.contextUsed !== null && state.contextLimit !== null && state.contextLimit > 0
-    return (
-      state.sessionTurns >= policy.maxTurns ||
-      (hasContext ? state.contextUsed! / state.contextLimit! >= policy.contextRatio : state.sessionChars >= policy.maxChars)
-    )
+    const { contextUsed, contextLimit } = state
+    if (state.sessionTurns >= policy.maxTurns) return true
+    if (contextUsed !== null && contextLimit !== null && contextLimit > 0) return contextUsed / contextLimit >= policy.contextRatio
+    return state.sessionChars >= policy.maxChars
   }
 
   private resetNative(): void {

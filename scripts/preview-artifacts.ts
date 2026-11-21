@@ -15,7 +15,7 @@ async function readStagedPreview(source: string) {
   const assets = await readdir(join(source, 'assets'))
   if (!assets.length || assets.some(name => !/^[\w.-]+$/.test(name))) throw new Error('Invalid preview assets.')
   const contents = await Promise.all(assets.map(async name => ({ name, bytes: await regularFile(join(source, 'assets', name)) })))
-  const references = [...index.toString().matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]!)
+  const references = [...index.toString().matchAll(/(?:src|href)="([^"]+)"/g)].flatMap(match => (match[1] ? [match[1]] : []))
   const validReferences =
     references.length > 0 &&
     references.every(path => path.startsWith('/preview/assets/') && assets.includes(path.slice('/preview/assets/'.length)))

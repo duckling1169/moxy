@@ -78,7 +78,10 @@ export function App() {
   }
   const back = () => {
     const worker = route.kind === 'worker' ? snapshot.workers.find(item => item.id === route.id) : undefined
-    if (worker?.taskId) return openRoute({ kind: 'task', id: worker.taskId })
+    if (worker?.taskId) {
+      openRoute({ kind: 'task', id: worker.taskId })
+      return
+    }
     setMobileTaskListOpen(true)
   }
   const detailsProps = {

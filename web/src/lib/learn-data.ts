@@ -107,8 +107,9 @@ export function matchesTopic(topic: Topic, query: string) {
 
 export function topicRequest(text: string, topics: Topic[]): { added: Topic[]; reply: string } {
   const request = text.match(/(?:learn|study|explore|understand)\s+(.+?)[.!?]*$/i)
-  if (!request) return { added: [], reply: 'What topic would you like to learn? Try “I want to learn Rust”.' }
-  const title = request[1]!.trim().slice(0, 80)
+  const rawTitle = request?.[1]?.trim()
+  if (!rawTitle) return { added: [], reply: 'What topic would you like to learn? Try “I want to learn Rust”.' }
+  const title = rawTitle.slice(0, 80)
   const existing = topics.find(item => item.title.toLowerCase() === title.toLowerCase())
   if (existing) return { added: [], reply: `${existing.title} is already on your map. Select it to continue its chat.` }
   const parent = /math|geometry|algebra|calculus/i.test(title)
@@ -116,13 +117,14 @@ export function topicRequest(text: string, topics: Topic[]): { added: Topic[]; r
     : /neural|machine learning|llm|ai\b/i.test(title)
       ? 'ai'
       : 'programming'
+  const parentTitle = topics.find(item => item.id === parent)?.title ?? parent
   const id = crypto.randomUUID()
   const micro = /rust/i.test(title)
     ? ['Ownership and borrowing', 'Pattern matching']
     : [`${title}: fundamentals`, `${title}: first example`]
   return {
     added: [topic(id, title, 0, [parent]), ...micro.map(name => topic(crypto.randomUUID(), name, 0, [id], [title]))],
-    reply: `Added ${title} under ${topics.find(item => item.id === parent)!.title}, with ${micro.join(' and ')}. Select a topic to start. What would you like to be able to do with ${title}?`,
+    reply: `Added ${title} under ${parentTitle}, with ${micro.join(' and ')}. Select a topic to start. What would you like to be able to do with ${title}?`,
   }
 }
 

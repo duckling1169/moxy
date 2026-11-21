@@ -57,7 +57,7 @@ async function serve(home: string | undefined): Promise<void> {
     throw error
   }
   const shutdown = () =>
-    void moxy.stop().catch(error => {
+    void moxy.stop().catch((error: unknown) => {
       log(`stop failed: ${errorText(error)}`)
       process.exitCode = 1
     })
@@ -88,14 +88,17 @@ async function main(argv: string[]): Promise<void> {
   if (command === 'install') return install(context)
   if (command === 'uninstall') return uninstall(context)
   if (command === 'status') return status(context)
-  if (command === 'stop') return void (await stop(context, force))
+  if (command === 'stop') {
+    await stop(context, force)
+    return
+  }
   if (command === 'restart') return restart(context, force)
   if (command === 'upgrade-claw') return upgradeClaw(context, force)
   process.stdout.write(USAGE)
   process.exitCode = command ? 1 : 0
 }
 
-main(process.argv.slice(2)).catch(error => {
+main(process.argv.slice(2)).catch((error: unknown) => {
   console.error(`moxy: ${errorText(error)}`)
   process.exitCode = 1
 })

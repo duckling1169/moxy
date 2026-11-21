@@ -46,10 +46,14 @@ export class Limits extends EventEmitter<{ change: [EngineLimits[]] }> {
     return limits
   }
 
+  private reading(engine: LimitEngine): Reading {
+    return this.state.get(engine) ?? { limits: [], checkedAt: null, error: null }
+  }
+
   snapshot(): EngineLimits[] {
     const now = this.now()
     return LIMIT_ENGINES.map(engine => {
-      const reading = this.state.get(engine)!
+      const reading = this.reading(engine)
       return {
         engine,
         limits: reading.limits.map(entry => ({
@@ -105,7 +109,7 @@ export class Limits extends EventEmitter<{ change: [EngineLimits[]] }> {
     if (running) return running
     const work = Promise.resolve()
       .then(async () => {
-        const previous = this.state.get(engine)!
+        const previous = this.reading(engine)
         try {
           const limits = await this.options.readers[engine]()
           const checkedAt = new Date(this.now()).toISOString()

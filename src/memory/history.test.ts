@@ -73,10 +73,11 @@ describe('ConversationHistory', () => {
 
     const [hit] = history.search({ words: 'target_token' })
     expect(hit).toBeDefined()
-    expect(hit!.snippet).toContain('TARGET_TOKEN')
-    expect(hit!.snippet.startsWith('…')).toBe(true)
-    expect(hit!.snippet.endsWith('…')).toBe(true)
-    expect(hit!.snippet.length).toBeLessThanOrEqual(302)
+    if (!hit) throw new Error('Expected history hit')
+    expect(hit.snippet).toContain('TARGET_TOKEN')
+    expect(hit.snippet.startsWith('…')).toBe(true)
+    expect(hit.snippet.endsWith('…')).toBe(true)
+    expect(hit.snippet.length).toBeLessThanOrEqual(302)
   })
 
   it('reads messages around a user or orchestrator ref, handles edges, clips long messages and rejects unknown refs', async () => {
@@ -99,7 +100,7 @@ describe('ConversationHistory', () => {
 
     const atEnd = history.read({ ref: 'user:3', around: 1 })
     expect(atEnd.map(entry => entry.ref)).toEqual(['orchestrator:2', 'user:3'])
-    expect(atEnd[0]!.text.length).toBeLessThanOrEqual(4010)
+    expect(atEnd[0]?.text.length).toBeLessThanOrEqual(4010)
 
     expect(() => history.read({ ref: 'user:999' })).toThrow('unknown')
     expect(() => history.read({ ref: 'invalid' })).toThrow('unknown')

@@ -22,16 +22,20 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, sta
   try {
     path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')
   } catch {
-    return reply(req, res, 400, 'Bad request')
+    reply(req, res, 400, 'Bad request')
+    return
   }
   if (!path.startsWith('/') || path.includes('\\') || path.includes('\0') || path.split('/').some(part => part === '..' || part === '.')) {
-    return reply(req, res, 404, 'Not found')
+    reply(req, res, 404, 'Not found')
+    return
   }
   let root: string
   try {
     root = await realpath(staticDir)
   } catch {
-    return path === '/' ? notBuilt(req, res) : reply(req, res, 404, 'Not found')
+    if (path === '/') notBuilt(req, res)
+    else reply(req, res, 404, 'Not found')
+    return
   }
   const name = path === '/' ? 'index.html' : path.slice(1)
   const within = (target: string) => {
@@ -41,9 +45,14 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, sta
   let file: string
   try {
     file = await realpath(resolve(root, name))
-    if (!within(file) || !(await stat(file)).isFile()) return reply(req, res, 404, 'Not found')
+    if (!within(file) || !(await stat(file)).isFile()) {
+      reply(req, res, 404, 'Not found')
+      return
+    }
   } catch {
-    return path === '/' ? notBuilt(req, res) : reply(req, res, 404, 'Not found')
+    if (path === '/') notBuilt(req, res)
+    else reply(req, res, 404, 'Not found')
+    return
   }
   const content = await readFile(file)
   const immutable = name.startsWith('assets/') && /-[A-Za-z0-9_-]{8,}\.[^.]+$/.test(basename(name))

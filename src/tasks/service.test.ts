@@ -164,7 +164,7 @@ describe('Tasks', () => {
 
     const merged = await Promise.all([tasks.merge(one.id, oneWorker.id), tasks.merge(two.id, twoWorker.id)])
     expect(merged.map(merge => merge.status)).toEqual(['completed', 'completed'])
-    expect(merged[1]?.revision).toBe(await git('rev-parse', 'HEAD'))
+    expect(merged[1].revision).toBe(await git('rev-parse', 'HEAD'))
     expect((await git('ls-files')).split('\n').sort()).toEqual(['README.md', 'one.txt', 'two.txt'])
   })
 

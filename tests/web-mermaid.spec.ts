@@ -120,7 +120,8 @@ test('mermaid blocks render flowchart and xychart-beta SVGs, fall back on syntax
 
   if (!isMobile(page)) {
     const shortFlow = await diagrams.nth(0).evaluate(node => {
-      const svg = node.querySelector('svg')!
+      const svg = node.querySelector('svg')
+      if (!svg) throw new Error('Expected mermaid SVG')
       const containerRect = node.getBoundingClientRect()
       const svgRect = svg.getBoundingClientRect()
       return {

@@ -22,12 +22,12 @@ export default defineConfig(
   },
   {
     files: ['src/**/*.ts', 'scripts/**/*.ts', 'tests/**/*.ts', 'playwright.config.ts', 'vitest.config.ts'],
-    extends: [tseslint.configs.recommendedTypeChecked],
+    extends: [tseslint.configs.strictTypeChecked],
     languageOptions: { parserOptions: { project: './tsconfig.json', tsconfigRootDir: import.meta.dirname } },
   },
   {
     files: ['web/**/*.{ts,tsx}'],
-    extends: [tseslint.configs.recommendedTypeChecked, reactHooks.configs.flat.recommended],
+    extends: [tseslint.configs.strictTypeChecked, reactHooks.configs.flat.recommended],
     languageOptions: { parserOptions: { project: './web/tsconfig.json', tsconfigRootDir: import.meta.dirname } },
   },
   {
@@ -41,8 +41,6 @@ export default defineConfig(
   {
     plugins: { sonarjs },
     rules: {
-      // Promise-based adapters and test doubles deliberately use async for synchronous implementations.
-      '@typescript-eslint/require-await': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       // Adapted from airport-simulator/eslint.config.ts.
       'max-lines': ['warn', { max: 300, skipBlankLines: true, skipComments: true }],
@@ -51,6 +49,17 @@ export default defineConfig(
       'sonarjs/no-collapsible-if': 'error',
       'sonarjs/no-redundant-jump': 'error',
       'sonarjs/no-redundant-boolean': 'error',
+    },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    rules: {
+      // Promise-based adapters and test doubles deliberately use async for synchronous implementations.
+      '@typescript-eslint/require-await': 'off',
+      // Numbers in template literals are standard JS/TS; keep rejecting objects, nullish, and unknown values.
+      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // Concise void-returning arrow callbacks (onClick, setTimeout, Promise resolve) are idiomatic here.
+      '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
     },
   },
   {

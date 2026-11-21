@@ -87,8 +87,12 @@ class ClawAdapterSession implements AdapterSession {
     this.loaded = nativeSessionId !== null
   }
 
+  private isCancelled(): boolean {
+    return this.cancelled
+  }
+
   async prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
-    if (this.cancelled) return { stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null }
+    if (this.isCancelled()) return { stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null }
     try {
       const sent = await this.claw.sendMessage(this.name, text, {
         timeoutMs: this.options.timeoutMs,
@@ -102,18 +106,20 @@ class ClawAdapterSession implements AdapterSession {
       this.id = sent.sessionId ?? this.id
       if (output) onUpdate?.({ kind: 'text', text: output })
       if (context) onUpdate?.({ kind: 'usage', usage: context })
+      const cancelled = this.isCancelled()
       return {
-        stopReason: this.cancelled ? 'cancelled' : 'end_turn',
+        stopReason: cancelled ? 'cancelled' : 'end_turn',
         output,
-        error: this.cancelled ? 'stopped' : (sent.error ?? null),
+        error: cancelled ? 'stopped' : (sent.error ?? null),
         nativeSessionId: sent.sessionId ?? null,
         ...(context ? { context } : {}),
       }
     } catch (error) {
+      const cancelled = this.isCancelled()
       return {
-        stopReason: this.cancelled ? 'cancelled' : 'end_turn',
+        stopReason: cancelled ? 'cancelled' : 'end_turn',
         output: '',
-        error: this.cancelled ? 'stopped' : errorText(error),
+        error: cancelled ? 'stopped' : errorText(error),
         nativeSessionId: null,
       }
     }

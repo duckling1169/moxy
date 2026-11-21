@@ -188,7 +188,8 @@ test('the running worker ring is static and muted offline or with reduced motion
   const icon = task.getByRole('img', { name: 'Claude', exact: true }).first()
   const ring = () =>
     icon.evaluate(element => {
-      const style = getComputedStyle(element.parentElement!, '::after')
+      if (!element.parentElement) throw new Error('Expected parent ring element')
+      const style = getComputedStyle(element.parentElement, '::after')
       return {
         animation: style.animationName,
         colors: [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor],

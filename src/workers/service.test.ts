@@ -90,13 +90,14 @@ describe('Workers', () => {
     const folder = await temporaryRepo()
     await expect(workers.start({ folder, engine: 'claude', prompt: 'Change' })).rejects.toThrow('test checkout failed')
     const [worker] = workers.list()
-    expect(await workers.result(worker!.id, { diff: true })).toMatchObject({
+    if (!worker) throw new Error('Expected worker record')
+    expect(await workers.result(worker.id, { diff: true })).toMatchObject({
       facts: null,
       diff: null,
       turns: [{ status: 'failed', error: 'could not create the worktree: test checkout failed' }],
     })
     expect(conversation().beginTurn()?.items).toMatchObject([
-      { source: `worker:${worker!.id}:1`, body: { status: 'failed', error: 'could not create the worktree: test checkout failed' } },
+      { source: `worker:${worker.id}:1`, body: { status: 'failed', error: 'could not create the worktree: test checkout failed' } },
     ])
   })
 

@@ -63,8 +63,8 @@ describe('Limits', () => {
 
   it('reports empty readings and emits busy state before and after a read', async () => {
     const { limits } = await setup()
-    const busy: boolean[] = []
-    limits.on('change', state => busy.push(state[0]!.busy))
+    const busy: (boolean | undefined)[] = []
+    limits.on('change', state => busy.push(state[0]?.busy))
     await limits.refresh(['codex'])
     expect(busy).toEqual([true, false])
     expect(limits.snapshot()[0]?.error).toBe('Codex reported no limits')

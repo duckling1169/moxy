@@ -14,7 +14,8 @@ import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '
 
 async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
   const response = await call(moxy, '/api/events')
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  if (!response.body) throw new Error('Expected SSE response body')
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffered = ''
   try {
     for (;;) {
@@ -210,7 +211,13 @@ describe('web server', () => {
       { output: '', error: 'usage limit reached', nativeSessionId: null },
       { output: 'Hi!', error: null, nativeSessionId: 'native-1' },
     ]
-    const adapter = new FakeAdapter({ reply: () => replies.shift()! })
+    const adapter = new FakeAdapter({
+      reply: () => {
+        const next = replies.shift()
+        if (!next) throw new Error('Unexpected extra reply')
+        return next
+      },
+    })
     const moxy = await startTestMoxy({ adapters: adapter })
     const stream = snapshots(moxy)
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello' } })

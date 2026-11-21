@@ -41,7 +41,9 @@ async function worker() {
   runInNewContext(await readFile(new URL('../../web/public/sw.js', import.meta.url), 'utf8'), { self, URL })
   const dispatch = async (name: string, event: object) => {
     let pending = Promise.resolve()
-    listeners.get(name)!({
+    const handler = listeners.get(name)
+    if (!handler) throw new Error(`Missing ${name} listener`)
+    handler({
       ...event,
       waitUntil: (work: Promise<void>) => {
         pending = work

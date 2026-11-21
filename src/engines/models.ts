@@ -13,7 +13,7 @@ const CLAUDE_MODELS: ModelOption[] = [
   { id: 'opus', efforts: CLAUDE_EFFORTS },
   { id: 'sonnet', efforts: CLAUDE_EFFORTS },
   { id: 'haiku', efforts: [] },
-].map(({ id, efforts }) => ({ id, label: id[0]!.toUpperCase() + id.slice(1), efforts, isDefault: false }))
+].map(({ id, efforts }) => ({ id, label: id.slice(0, 1).toUpperCase() + id.slice(1), efforts, isDefault: false }))
 
 export type ModelCatalogOptions = {
   installed?: (engine: Engine) => boolean

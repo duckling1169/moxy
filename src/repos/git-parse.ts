@@ -10,7 +10,8 @@ export function parseStatusFiles(porcelain: string): string[] {
   const entries = gitPaths(porcelain)
   const files: string[] = []
   for (let index = 0; index < entries.length; index++) {
-    const entry = entries[index]!
+    const entry = entries[index]
+    if (entry === undefined) continue
     const status = entry.slice(0, 2)
     files.push(entry.slice(3))
     if (/[RC]/.test(status)) index++
@@ -30,6 +31,22 @@ const FILE_STATUS: Record<string, FileChange['status']> = {
 
 export const UNKNOWN_COUNTS: Pick<FileChange, 'added' | 'removed' | 'binary'> = { added: null, removed: null, binary: null }
 
+function parseNumstatEntry(entry: string, nextPath: () => string, statuses: ReadonlyMap<string, FileChange['status']>): FileChange | null {
+  const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(entry)
+  if (!match) return null
+  const [, inserted, deleted, name] = match
+  const path = name || nextPath()
+  const binary = inserted === '-' || deleted === '-'
+  return {
+    path,
+    status: statuses.get(path) ?? 'added',
+    added: binary ? null : Number(inserted),
+    removed: binary ? null : Number(deleted),
+    binary,
+    skipped: null,
+  }
+}
+
 export function parseDiff(output: string): { files: FileChange[]; patch: string } {
   const boundary = output.indexOf('\0\0')
   const patch = boundary === -1 ? '' : output.slice(boundary + 2)
@@ -37,26 +54,17 @@ export function parseDiff(output: string): { files: FileChange[]; patch: string 
   const statuses = new Map<string, FileChange['status']>()
   const files: FileChange[] = []
   for (let index = 0; index < entries.length; index++) {
-    const entry = entries[index]!
+    const entry = entries[index]
+    if (entry === undefined) continue
     if (entry.startsWith(':')) {
       const code = entry.split(' ').at(-1)?.[0] ?? ''
       if (code === 'R' || code === 'C') index++
-      statuses.set(entries[++index]!, FILE_STATUS[code] ?? 'unknown')
+      const target = entries[++index]
+      if (target !== undefined) statuses.set(target, FILE_STATUS[code] ?? 'unknown')
       continue
     }
-    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(entry)
-    if (!match) continue
-    const [, inserted, deleted, name] = match
-    const path = name || entries[(index += 2)]!
-    const binary = inserted === '-' || deleted === '-'
-    files.push({
-      path,
-      status: statuses.get(path) ?? 'added',
-      added: binary ? null : Number(inserted),
-      removed: binary ? null : Number(deleted),
-      binary,
-      skipped: null,
-    })
+    const file = parseNumstatEntry(entry, () => entries[(index += 2)] ?? '', statuses)
+    if (file) files.push(file)
   }
   return { files, patch }
 }

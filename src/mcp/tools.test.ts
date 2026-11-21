@@ -35,7 +35,9 @@ async function setup() {
   const call = async <Name extends keyof ToolReplies>(name: Name, args: Record<string, unknown> = {}): Promise<ToolReplies[Name]> => {
     const reply = await client.callTool({ name, arguments: args })
     expect(reply.isError).not.toBe(true)
-    return JSON.parse((reply.content as { text: string }[])[0]!.text) as ToolReplies[Name]
+    const firstText = (reply.content as { text: string }[])[0]?.text
+    if (firstText === undefined) throw new Error(`Expected text reply from ${name}`)
+    return JSON.parse(firstText) as ToolReplies[Name]
   }
   return { ...moxy, call, client, store: new WorkerStore(moxy.database) }
 }
@@ -118,7 +120,8 @@ it('pages recent workers with an explicit continuation and an active filter', as
 it('accounts for serialized MCP responses including failures during an orchestrator turn', async () => {
   const { call, client, conversation } = await setup()
   conversation.receive(userMessage('Work', 'test'))
-  const turn = conversation.beginTurn()!
+  const turn = conversation.beginTurn()
+  if (!turn) throw new Error('Expected orchestrator turn')
   await call('task_list')
   const before = conversation.orchestrator().sessionChars
   expect(before).toBeGreaterThan(0)

@@ -53,7 +53,7 @@ export async function startClawRuntime(options: ClawRuntimeOptions): Promise<Cla
   const stop = () =>
     claw
       .stop()
-      .catch(error => options.log(`Claw stop failed: ${errorText(error)}`))
+      .catch((error: unknown) => options.log(`Claw stop failed: ${errorText(error)}`))
       .finally(() => client.close())
   try {
     const { version } = await claw.start(async version => {

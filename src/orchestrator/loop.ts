@@ -36,6 +36,10 @@ export class OrchestratorLoop {
 
   constructor(private readonly options: OrchestratorLoopOptions) {}
 
+  private isClosed(): boolean {
+    return this.closed
+  }
+
   wake(): void {
     if (this.closed) return
     if (this.draining) {
@@ -43,7 +47,7 @@ export class OrchestratorLoop {
       return
     }
     this.draining = this.drain()
-      .catch(error => this.options.log(`orchestrator loop failed: ${errorText(error)}`))
+      .catch((error: unknown) => this.options.log(`orchestrator loop failed: ${errorText(error)}`))
       .finally(() => {
         this.draining = null
         if (this.wakeAgain) {
@@ -112,7 +116,7 @@ export class OrchestratorLoop {
       const freshContext = this.options.seed?.(turn.id) ?? ''
       const instructions = this.options.instructions?.() ?? ''
       const systemPrompt = await this.options.systemPrompt(turn.engine)
-      if (this.closed || this.options.conversation.runningTurn()?.id !== turn.id) return
+      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return
       const adapter = this.options.adapters.forEngine(turn.engine)
       const sessionOptions: SessionOptions = {
         engine: turn.engine,
@@ -128,7 +132,7 @@ export class OrchestratorLoop {
       }
       session = nativeSessionId ? await adapter.loadSession(nativeSessionId, sessionOptions) : await adapter.newSession(sessionOptions)
       this.session = session
-      if (this.closed || this.options.conversation.runningTurn()?.id !== turn.id) return
+      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return
       const prefix = [instructions, session.loaded ? '' : freshContext].filter(Boolean).join('\n\n')
       message = withContext(prefix, renderInbox(items))
       const reply = await session.prompt(message)
@@ -143,7 +147,7 @@ export class OrchestratorLoop {
         inputChars: message.length,
       }
     } catch (error) {
-      if (this.closed) return
+      if (this.isClosed()) return
       ending = {
         status: 'failed',
         output: null,
@@ -156,7 +160,7 @@ export class OrchestratorLoop {
       this.session = null
       await session?.close().catch(() => undefined)
     }
-    if (this.closed) return
+    if (this.isClosed()) return
     const ended = this.options.conversation.endTurn(turn.id, ending)
     this.options.onTurnEnded?.(ended)
   }

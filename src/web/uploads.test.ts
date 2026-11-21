@@ -78,7 +78,7 @@ describe('web uploads', () => {
     const withText = await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Read this', attachments: [file.id] } })
     expect(withText.status).toBe(200)
     await moxy.loop.idle()
-    expect(inboxPart(adapter.prompts().at(-1)!.text)).toBe(`Read this\n\nAttachments:\n- ${filePath} (text/html, 5 bytes)`)
+    expect(inboxPart(adapter.prompts().at(-1)?.text ?? '')).toBe(`Read this\n\nAttachments:\n- ${filePath} (text/html, 5 bytes)`)
   })
 
   it('rejects oversized uploads, excess attachments, and client-supplied file paths', async () => {
@@ -172,7 +172,9 @@ it('shares the pending byte budget across uploads and frees it after a message i
   const { save, uploads } = await uploadServer(10)
   const responses = await Promise.all([save('123456'), save('abcdef')])
   expect(responses.map(response => response.status).sort()).toEqual([200, 413])
-  const draft = (await responses.find(response => response.ok)!.json()) as { id: string }
+  const okResponse = responses.find(response => response.ok)
+  if (!okResponse) throw new Error('Expected one upload to succeed')
+  const draft = (await okResponse.json()) as { id: string }
   await uploads.attach([draft.id], () => ({ received: false }))
   expect((await save('123456')).status).toBe(413)
   await uploads.attach([draft.id], () => ({ received: true }))

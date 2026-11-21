@@ -87,11 +87,13 @@ it('rotates after native tool traffic exhausts the fallback budget without repor
   await started(1)
   reply({ output: 'Done', error: null, nativeSessionId: 'native', toolChars: 128000 })
   await loop.idle()
-  expect(conversation.orchestrator().sessionChars).toBe(adapter.records[0]!.prompts[0]!.length + 4 + 128000)
+  const firstPrompt = adapter.records[0]?.prompts[0]
+  if (firstPrompt === undefined) throw new Error('Expected initial prompt')
+  expect(conversation.orchestrator().sessionChars).toBe(firstPrompt.length + 4 + 128000)
   conversation.receive(userMessage('Continue', 'next'))
   loop.wake()
   await started(2)
-  expect(adapter.records[1]!.resumeSessionId).toBeNull()
+  expect(adapter.records[1]?.resumeSessionId).toBeNull()
   reply({ output: 'Done', error: null, nativeSessionId: 'fresh' })
   await loop.idle()
   await loop.close()
@@ -260,7 +262,8 @@ describe('OrchestratorLoop', () => {
     await started(1)
     reply({ output: '', error: 'usage limit reached', nativeSessionId: null })
     await loop.idle()
-    const failed = ended[0]!
+    const failed = ended[0]
+    if (!failed) throw new Error('Expected failed turn')
     expect(failed).toMatchObject({ status: 'failed', retried: false })
 
     expect(conversation.retryTurn(failed.id)).toMatchObject({ retried: true })

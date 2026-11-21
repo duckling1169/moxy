@@ -26,7 +26,7 @@ function notificationBrowser(): NotificationBrowser {
   return {
     secure: window.isSecureContext,
     supported: 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator,
-    appleMobile: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    appleMobile: /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
     standalone: window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
     permission: () => Notification.permission,
     requestPermission: () => Notification.requestPermission(),
@@ -50,7 +50,7 @@ function notificationBrowser(): NotificationBrowser {
 }
 
 export function notificationProblem(browser: NotificationBrowser): string | null {
-  if ((import.meta as ImportMeta & { env?: { MODE?: string } }).env?.MODE === 'sandbox') return 'Notifications are unavailable in Preview.'
+  if ((import.meta as { env?: { MODE?: string } }).env?.MODE === 'sandbox') return 'Notifications are unavailable in Preview.'
   if (!browser.secure) return 'Open Moxy through its HTTPS tailnet address to receive notifications.'
   if (browser.appleMobile && !browser.standalone)
     return 'On iPhone and iPad, use Share → Add to Home Screen, then open Moxy from your Home Screen.'

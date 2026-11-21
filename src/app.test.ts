@@ -46,14 +46,17 @@ describe('startMoxy', () => {
   })
 
   it('stops despite an orchestrator that never finishes its prompt or cancel', async () => {
-    const running = Promise.withResolvers<void>()
+    let markRunning = () => {}
+    const running = new Promise<void>(resolve => {
+      markRunning = resolve
+    })
     const hung = {
       forEngine: () => ({
         newSession: async () => ({
           id: null,
           loaded: false,
           prompt: () => {
-            running.resolve()
+            markRunning()
             return new Promise<TurnResult>(() => {})
           },
           cancel: () => new Promise<void>(() => {}),
@@ -69,7 +72,7 @@ describe('startMoxy', () => {
     const moxy = await startTestMoxy({ adapters: hung })
     moxy.conversation.receive(userMessage('Do this', 'hung-orchestrator'))
     moxy.loop.wake()
-    await running.promise
+    await running
     await moxy.stop()
     await start({ home: moxy.paths.home })
   })
@@ -82,7 +85,9 @@ describe('startMoxy', () => {
     moxy.loop.wake()
     await adapter.promptCount(1)
     await expect.poll(() => held.at(-1)).toBe(true)
-    adapter.answer(adapter.records[0]!.key, { output: 'Done.', error: null, nativeSessionId: null })
+    const firstRecord = adapter.records[0]
+    if (!firstRecord) throw new Error('Expected prompt record')
+    adapter.answer(firstRecord.key, { output: 'Done.', error: null, nativeSessionId: null })
     await expect.poll(() => held.at(-1)).toBe(false)
   })
 
@@ -107,10 +112,12 @@ describe('startMoxy', () => {
       cwd: moxy.paths.orchestratorWorkspace,
       mcp: { url: `http://127.0.0.1:${moxy.mcpPort}/mcp` },
     })
+    const mcpEndpoint = sessionOptions?.mcp
+    if (!mcpEndpoint) throw new Error('Expected MCP endpoint in session options')
     const mcp = new Client({ name: 'test', version: '1' })
     await mcp.connect(
-      new StreamableHTTPClientTransport(new URL(sessionOptions!.mcp!.url), {
-        requestInit: { headers: { Authorization: `Bearer ${sessionOptions!.mcp!.token}` } },
+      new StreamableHTTPClientTransport(new URL(mcpEndpoint.url), {
+        requestInit: { headers: { Authorization: `Bearer ${mcpEndpoint.token}` } },
       }),
     )
     expect((await mcp.listTools()).tools.map(tool => tool.name).sort()).toEqual([
@@ -162,8 +169,10 @@ describe('startMoxy', () => {
     })
     const found = await mcp.callTool({ name: 'history_search', arguments: { words: 'Hello' } })
     const hits = JSON.parse((found.content as { text: string }[])[0]?.text ?? '[]') as { ref: string }[]
-    expect(hits.length).toBeGreaterThan(0)
-    expect(await mcp.callTool({ name: 'history_read', arguments: { ref: hits[0]!.ref } })).toMatchObject({
+    const firstHit = hits[0]
+    expect(firstHit).toBeDefined()
+    if (!firstHit) throw new Error('Expected at least one history hit')
+    expect(await mcp.callTool({ name: 'history_read', arguments: { ref: firstHit.ref } })).toMatchObject({
       content: [{ text: expect.stringContaining('Hello') as unknown }],
     })
     const scheduled = await mcp.callTool({
