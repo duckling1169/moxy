@@ -19,6 +19,7 @@ import { handoffContext } from './orchestrator/context.js'
 import { FollowUps } from './orchestrator/follow-ups.js'
 import { OrchestratorLoop } from './orchestrator/loop.js'
 import { orchestratorPrompt } from './orchestrator/prompt.js'
+import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
 import { KeepAwake } from './platform/keep-awake.js'
 import { PushNotifier } from './platform/push.js'
@@ -70,6 +71,7 @@ export type Moxy = {
   database: Database
   workers: Workers
   tasks: Tasks
+  orchestrator: Orchestrator
   conversation: ConversationStore
   loop: OrchestratorLoop
   limits: Limits
@@ -103,6 +105,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     settings.on('change', value => limits.startTimer(value.limitsRefreshMinutes * 60_000))
 
     const conversation = new ConversationStore(database)
+    const orchestrator = new Orchestrator(conversation)
     let loop: OrchestratorLoop | null = null
     const memory = new Memory(database)
     const history = new ConversationHistory(database)
@@ -179,7 +182,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
 
     const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const mcp = await startMcpServer({
-      tools: { workers, tasks, limits, models, followUps, memory, notes, history, conversation },
+      tools: { workers, tasks, limits, models, followUps, memory, notes, history, orchestrator },
       token: mcpToken,
       port: options.mcpPort ?? DEFAULT_MCP_PORT,
       version: MOXY_VERSION,
@@ -217,11 +220,11 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     undo.push(() => activeLoop.close())
 
     const web = await startWebServer({
-      conversation,
+      orchestrator,
       loop: activeLoop,
       tasks,
       workers,
-      database,
+      changes: database,
       allowedLogins: config.allowedLogins,
       token: await loadOrCreateToken(paths.webToken),
       port: options.webPort ?? DEFAULT_WEB_PORT,
@@ -271,6 +274,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       database,
       workers,
       tasks,
+      orchestrator,
       conversation,
       loop: activeLoop,
       limits,

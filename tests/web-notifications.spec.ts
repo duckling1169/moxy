@@ -119,5 +119,5 @@ test('notification task links open the finished task in the inspector', async ({
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByText('How to try it', { exact: true })).toBeVisible()
   await expect(inspector.getByText('localhost:5173/settings', { exact: true })).toBeVisible()
-  await expect(inspector.getByText('Completed', { exact: true })).toBeVisible()
+  await expect(inspector.getByText('Completed', { exact: true }).first()).toBeVisible()
 })

@@ -12,7 +12,15 @@ const CELL = 'px-1 py-1.75 text-left align-middle font-normal'
 const HEAD = 'px-1 pt-0 pb-1 text-left align-bottom text-3xs font-medium text-faint'
 const REMAINING = 'px-0.5 text-right whitespace-nowrap tabular-nums'
 
-export function Quota({ limits, offline, onError }: { limits: EngineLimits[]; offline: boolean; onError: (message: string) => void }) {
+export function LimitsPanel({
+  limits,
+  offline,
+  onError,
+}: {
+  limits: EngineLimits[]
+  offline: boolean
+  onError: (message: string) => void
+}) {
   const [refreshing, setRefreshing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const refresh = async (entry: EngineLimits) => {

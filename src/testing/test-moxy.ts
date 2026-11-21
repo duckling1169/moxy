@@ -4,7 +4,6 @@ import { startMoxy } from '../app.js'
 import type { Moxy, MoxyOptions } from '../app.js'
 import { ModelCatalog } from '../engines/models.js'
 import { KeepAwake } from '../platform/keep-awake.js'
-import { freePort } from '../shared/ports.js'
 import { echoAdapter } from './fake-adapter.js'
 import { silentLog, temporaryHome } from './harness.js'
 
@@ -13,8 +12,8 @@ export const ALLOWED_LOGIN = 'you@example.com'
 export async function startTestMoxy(options: MoxyOptions = {}): Promise<Moxy> {
   const moxy = await startMoxy({
     home: await temporaryHome(),
-    mcpPort: await freePort(),
-    webPort: await freePort(),
+    mcpPort: 0,
+    webPort: 0,
     adapters: echoAdapter(),
     tailscaleOwner: async () => ALLOWED_LOGIN,
     log: silentLog,

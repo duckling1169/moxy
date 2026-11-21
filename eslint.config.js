@@ -37,10 +37,68 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/shared/errors.ts', 'src/workers/activity.ts'],
+    files: ['src/shared/errors.ts'],
     rules: {
-      // Error and activity summaries intentionally coerce unknown payload values to strings.
+      // Error summaries intentionally coerce unknown payload values to strings.
       '@typescript-eslint/no-base-to-string': 'off',
+    },
+  },
+  {
+    files: ['src/mcp/**/*.ts', 'src/web/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'node:sqlite', message: 'mcp/ and web/ must call services only, never SQL.' }],
+          patterns: [
+            { group: ['../db/*', '**/db/*'], message: 'mcp/ and web/ must call services only, never db/.' },
+            { group: ['**/store.js', '**/store'], message: 'mcp/ and web/ must call services only, never stores.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      'src/orchestrator/**/*.ts',
+      'src/workers/**/*.ts',
+      'src/tasks/**/*.ts',
+      'src/memory/**/*.ts',
+      'src/engines/**/*.ts',
+      'src/repos/**/*.ts',
+      'src/db/**/*.ts',
+      'src/shared/**/*.ts',
+      'src/contracts/**/*.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['../mcp/*', '**/mcp/*'], message: 'Domain folders must not import mcp/.' },
+            { group: ['../web/*', '**/web/*'], message: 'Domain folders must not import web/.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/engines/adapters/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: '@agentclientprotocol/sdk', message: 'Only engines/adapters/* may import the ACP SDK.' }],
+          patterns: [
+            {
+              group: ['**/adapters/claw/client*', '**/adapters/claw/process*', '**/adapters/claw/adapter*', '**/adapters/claw/runtime*'],
+              message: 'Only engines/adapters/* may import the Claw client or runtime.',
+            },
+          ],
+        },
+      ],
     },
   },
   prettier,

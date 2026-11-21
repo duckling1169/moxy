@@ -31,7 +31,7 @@ it.skipIf(process.platform !== 'win32')('accepts Windows shims for workers and r
 })
 
 it.skipIf(process.platform !== 'win32')(
-  'checks direct ACP commands while keeping Claw and bundled Codex orchestrators available',
+  'checks direct ACP commands while keeping Claude and bundled Codex orchestrators available',
   async () => {
     const home = await temporaryHome()
     for (const bin of ['claude', 'codex', 'agy', 'kimi', 'dsh']) await writeFile(join(home, `${bin}.cmd`), '@echo off')

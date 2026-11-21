@@ -7,13 +7,11 @@ import type { PostedMessage, Snapshot } from '../contracts/api.js'
 import { MAX_ATTACHMENTS } from '../contracts/attachments.js'
 import { isEngine, ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
 import { MoxySettingsBody } from '../contracts/settings.js'
-import type { Database } from '../db/database.js'
 import { LIMIT_ENGINES } from '../engines/limits/readers.js'
 import type { Limits } from '../engines/limits/service.js'
 import type { ModelCatalog } from '../engines/models.js'
 import type { OrchestratorLoop } from '../orchestrator/loop.js'
-import { userMessage } from '../orchestrator/store.js'
-import type { ConversationStore } from '../orchestrator/store.js'
+import type { Orchestrator } from '../orchestrator/service.js'
 import type { PushNotifier } from '../platform/push.js'
 import { errorText } from '../shared/errors.js'
 import { HttpError, listenOnLoopback, readJsonBody, sendJson } from '../shared/http.js'
@@ -31,12 +29,17 @@ export const DEFAULT_WEB_PORT = 18798
 const HEARTBEAT_MS = 25_000
 const SNAPSHOT_DELAY_MS = 50
 
+export type ChangeFeed = {
+  readonly revision: number
+  onChange(listener: () => void): () => void
+}
+
 export type WebServerOptions = {
-  conversation: ConversationStore
+  orchestrator: Orchestrator
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
   tasks: Pick<Tasks, 'list' | 'get'>
   workers: Pick<Workers, 'list' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'>
-  database: Pick<Database, 'revision' | 'onChange'>
+  changes: ChangeFeed
   allowedLogins: readonly string[]
   token: string
   port: number
@@ -83,27 +86,27 @@ async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
 }
 
 export async function startWebServer(options: WebServerOptions): Promise<LoopbackServer> {
-  const { conversation, loop, tasks, workers, database, limits, models, settings, push } = options
+  const { orchestrator, loop, tasks, workers, changes, limits, models, settings, push } = options
   const streams = new Map<ServerResponse, string>()
   const uploads = new Uploads(options.uploadsDir)
   const referenced = new Set<string>()
-  for (const entry of conversation.conversation()) {
+  for (const entry of orchestrator.conversation()) {
     if (entry.role === 'user') for (const attachment of entry.attachments ?? []) referenced.add(attachment.id)
   }
   await uploads.initialize(referenced)
   const checkWrite = writeCheck()
-  let revision = database.revision
+  let revision = changes.revision
 
   const snapshot = (login: string): Snapshot => {
-    const orchestrator = conversation.orchestrator()
+    const state = orchestrator.state()
     return {
       revision,
       login,
       host: options.host,
-      orchestrator: { engine: orchestrator.engine, model: orchestrator.model, effort: orchestrator.effort },
+      orchestrator: { engine: state.engine, model: state.model, effort: state.effort },
       settings: settings.current(),
       limits: limits.snapshot(),
-      conversation: conversation.conversation(),
+      conversation: orchestrator.conversation(),
       tasks: tasks.list(),
       workers: workers.list(),
     }
@@ -118,7 +121,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       for (const [res, login] of streams) res.write(`event: state\ndata: ${JSON.stringify(snapshot(login))}\n\n`)
     }, SNAPSHOT_DELAY_MS)
   }
-  const unsubscribe = database.onChange(publish)
+  const unsubscribe = changes.onChange(publish)
   limits.on('change', publish)
   settings.on('change', publish)
 
@@ -136,10 +139,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
 
   const postMessage = async (req: IncomingMessage): Promise<PostedMessage> => {
     const { text, id, attachments } = await body(req, MessageBody)
-    const result = await uploads.attach(attachments, files => {
-      const item = userMessage(text, id ?? randomUUID(), files)
-      return { source: item.source, received: conversation.receive(item) }
-    })
+    const result = await uploads.attach(attachments, files => orchestrator.receiveUserMessage(text, id ?? randomUUID(), files))
     if (result.received) loop.wake()
     return result
   }
@@ -201,11 +201,11 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     if (method === 'POST' && path === '/api/orchestrator/send-now') return { stopped: await loop.sendNow() }
     if (method === 'POST' && path === '/api/orchestrator/retry') {
       const retry = await body(req, RetryBody)
-      const turn = conversation.retryTurn(retry.turnId, retry.settings)
+      const turn = orchestrator.retryTurn(retry.turnId, retry.settings)
       loop.wake()
       return turn
     }
-    if (method === 'POST' && path === '/api/orchestrator/settings') return conversation.configure(await body(req, ChoiceBody))
+    if (method === 'POST' && path === '/api/orchestrator/settings') return orchestrator.configure(await body(req, ChoiceBody))
 
     const task = /^\/api\/tasks\/([\w-]+)$/.exec(path)
     if (task && method === 'GET') return tasks.get(task[1] as string)
