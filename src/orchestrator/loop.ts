@@ -98,7 +98,12 @@ export class OrchestratorLoop {
     let message = ''
     let session: AdapterSession | null = null
     const recovery = (error: string | null) =>
-      recoveryFor(turn.engine, error, this.options.limits?.() ?? [], this.options.available ?? (() => false))
+      recoveryFor({
+        engine: turn.engine,
+        error,
+        limits: this.options.limits?.() ?? [],
+        available: this.options.available ?? (() => false),
+      })
     try {
       const exhausted = recovery(null)
       if (exhausted) {

@@ -213,7 +213,7 @@ describe('startMoxy', () => {
   it('returns structured worktree summaries through the worker changes route', async () => {
     const moxy = await start()
     const root = await temporaryRepo()
-    const baseCommit = (await execOk(exec, 'git', ['-C', root, 'rev-parse', 'HEAD'])).trim()
+    const baseCommit = (await execOk(exec, ['git', '-C', root, 'rev-parse', 'HEAD'])).trim()
     const id = 'diff-test'
     new WorkerStore(moxy.database).create(
       {

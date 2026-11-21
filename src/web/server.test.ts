@@ -12,6 +12,19 @@ import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 
+function takeEvents(buffered: string): { snapshots: Snapshot[]; rest: string } {
+  const events: Snapshot[] = []
+  let rest = buffered
+  let end: number
+  while ((end = rest.indexOf('\n\n')) >= 0) {
+    const event = rest.slice(0, end)
+    rest = rest.slice(end + 2)
+    const data = /^event: state\ndata: (.*)$/m.exec(event)?.[1]
+    if (data) events.push(JSON.parse(data) as Snapshot)
+  }
+  return { snapshots: events, rest }
+}
+
 async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
   const response = await call(moxy, '/api/events')
   if (!response.body) throw new Error('Expected SSE response body')
@@ -21,14 +34,9 @@ async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
     for (;;) {
       const { value, done } = await reader.read()
       if (done) return
-      buffered += value
-      let end: number
-      while ((end = buffered.indexOf('\n\n')) >= 0) {
-        const event = buffered.slice(0, end)
-        buffered = buffered.slice(end + 2)
-        const data = /^event: state\ndata: (.*)$/m.exec(event)?.[1]
-        if (data) yield JSON.parse(data) as Snapshot
-      }
+      const parsed = takeEvents(buffered + value)
+      buffered = parsed.rest
+      yield* parsed.snapshots
     }
   } finally {
     await reader.cancel()

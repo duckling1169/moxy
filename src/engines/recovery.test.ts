@@ -26,7 +26,7 @@ describe('engine limit recovery', () => {
     'insufficient_quota',
     'RESOURCE_EXHAUSTED',
   ])('classifies official engine exhaustion errors: %s', error => {
-    expect(recoveryFor('codex', error, [reading('claude', 30)], () => true)).toEqual({
+    expect(recoveryFor({ engine: 'codex', error, limits: [reading('claude', 30)], available: () => true })).toEqual({
       engine: 'codex',
       resetsAt: null,
       suggested: { engine: 'claude', model: null, effort: null },
@@ -42,7 +42,7 @@ describe('engine limit recovery', () => {
     'stopped',
     'HTTP 401: Unauthorized',
   ])('does not suggest limit recovery for other failures: %s', error => {
-    expect(recoveryFor('codex', error, [], () => true)).toBeNull()
+    expect(recoveryFor({ engine: 'codex', error, limits: [], available: () => true })).toBeNull()
   })
 
   it('uses only fresh exhausted limits and waits for every exhausted limit to reset', () => {
@@ -50,7 +50,7 @@ describe('engine limit recovery', () => {
     const first = exhausted.limits[0]
     if (!first) throw new Error('Expected initial limit')
     exhausted.limits.push({ ...first, name: 'week', resetsAt: '2099-11-25T12:00:00.000Z' })
-    expect(recoveryFor('codex', null, [exhausted], () => false)).toMatchObject({
+    expect(recoveryFor({ engine: 'codex', error: null, limits: [exhausted], available: () => false })).toMatchObject({
       engine: 'codex',
       resetsAt: '2099-11-25T12:00:00.000Z',
       suggested: null,
@@ -58,8 +58,10 @@ describe('engine limit recovery', () => {
     exhausted.limits.forEach(entry => {
       entry.stale = true
     })
-    expect(recoveryFor('codex', null, [exhausted], () => true)).toBeNull()
-    expect(recoveryFor('codex', null, [reading('codex', 100, { error: 'refresh failed' })], () => true)).toBeNull()
+    expect(recoveryFor({ engine: 'codex', error: null, limits: [exhausted], available: () => true })).toBeNull()
+    expect(
+      recoveryFor({ engine: 'codex', error: null, limits: [reading('codex', 100, { error: 'refresh failed' })], available: () => true }),
+    ).toBeNull()
   })
 
   it('prefers known available installed orchestrators and falls back to installed unknown limits', () => {
@@ -70,13 +72,25 @@ describe('engine limit recovery', () => {
     claude.limits.push({ ...claudeLimit, name: 'week', usedPercent: 100 })
     const stale = reading('agy', 10)
     if (stale.limits[0]) stale.limits[0].stale = true
-    expect(recoveryFor('codex', 'rate limited', [current, claude, stale, reading('cursor', 10)], () => true)?.suggested).toEqual({
+    expect(
+      recoveryFor({
+        engine: 'codex',
+        error: 'rate limited',
+        limits: [current, claude, stale, reading('cursor', 10)],
+        available: () => true,
+      })?.suggested,
+    ).toEqual({
       engine: 'agy',
       model: null,
       effort: null,
     })
     expect(
-      recoveryFor('codex', 'rate limited', [current, reading('claude', 10), reading('agy', 20)], engine => engine !== 'claude')?.suggested,
+      recoveryFor({
+        engine: 'codex',
+        error: 'rate limited',
+        limits: [current, reading('claude', 10), reading('agy', 20)],
+        available: engine => engine !== 'claude',
+      })?.suggested,
     ).toEqual({ engine: 'agy', model: null, effort: null })
   })
 
@@ -85,17 +99,21 @@ describe('engine limit recovery', () => {
     const claudeLimit = claude.limits[0]
     if (!claudeLimit) throw new Error('Expected claude limit')
     claude.limits.push({ ...claudeLimit, name: 'opus', usedPercent: 100 })
-    expect(recoveryFor('claude', null, [claude], () => true)).toBeNull()
-    expect(recoveryFor('codex', 'rate limited', [claude], () => true)?.suggested?.engine).toBe('claude')
+    expect(recoveryFor({ engine: 'claude', error: null, limits: [claude], available: () => true })).toBeNull()
+    expect(recoveryFor({ engine: 'codex', error: 'rate limited', limits: [claude], available: () => true })?.suggested?.engine).toBe(
+      'claude',
+    )
   })
 
   it('prefers fresh known headroom over an earlier unknown engine', () => {
-    expect(recoveryFor('codex', 'rate limited', [reading('agy', 20)], () => true)?.suggested?.engine).toBe('agy')
+    expect(
+      recoveryFor({ engine: 'codex', error: 'rate limited', limits: [reading('agy', 20)], available: () => true })?.suggested?.engine,
+    ).toBe('agy')
   })
 
   it('ignores passed reset times even if a cached flag was not updated', () => {
     const past = reading('codex', 100)
     if (past.limits[0]) past.limits[0].resetsAt = '2000-01-01T00:00:00.000Z'
-    expect(recoveryFor('codex', null, [past], () => true)).toBeNull()
+    expect(recoveryFor({ engine: 'codex', error: null, limits: [past], available: () => true })).toBeNull()
   })
 })

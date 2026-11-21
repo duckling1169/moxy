@@ -27,17 +27,32 @@ function fakeExec(answers: Record<string, { code?: number; stdout?: string; stde
 
 describe('codexRpc', () => {
   it('initializes, skips notifications, and returns the answer', async () => {
-    const result = await codexRpc(spawnPiped, process.execPath, [fakeServer], 'account/rateLimits/read', {})
+    const result = await codexRpc(spawnPiped, {
+      command: process.execPath,
+      args: [fakeServer],
+      method: 'account/rateLimits/read',
+      params: {},
+    })
     expect(result).toMatchObject({ rateLimits: { limitId: 'codex' } })
   })
 
   it('turns an error answer or an early exit into an error', async () => {
-    await expect(codexRpc(spawnPiped, process.execPath, [fakeServer, '--fail'], 'account/rateLimits/read', {})).rejects.toThrow(
-      'codex account/rateLimits/read: not signed in',
-    )
-    await expect(codexRpc(spawnPiped, process.execPath, [fakeServer, '--exit'], 'account/rateLimits/read', {})).rejects.toThrow(
-      'codex app-server exited (3)',
-    )
+    await expect(
+      codexRpc(spawnPiped, {
+        command: process.execPath,
+        args: [fakeServer, '--fail'],
+        method: 'account/rateLimits/read',
+        params: {},
+      }),
+    ).rejects.toThrow('codex account/rateLimits/read: not signed in')
+    await expect(
+      codexRpc(spawnPiped, {
+        command: process.execPath,
+        args: [fakeServer, '--exit'],
+        method: 'account/rateLimits/read',
+        params: {},
+      }),
+    ).rejects.toThrow('codex app-server exited (3)')
   })
 })
 

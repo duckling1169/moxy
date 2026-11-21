@@ -55,7 +55,9 @@ export class ModelCatalog {
   private async read(engine: Engine): Promise<EngineModels> {
     try {
       if (!this.installed(engine)) throw new Error(engineUnavailable(engine))
-      const models = isAcpEngine(engine) ? await this.probe(engine) : engine === 'claude' ? CLAUDE_MODELS : []
+      let models: ModelOption[] = []
+      if (isAcpEngine(engine)) models = await this.probe(engine)
+      else if (engine === 'claude') models = CLAUDE_MODELS
       return { engine, models, error: null }
     } catch (error) {
       return { engine, models: [], error: errorText(error) }

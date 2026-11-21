@@ -55,7 +55,7 @@ export const spawnPiped: SpawnPiped = (command, args, options = {}) => {
   })
 }
 
-export async function execOk(run: Exec, command: string, args: readonly string[], timeoutMs?: number): Promise<string> {
+export async function execOk(run: Exec, [command, ...args]: readonly [string, ...string[]], timeoutMs?: number): Promise<string> {
   const result = await run(command, args, timeoutMs === undefined ? {} : { timeoutMs })
   if (result.code !== 0) {
     const reason = result.stderr.trim().split(/\r?\n/).pop() || `exit ${result.code}`

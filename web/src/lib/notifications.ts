@@ -76,8 +76,11 @@ export async function readNotificationState(api: NotificationApi, browser = noti
   const subscription = await (await browser.getRegistration())?.pushManager.getSubscription()
   const info = await api.pushInfo(subscription?.endpoint)
   const sameKey = subscription ? sameNotificationKey(subscription, info.publicKey) : false
+  let kind: 'on' | 'off' | 'renew' = 'off'
+  if (subscription && !sameKey) kind = 'renew'
+  else if (subscription && info.subscribed && browser.permission() === 'granted') kind = 'on'
   return {
-    kind: subscription && !sameKey ? 'renew' : subscription && info.subscribed && browser.permission() === 'granted' ? 'on' : 'off',
+    kind,
     publicKey: info.publicKey,
     devices: info.devices,
     endpoint: subscription?.endpoint ?? null,

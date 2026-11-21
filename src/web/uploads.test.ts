@@ -12,16 +12,19 @@ import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 import { UPLOAD_TYPE, Uploads } from './uploads.js'
 
-function upload(moxy: Moxy, name: string, type: string, body: string | Uint8Array<ArrayBuffer>, headers = {}): Promise<Response> {
+function upload(
+  moxy: Moxy,
+  file: { name: string; type?: string; body: string | Uint8Array<ArrayBuffer>; headers?: Record<string, string> },
+): Promise<Response> {
   return fetch(`http://127.0.0.1:${moxy.webPort}/api/uploads`, {
     method: 'POST',
-    body,
+    body: file.body,
     headers: {
       'Tailscale-User-Login': ALLOWED_LOGIN,
       'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(name),
-      'X-File-Type': type,
-      ...headers,
+      'X-File-Name': encodeURIComponent(file.name),
+      'X-File-Type': file.type ?? '',
+      ...file.headers,
     },
   })
 }
@@ -30,16 +33,31 @@ describe('web uploads', () => {
   it('stores attachments safely, serves them to authorized users, and delivers their paths to the orchestrator', async () => {
     const adapter = echoAdapter()
     const moxy = await startTestMoxy({ adapters: adapter })
-    expect((await upload(moxy, 'test.png', 'image/png', 'data', { Origin: 'https://evil.example' })).status).toBe(403)
-    expect((await upload(moxy, 'test.png', 'image/png', 'data', { 'Tailscale-User-Login': '' })).status).toBe(401)
+    expect(
+      (await upload(moxy, { name: 'test.png', type: 'image/png', body: 'data', headers: { Origin: 'https://evil.example' } })).status,
+    ).toBe(403)
+    expect(
+      (await upload(moxy, { name: 'test.png', type: 'image/png', body: 'data', headers: { 'Tailscale-User-Login': '' } })).status,
+    ).toBe(401)
     const token = (await readFile(moxy.paths.webToken, 'utf8')).trim()
     expect(
-      (await upload(moxy, 'test.png', 'image/png', 'data', { 'Tailscale-User-Login': 'outsider', Authorization: `Bearer ${token}` }))
-        .status,
+      (
+        await upload(moxy, {
+          name: 'test.png',
+          type: 'image/png',
+          body: 'data',
+          headers: { 'Tailscale-User-Login': 'outsider', Authorization: `Bearer ${token}` },
+        })
+      ).status,
     ).toBe(403)
-    const image = await json<{ id: string }>(upload(moxy, '../../test.png', 'image/png', 'data'))
+    const image = await json<{ id: string }>(upload(moxy, { name: '../../test.png', type: 'image/png', body: 'data' }))
     const file = await json<{ id: string }>(
-      upload(moxy, 'notes.html', 'text/html', 'hello', { 'Tailscale-User-Login': '', Authorization: `Bearer ${token}` }),
+      upload(moxy, {
+        name: 'notes.html',
+        type: 'text/html',
+        body: 'hello',
+        headers: { 'Tailscale-User-Login': '', Authorization: `Bearer ${token}` },
+      }),
     )
     const imagePath = join(moxy.paths.home, 'uploads', image.id, 'test.png')
     const filePath = join(moxy.paths.home, 'uploads', file.id, 'notes.html')
@@ -83,7 +101,7 @@ describe('web uploads', () => {
 
   it('rejects oversized uploads, excess attachments, and client-supplied file paths', async () => {
     const moxy = await startTestMoxy()
-    const oversized = await upload(moxy, 'large.bin', '', new Uint8Array(25 * 1024 * 1024 + 1))
+    const oversized = await upload(moxy, { name: 'large.bin', body: new Uint8Array(25 * 1024 * 1024 + 1) })
     expect(oversized.status).toBe(413)
     expect(await oversized.json()).toMatchObject({ error: expect.stringContaining('25 MB') as unknown })
     const streamed = await new Promise<number | undefined>((resolve, reject) => {
@@ -125,7 +143,7 @@ describe('web uploads', () => {
   it('sweeps expired drafts on upload and startup and keeps sent attachments', async () => {
     const home = await temporaryHome()
     const moxy = await startTestMoxy({ home })
-    const save = (name: string) => json<{ id: string }>(upload(moxy, name, '', name))
+    const save = (name: string) => json<{ id: string }>(upload(moxy, { name, body: name }))
     const sent = await save('sent.txt')
     const fresh = await save('fresh.txt')
     const ageMs = 25 * 60 * 60 * 1000

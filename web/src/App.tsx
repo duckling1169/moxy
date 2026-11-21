@@ -56,8 +56,8 @@ export function App() {
     [setDetailsOpen],
   )
   const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', learnPreview, onHistoryChange)
-  const taskListWidth = useColumnWidth('task-list', 264, 200, 420)
-  const detailsWidth = useColumnWidth('details', 400, 320, 640)
+  const taskListWidth = useColumnWidth('task-list', { initial: 264, min: 200, max: 420 })
+  const detailsWidth = useColumnWidth('details', { initial: 400, min: 320, max: 640 })
 
   useEffect(() => {
     if (!error) return

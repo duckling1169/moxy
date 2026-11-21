@@ -5,12 +5,17 @@ import type { Engine } from '../contracts/engines.js'
 const LIMIT_FAILURE =
   /\b(?:429|too many requests|rate[\s_-]*limit(?:ed|[\s_-]*(?:exceeded|reached|error))?|usage[\s_-]*limit(?:[\s_-]*(?:exceeded|reached))?|hit your limit|insufficient[\s_-]*quota|resource[\s_-]*exhausted|quota[\s_-]*(?:exhausted|exceeded|reached)|exceeded(?:\s+\w+){0,3}\s+quota)\b/i
 
-export function recoveryFor(
-  engine: Engine,
-  error: string | null,
-  limits: readonly EngineLimits[],
-  available: (engine: Engine) => boolean,
-): Recovery | null {
+export function recoveryFor({
+  engine,
+  error,
+  limits,
+  available,
+}: {
+  engine: Engine
+  error: string | null
+  limits: readonly EngineLimits[]
+  available: (engine: Engine) => boolean
+}): Recovery | null {
   const now = Date.now()
   const active = engineLimits(engine, limits)
   const exhausted = active.filter(entry => spent(entry, now))

@@ -42,9 +42,18 @@ export function TopicGraph({
   const focus = hover ?? selected
   const neighbours = new Set([
     focus,
-    ...graph.links.flatMap(link => (link.source.id === focus ? [link.target.id] : link.target.id === focus ? [link.source.id] : [])),
+    ...graph.links.flatMap(link => {
+      if (link.source.id === focus) return [link.target.id]
+      if (link.target.id === focus) return [link.source.id]
+      return []
+    }),
   ])
   const bright = (node: TopicNode) => (query.trim() ? matchesTopic(node.topic, query) : !focus || neighbours.has(node.id))
+  const linkOpacity = (link: (typeof graph.links)[number]) => {
+    const visible = query.trim() ? bright(link.source) || bright(link.target) : bright(link.source) && bright(link.target)
+    if (!visible) return 0.035
+    return link.related ? 0.12 : 0.3
+  }
   const zoom = (factor: number, x: number, y: number) =>
     setView(current => {
       const next = Math.min(8, Math.max(0.5, current.scale * factor))
@@ -122,13 +131,7 @@ export function TopicGraph({
               stroke="currentColor"
               vectorEffect="non-scaling-stroke"
               strokeWidth={link.related ? 0.6 : 0.9}
-              opacity={
-                (query.trim() ? bright(link.source) || bright(link.target) : bright(link.source) && bright(link.target))
-                  ? link.related
-                    ? 0.12
-                    : 0.3
-                  : 0.035
-              }
+              opacity={linkOpacity(link)}
             />
           ))}
           {graph.nodes.map(node => {

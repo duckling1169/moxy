@@ -49,16 +49,13 @@ export class CliLimitReaders implements LimitReaders {
     const [command, prefix] = await this.resolveCodex()
     const binary = command === 'codex' ? this.directBinary('codex') : command
     const result = await inTempFolder(cwd =>
-      codexRpc(
-        this.spawn,
-        binary,
-        [...prefix, 'app-server'],
-        'account/rateLimits/read',
-        {
-          excludeResetCreditDetails: true,
-        },
+      codexRpc(this.spawn, {
+        command: binary,
+        args: [...prefix, 'app-server'],
+        method: 'account/rateLimits/read',
+        params: { excludeResetCreditDetails: true },
         cwd,
-      ),
+      }),
     )
     return parseCodexRateLimits(result, this.now().toISOString())
   }
@@ -96,7 +93,7 @@ export class CliLimitReaders implements LimitReaders {
 }
 
 function codexCli(run: Exec): Promise<[string, string[]]> {
-  return execOk(run, 'npm', ['root', '-g'], 30_000).then(
+  return execOk(run, ['npm', 'root', '-g'], 30_000).then(
     out => {
       const cli = join(out.trim(), '@openai', 'codex', 'bin', 'codex.js')
       return existsSync(cli) ? [process.execPath, [cli]] : ['codex', []]
@@ -135,14 +132,15 @@ function handleRpcMessage(
   return false
 }
 
-export function codexRpc(
-  spawn: SpawnPiped,
-  command: string,
-  args: readonly string[],
-  method: string,
-  params: unknown,
-  cwd?: string,
-): Promise<unknown> {
+type CodexRpcCall = {
+  command: string
+  args: readonly string[]
+  method: string
+  params: unknown
+  cwd?: string
+}
+
+export function codexRpc(spawn: SpawnPiped, { command, args, method, params, cwd }: CodexRpcCall): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, cwd ? { cwd } : {})
     let buffer = ''

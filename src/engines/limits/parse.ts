@@ -19,13 +19,15 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 function timestamp(value: unknown): string | null {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value * 1000 : typeof value === 'string' ? Date.parse(value) : NaN
+  let ms = NaN
+  if (typeof value === 'number' && Number.isFinite(value)) ms = value * 1000
+  else if (typeof value === 'string') ms = Date.parse(value)
   if (!Number.isFinite(ms)) return null
   const date = new Date(ms)
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
-function limit(name: string, percent: number | null, reset: unknown, observedAt: string): Limit | null {
+function limit(name: string, { percent, reset, observedAt }: { percent: number | null; reset: unknown; observedAt: string }): Limit | null {
   const resetsAt = timestamp(reset)
   if (percent === null || percent < 0 || percent > 100 || resetsAt === null) return null
   return { name, usedPercent: Math.round(percent * 10000) / 10000, resetsAt, stale: false, observedAt }
@@ -58,7 +60,7 @@ function codexSnapshot(result: Obj): Obj | null {
 function parseCodexWindow(raw: unknown, observedAt: string): Limit | null {
   if (!isObj(raw)) return null
   const name = CODEX_LIMITS[num(raw.windowDurationMins) ?? -1]
-  return name ? limit(name, num(raw.usedPercent), raw.resetsAt, observedAt) : null
+  return name ? limit(name, { percent: num(raw.usedPercent), reset: raw.resetsAt, observedAt }) : null
 }
 
 export function parseCodexRateLimits(result: unknown, observedAt: string): Limit[] | null {
@@ -75,7 +77,7 @@ function parseAgyBucket(bucket: unknown, observedAt: string): Limit | null {
   if (!isObj(bucket)) return null
   const name = typeof bucket.id === 'string' ? AGY_LIMITS[bucket.id] : undefined
   const remaining = num(bucket.remaining_fraction)
-  return name && remaining !== null ? limit(name, (1 - remaining) * 100, bucket.reset_time, observedAt) : null
+  return name && remaining !== null ? limit(name, { percent: (1 - remaining) * 100, reset: bucket.reset_time, observedAt }) : null
 }
 
 export function parseAgyUsage(stdout: string, observedAt: string): Limit[] | null {
@@ -106,7 +108,7 @@ export function parseClaudeRateLimit(stdout: string, observedAt: string): Limit[
     const raw = info.unifiedWindows[key]
     if (!isObj(raw) || limits.has(name)) continue
     const fraction = num(raw.utilization)
-    const entry = limit(name, fraction === null ? null : fraction * 100, raw.resetsAt, observedAt)
+    const entry = limit(name, { percent: fraction === null ? null : fraction * 100, reset: raw.resetsAt, observedAt })
     if (entry) limits.set(name, entry)
   }
   return nonEmpty([...limits.values()])

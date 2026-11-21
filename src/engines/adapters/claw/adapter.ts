@@ -67,22 +67,24 @@ export class ClawAdapter implements Adapter {
       ...(options.disallowedTools?.length ? { disallowedTools: [...options.disallowedTools] } : {}),
       ...(options.systemPrompt ? { appendSystemPrompt: options.systemPrompt } : {}),
     })
-    return new ClawAdapterSession(this.claw, name, options, nativeSessionId)
+    return new ClawAdapterSession(this.claw, { name, options, nativeSessionId })
   }
 }
 
 class ClawAdapterSession implements AdapterSession {
   id: string | null
   readonly loaded: boolean
+  private readonly name: string
+  private readonly options: SessionOptions
   private cancelled = false
   private closed = false
 
   constructor(
     private readonly claw: ClawSessions,
-    private readonly name: string,
-    private readonly options: SessionOptions,
-    nativeSessionId: string | null,
+    { name, options, nativeSessionId }: { name: string; options: SessionOptions; nativeSessionId: string | null },
   ) {
+    this.name = name
+    this.options = options
     this.id = nativeSessionId
     this.loaded = nativeSessionId !== null
   }

@@ -43,7 +43,10 @@ export default defineConfig(
     rules: {
       'no-empty': ['error', { allowEmptyCatch: true }],
       // Adapted from airport-simulator/eslint.config.ts.
-      'max-lines': ['warn', { max: 300, skipBlankLines: true, skipComments: true }],
+      'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
+      'max-params': ['error', 3],
+      'max-depth': ['error', 3],
+      'no-nested-ternary': 'error',
       'sonarjs/cognitive-complexity': ['error', 15],
       'sonarjs/no-identical-functions': 'error',
       'sonarjs/no-collapsible-if': 'error',

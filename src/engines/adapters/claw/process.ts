@@ -171,7 +171,7 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
     const grace = Math.floor(timeout / 2)
     const run = this.options.exec ?? defaultExec
     const attempt = (signal: 'SIGTERM' | 'SIGKILL', ms: number) =>
-      settlesWithin(Promise.race([exited, killTree(pid, run, signal, ms).then(() => exited)]), ms)
+      settlesWithin(Promise.race([exited, killTree(pid, run, { signal, timeoutMs: ms }).then(() => exited)]), ms)
     if (!(await attempt('SIGTERM', grace)) && !(await attempt('SIGKILL', timeout - grace))) {
       throw new Error(`Claw did not exit within ${timeout} ms (PID ${pid})`)
     }
@@ -229,7 +229,11 @@ function processExists(pid: number): boolean {
   }
 }
 
-async function killTree(pid: number, run: Exec, signal: 'SIGTERM' | 'SIGKILL', timeoutMs: number): Promise<void> {
+async function killTree(
+  pid: number,
+  run: Exec,
+  { signal, timeoutMs }: { signal: 'SIGTERM' | 'SIGKILL'; timeoutMs: number },
+): Promise<void> {
   if (process.platform === 'win32') {
     await run('taskkill', ['/PID', String(pid), '/T', '/F'], { timeoutMs }).catch(() => undefined)
     return
