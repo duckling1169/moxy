@@ -13,11 +13,17 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.goto('/preview/index.html?preview=learn')
   await expect(page.getByRole('region', { name: 'Learn preview' })).toBeVisible()
   await expect(page.getByLabel('Preview build')).toContainText('Preview')
+  const learn = page.getByRole('region', { name: 'Learn preview' })
+  await learn.getByRole('button', { name: 'Hide map' }).click()
+  await page.reload()
+  await expect(learn.getByRole('button', { name: 'Show map' })).toBeVisible()
+  await learn.getByRole('button', { name: 'Show map' }).click()
   await page.screenshot({ path: `test-results/sandbox-learn-${testInfo.project.name}.png` })
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
-  await page.getByPlaceholder("What's up?").fill('Only local')
+  await page.getByRole('textbox', { name: 'Message Moxy' }).fill('Only local')
   await page
     .getByTestId('message-box')
+    .filter({ visible: true })
     .locator('input[type=file]')
     .setInputFiles({
       name: 'local.txt',
@@ -88,11 +94,20 @@ test('Learn preview remains usable at short and tall phone sizes', async ({ page
     { width: 390, height: 946 },
   ]) {
     await page.setViewportSize(size)
-    await expect(pane.getByRole('button', { name: '+ New track', exact: true })).toBeVisible()
+    await expect(pane.getByRole('searchbox', { name: 'Search topics' })).toBeVisible()
+    await expect(pane.getByRole('button', { name: /Next-turn model:/ })).toBeInViewport()
+    await expect
+      .poll(() =>
+        page
+          .getByRole('navigation', { name: 'Sections' })
+          .evaluate((element, height) => element.getBoundingClientRect().bottom <= height + 1, size.height),
+      )
+      .toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
     await page.screenshot({ path: `test-results/sandbox-learn-${size.width}-${size.height}.png` })
   }
-  await pane.getByRole('button', { name: /Understanding Bayes/ }).click()
+  await pane.getByRole('region', { name: 'Topic graph' }).getByRole('button', { name: 'Bayes’ theorem', exact: true }).click()
+  await pane.getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeVisible()
   await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I predict the prior matters.')
   await pane.getByRole('button', { name: 'Send', exact: true }).click()

@@ -48,7 +48,7 @@ export function Composer({
   const uploaded = useRef(new WeakMap<File, string>())
   const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
   const catalog = useFetched(
-    signal => (offline || preview ? Promise.resolve(null) : api.models(leader.engine, signal)),
+    signal => (offline ? Promise.resolve(null) : api.models(leader.engine, signal)),
     [leader.engine, offline, !!preview],
   )
   const models = catalog.data?.engine === leader.engine ? catalog.data.models : []

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
 function read(key: string): string | null {
-  if (import.meta.env.MODE === 'sandbox') return null
+  if (import.meta.env.MODE === 'sandbox' && !key.startsWith('moxy:preview:')) return null
   try {
     return localStorage.getItem(key)
   } catch {
@@ -10,7 +10,7 @@ function read(key: string): string | null {
 }
 
 function write(key: string, value: string): void {
-  if (import.meta.env.MODE === 'sandbox') return
+  if (import.meta.env.MODE === 'sandbox' && !key.startsWith('moxy:preview:')) return
   try {
     localStorage.setItem(key, value)
   } catch {

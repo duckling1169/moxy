@@ -1,9 +1,10 @@
 import { Check, CircleAlert, Copy, RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import type { ConversationEntry, LeaderSettings, LeaderTurn, Recovery } from '@contracts/api'
 import { modelFamily } from '@contracts/engines'
-import { MessageAttachments } from '@/components/attachments'
+import { LocalMessageAttachment, MessageAttachments } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { WorkerIcon } from '@/components/worker-icon'
@@ -25,10 +26,14 @@ export function Conversation({
   entries,
   offline,
   onError,
+  localFiles,
+  children,
 }: {
   entries: ConversationEntry[]
   offline: boolean
   onError: (message: string) => void
+  localFiles?: Record<number, File[]>
+  children?: ReactNode
 }) {
   const stream = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -98,6 +103,7 @@ export function Conversation({
             <UserMessage
               key={`user-${entry.inboxId}`}
               entry={entry}
+              localFiles={localFiles?.[entry.inboxId]}
               failed={failed}
               queued={entry.leaderTurnId === null && running}
               offline={offline}
@@ -106,6 +112,7 @@ export function Conversation({
             />
           )
         })}
+        {children}
       </div>
     </div>
   )
@@ -118,6 +125,7 @@ function UserMessage({
   offline,
   onRetry,
   onSendNow,
+  localFiles,
 }: {
   entry: UserEntry
   failed: LeaderTurn | null
@@ -125,6 +133,7 @@ function UserMessage({
   offline: boolean
   onRetry: Retry
   onSendNow: () => void
+  localFiles?: File[]
 }) {
   const bubble = (
     <div
@@ -140,6 +149,9 @@ function UserMessage({
       ) : (
         entry.text
       )}
+      {localFiles?.map((file, index) => (
+        <LocalMessageAttachment key={index} file={file} />
+      ))}
     </div>
   )
   return (

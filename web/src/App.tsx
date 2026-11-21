@@ -10,10 +10,7 @@ import type { ColumnWidth } from '@/components/resize-handle'
 import { Settings } from '@/components/settings'
 import { Quota } from '@/components/quota'
 import { Sidebar } from '@/components/sidebar'
-import { LearnList } from '@/components/learn-list'
-import { LearnPane } from '@/components/learn-preview'
-import { samples } from '@/components/learn-preview-data'
-import type { PreviewTrack } from '@/components/learn-preview-data'
+import { LearnPreview } from '@/components/learn-preview'
 import type { Connection } from '@/lib/live'
 import { useLiveState } from '@/lib/live'
 import type { Selection } from '@/lib/selection'
@@ -46,10 +43,6 @@ export function App() {
   const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : sandbox ? 'learn' : 'moxy')
   const [error, setError] = useState<string | null>(null)
   const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
-  const [learnTrack, setLearnTrack] = useState<string | null>(null)
-  const [learnTracks, setLearnTracks] = useState<PreviewTrack[]>([])
-  const [learnSessions, setLearnSessions] = useState<string[]>([])
-  const [focus, setFocus] = useState(false)
   const [learning, setLearning] = useState(sandbox && !linkedTask)
 
   useEffect(() => {
@@ -67,27 +60,14 @@ export function App() {
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
   const inspecting = !learning && selection !== null && inspectorOpen
-  const activeLearn = [...samples, ...learnTracks].find(track => track.id === (learnTrack === 'review' ? 'bayes' : learnTrack))
-  const selectLearn = (id: string) => {
-    setLearnSessions(current => (current.includes(id) ? current : [...current, id]))
-    setLearnTrack(id)
-    setLearning(true)
-    setSelection(null)
-    setView('conversation')
-    setTab('learn')
-  }
   const home = () => {
     setLearning(false)
-    setLearnTrack(null)
     setSelection(null)
-    setFocus(false)
     setView('conversation')
     setTab('moxy')
   }
   const select = (next: Selection) => {
-    setLearnTrack(null)
     setLearning(false)
-    setFocus(false)
     setView('conversation')
     setSelection(next)
     setInspectorOpen(true)
@@ -118,8 +98,6 @@ export function App() {
         onMoxy={home}
         onLearn={() => {
           setLearning(true)
-          setLearnTrack(null)
-          setFocus(false)
           setView('conversation')
           setTab('learn')
         }}
@@ -129,29 +107,19 @@ export function App() {
         inspectorOpen={inspecting}
         canInspect={!learning && selection !== null}
         onToggleInspector={() => {
-          if (inspectorOpen) setFocus(false)
           setInspectorOpen(!inspectorOpen)
         }}
         onSettings={() => {
-          setFocus(false)
           setView(view === 'settings' ? 'conversation' : 'settings')
         }}
       />
       <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
         <Column
-          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(sidebarOpen && !(learning && focus), tab === 'tasks'))}
+          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(sidebarOpen, tab === 'tasks'))}
           width={sidebarWidth}
           label="Tasks and workers"
         >
-          <Sidebar
-            tasks={snapshot.tasks}
-            workers={snapshot.workers}
-            selection={selection}
-            onSelect={select}
-            learnTracks={learnPreview ? [...samples, ...learnTracks] : []}
-            selectedLearn={learning ? learnTrack : null}
-            onSelectLearn={selectLearn}
-          />
+          <Sidebar tasks={snapshot.tasks} workers={snapshot.workers} selection={selection} onSelect={select} />
           <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
             <Quota quota={snapshot.quota} offline={offline} onError={setError} />
           </div>
@@ -188,34 +156,7 @@ export function App() {
             className={cn('min-w-0 flex-1 flex-col bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
-            {learnSessions.map(id => {
-              const track = [...samples, ...learnTracks].find(item => item.id === (id === 'review' ? 'bayes' : id))
-              return (
-                track && (
-                  <div key={id} className={cn('min-h-0 flex-1 flex-col', id === learnTrack ? 'flex' : 'hidden')}>
-                    <LearnPane
-                      track={track}
-                      leader={snapshot.leader}
-                      review={id === 'review'}
-                      focus={focus}
-                      onFocus={() => setFocus(!focus)}
-                      onBack={() => {
-                        setLearnTrack(null)
-                        setFocus(false)
-                      }}
-                    />
-                  </div>
-                )
-              )
-            })}
-            <div className={cn('min-h-0 flex-1 flex-col', activeLearn ? 'hidden' : 'flex')}>
-              <LearnList
-                tracks={learnTracks}
-                onCreate={track => setLearnTracks([...learnTracks, track])}
-                selected={learnTrack}
-                onSelect={selectLearn}
-              />
-            </div>
+            <LearnPreview leader={snapshot.leader} />
           </section>
         )}
         {selection && !learning && (

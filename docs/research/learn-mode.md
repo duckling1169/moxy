@@ -4,6 +4,8 @@ Status: runtime proposal, with a local UI preview described in [learn-preview.md
 existing daemon, SQLite database, Claw execution path and React interface.
 Well defined and well made code is better than ambitious but failing code.
 
+The current frontend-only preview supersedes this proposal's browse and layout UI: Learn is its own tab with a force graph or flat list above the shared Moxy chat. Topics may have multiple parents and display sample 0–100 scores; Home chat is the only topic-creation surface. The preview has no runtime assessment, track creation, outline or recall screens. See [Learn preview](learn-preview.md) for implemented behavior; the runtime sections below remain a proposal.
+
 ## Problem and grounding
 
 Coding delegation rewards getting the answer. Learning requires the user to do
