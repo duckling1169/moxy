@@ -171,6 +171,10 @@ export function TopicGraph({
           ))}
           {graph.nodes.map(node => {
             const score = topicScore(node.topic, topics)
+            const hitRadius = Math.min(
+              16 / scale,
+              ...graph.nodes.filter(other => other !== node).map(other => Math.hypot(other.x - node.x, other.y - node.y) / 2),
+            )
             const color = `color-mix(in srgb, var(--app-accent) ${20 + score * 0.8}%, var(--background))`
             const label = node.degree >= 4 || view.scale > 1.8 || hover === node.id || selected === node.id
             return (
@@ -198,7 +202,7 @@ export function TopicGraph({
                 <title>
                   {node.topic.title}: {score}/100{node.topic.due ? ' · Review due' : ''}
                 </title>
-                <circle r={Math.max(node.radius, 16 / scale)} fill="transparent" />
+                <circle r={Math.max(node.radius, hitRadius)} fill="transparent" />
                 {score >= 70 && <circle r={node.radius * 1.65} fill={color} opacity={0.09} />}
                 <circle
                   r={node.radius}
