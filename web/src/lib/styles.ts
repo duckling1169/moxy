@@ -11,8 +11,15 @@ export const linkButton = cn(ghost, 'min-h-0 p-0 text-xs underline underline-off
 export const textButton = cn(ghost, 'min-h-0 p-0 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground')
 
 export const iconButton = cn(ghost, 'min-h-0 p-0.75 text-faint hover:text-foreground')
+export const largeIconButton = cn(ghost, 'size-10 shrink-0 justify-center p-0')
 
-export const meta = 'flex flex-wrap items-center gap-2 text-xs text-muted-foreground'
+export const mutedText = 'text-xs text-muted-foreground'
+export const errorNote = 'text-xs text-destructive'
+export const contentColumn = 'min-w-0 flex-1 flex-col'
+export const pane = 'min-h-0 flex-1 flex-col'
+export const stack = 'flex flex-col gap-1.5'
+
+export const meta = cn('flex flex-wrap items-center gap-2', mutedText)
 
 export const fieldLabel = 'mb-1 text-2xs font-semibold text-faint'
 

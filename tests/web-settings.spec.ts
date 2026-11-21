@@ -5,6 +5,7 @@ import { isMobile } from './viewport.js'
 test('the theme setting switches to light', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: 'Green', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Light' }).click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await page.getByRole('radio', { name: 'Dark' }).click()
@@ -15,7 +16,8 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await page.goto('/?preview=learn')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
-  await expect(accents.getByRole('radio')).toHaveCount(6)
+  await expect(accents.getByRole('radio')).toHaveCount(7)
+  await expect(accents.getByRole('radio', { name: 'Green', exact: true })).toBeChecked()
   const initial = await page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--app-accent'))
   await accents.getByRole('radio', { name: 'Violet', exact: true }).click()
   await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
@@ -36,6 +38,10 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   expect(await node.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
+  await page.evaluate(() => localStorage.setItem('moxy:accent', 'default'))
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(accents.getByRole('radio', { name: 'Monochrome', exact: true })).toBeChecked()
 })
 
 test('the layout never scrolls sideways', async ({ page }) => {

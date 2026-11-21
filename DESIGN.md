@@ -16,7 +16,7 @@ The leader can read packaged [skills](skills/README.md) when relevant and includ
 
 The desktop app shows the conversation, task sidebar and inspector. Tasks are grouped under Working, Reviewing and Done; workers without a task appear under Standalone workers. Mobile uses separate views for conversation, tasks, quota and settings. The inspector shows task details or a worker's output and changes. Users can message or stop workers, and stop a leader turn.
 
-Appearance settings are per device. Six accent presets include the default monochrome palette; the chosen accent colours focus rings, selected surfaces, the send button and Learn's score ramp. The isolated preview stores its accent separately from the live app.
+Appearance settings are per device. Green is the default accent; existing saved choices, including monochrome, remain available. The chosen accent colours focus rings, selected surfaces, the send button and Learn's score ramp. The isolated preview stores its accent separately from the live app.
 
 Messages can include up to 10 attachments of 25 MiB each. Pending uploads share a 250 MiB budget, must complete within 60 seconds, and expire after 24 hours if not attached to a sent message. Sent attachments remain available. Images open inline and other files download.
 

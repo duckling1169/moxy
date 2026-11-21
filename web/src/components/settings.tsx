@@ -99,6 +99,7 @@ export function Settings({
             <span className="flex-1">Accent colour</span>
             <Segmented
               label="Accent colour"
+              names={{ default: 'Monochrome' }}
               options={Object.keys(ACCENTS) as Accent[]}
               value={accent}
               onChange={setAccent}

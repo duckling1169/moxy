@@ -1,4 +1,4 @@
-import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, PanelTop, PanelBottom, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, ListTodo, MessageSquare, PanelLeft, PanelRight, PanelBottom, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -18,7 +18,7 @@ import { useLiveState } from '@/lib/live'
 import type { Selection } from '@/lib/selection'
 import { useStoredFlag, useStoredState } from '@/lib/stored'
 import { useAccent, useTheme } from '@/lib/theme'
-import { composerGutter, ghost, readingColumn } from '@/lib/styles'
+import { composerGutter, contentColumn, errorNote, ghost, mutedText, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
 
@@ -34,7 +34,8 @@ export function App() {
     const id = new URLSearchParams(window.location.search).get('task')
     return id && /^[\w-]{1,128}$/.test(id) ? id : null
   })
-  const theme = useTheme()
+  const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
+  const theme = useTheme(learnPreview)
   const accent = useAccent()
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',
@@ -48,7 +49,6 @@ export function App() {
   const [view, setView] = useState<'conversation' | 'settings'>('conversation')
   const [tab, setTab] = useState<MobileTab>(linkedTask ? 'inspect' : sandbox ? 'learn' : 'moxy')
   const [error, setError] = useState<string | null>(null)
-  const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
   const [learning, setLearning] = useState(sandbox && !linkedTask)
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function App() {
   }
 
   return (
-    <div className={cn('flex h-full flex-col', learnPreview && 'dark bg-background text-foreground')} data-offline={offline || undefined}>
+    <div className="flex h-full flex-col" data-offline={offline || undefined}>
       {sandbox && <PreviewBanner error={error} />}
       <Header
         host={snapshot.host}
@@ -138,18 +138,16 @@ export function App() {
             onCollapse={() => setSidebarOpen(false)}
           />
         </Column>
-        <main
-          className={cn('min-w-0 flex-1 flex-col bg-background md:min-w-80', shown(view === 'conversation' && !learning, tab === 'moxy'))}
-        >
+        <main className={cn(contentColumn, 'bg-background md:min-w-80', shown(view === 'conversation' && !learning, tab === 'moxy'))}>
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
           {error && !sandbox && (
             <div className={cn(composerGutter, 'pt-1.5')} role="alert">
-              <div className={cn(readingColumn, 'text-xs text-destructive')}>{error}</div>
+              <div className={cn(readingColumn, errorNote)}>{error}</div>
             </div>
           )}
           <Composer leader={snapshot.leader} running={running} offline={offline} onError={setError} />
         </main>
-        <section className={cn('min-w-0 flex-1 flex-col overflow-auto px-4 py-4.5', shown(false, tab === 'quota'))} aria-label="Quota">
+        <section className={cn(contentColumn, 'overflow-auto px-4 py-4.5', shown(false, tab === 'quota'))} aria-label="Quota">
           <Quota quota={snapshot.quota} offline={offline} onError={setError} />
         </section>
         <Settings
@@ -162,7 +160,7 @@ export function App() {
         />
         {learnPreview && (
           <section
-            className={cn('min-w-0 flex-1 flex-col bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
+            className={cn(contentColumn, 'bg-background', shown(learning && view === 'conversation', tab === 'learn'))}
             aria-label="Learn preview"
           >
             <LearnPreview leader={snapshot.leader} hidden={learnHidden} onHide={setLearnHidden} />
@@ -273,7 +271,7 @@ function Header({
           Learn
         </button>
       )}
-      <span className="inline-flex items-center gap-1.5 px-1 text-xs text-muted-foreground" title={hostTip}>
+      <span className={cn(mutedText, 'inline-flex items-center gap-1.5 px-1')} title={hostTip}>
         {(offline || reconnecting) && (
           <span
             className={cn(
@@ -287,24 +285,28 @@ function Header({
       <span className="flex-1" />
       <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
         {side === 'left' ? sidebarToggle : inspectorToggle}
-        {learning && (
-          <>
+        {learning &&
+          (['map', 'chat'] as const).map(pane => (
             <PanelToggle
-              label={learnHidden === 'map' ? 'Show map' : 'Hide map'}
-              on={learnHidden !== 'map'}
-              onClick={() => onToggleLearn('map')}
+              key={pane}
+              label={`${learnHidden === pane ? 'Show' : 'Hide'} ${pane}`}
+              on={learnHidden !== pane}
+              onClick={() => onToggleLearn(pane)}
             >
-              <PanelTop />
+              <PanelBottom>
+                {learnHidden !== pane && (
+                  <rect
+                    x="3"
+                    y={pane === 'map' ? 3 : 15}
+                    width="18"
+                    height={pane === 'map' ? 12 : 6}
+                    rx="1"
+                    className="fill-current stroke-none opacity-25"
+                  />
+                )}
+              </PanelBottom>
             </PanelToggle>
-            <PanelToggle
-              label={learnHidden === 'chat' ? 'Show chat' : 'Hide chat'}
-              on={learnHidden !== 'chat'}
-              onClick={() => onToggleLearn('chat')}
-            >
-              <PanelBottom />
-            </PanelToggle>
-          </>
-        )}
+          ))}
         {side === 'left' ? inspectorToggle : sidebarToggle}
       </div>
       <PanelToggle className="max-md:hidden" label="Settings" onClick={onSettings}>

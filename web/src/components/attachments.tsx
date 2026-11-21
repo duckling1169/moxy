@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import type { MessageAttachment } from '@contracts/attachments'
 import { uploadPath } from '@/lib/api'
-import { ghost } from '@/lib/styles'
+import { largeIconButton } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const list = 'flex flex-wrap gap-1.5 text-xs'
@@ -48,7 +48,7 @@ export function DraftAttachment({ file, disabled, onRemove }: { file: File; disa
         <FileDetails name={file.name} size={file.size} />
       )}
       <button
-        className={cn(ghost, 'size-10 shrink-0 justify-center p-0 [&_svg]:size-4')}
+        className={cn(largeIconButton, '[&_svg]:size-4')}
         type="button"
         aria-label={`Remove ${file.name}`}
         disabled={disabled}

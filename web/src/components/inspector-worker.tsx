@@ -10,7 +10,7 @@ import { reportingTo } from '@/lib/errors'
 import { patchLines } from '@/lib/diff'
 import { clockTime } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
-import { errorText, field, fieldLabel, ghost, linkButton, meta, mono, outlineButton, working } from '@/lib/styles'
+import { errorText, field, fieldLabel, ghost, linkButton, meta, mono, outlineButton, stack, working } from '@/lib/styles'
 import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
 import { ActivityLines, BODY, Head, modelLine, Placeholder, SUBTITLE, timing, useActivity } from './inspector-shared'
@@ -80,7 +80,7 @@ function WorkerActivityLines({ worker }: { worker: Worker }) {
 
 function TurnView({ turn, worker }: { turn: Turn; worker: Worker }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={stack}>
       <div className="text-2xs text-faint">
         Turn {turn.number}
         {turn.model ? ` · ${turn.model}` : ''} · {clockTime(turn.startedAt)}

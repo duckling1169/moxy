@@ -7,16 +7,30 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
 })
 
-test('Learn uses one welcome message and shared icon controls', async ({ page }, testInfo) => {
+test('Learn uses composer hints and shared icon controls', async ({ page }, testInfo) => {
   const pane = page.getByRole('region', { name: 'Learn preview' })
-  await expect(pane.getByText('What do you want to learn about?', { exact: true })).toHaveCount(1)
+  expect(
+    await pane
+      .getByRole('button', { name: 'Send', exact: true })
+      .locator('span')
+      .evaluate(element => getComputedStyle(element).backgroundColor),
+  ).toBe('rgb(74, 222, 128)')
+  await expect(pane.getByTestId('moxy-message')).toHaveCount(0)
+  await expect(pane.getByText('Hi! What would you like to do?', { exact: true })).toHaveCount(0)
+  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'What do you want to learn about?')
   await expect(pane.getByRole('heading')).toHaveCount(0)
   const graph = pane.getByRole('region', { name: 'Topic graph' })
   const hub = graph.getByRole('button', { name: 'Python', exact: true })
   const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
-  const hubSize = (await hub.locator('circle').last().boundingBox())!
-  const leafSize = (await leaf.locator('circle').last().boundingBox())!
-  expect(hubSize.width).toBeGreaterThan(leafSize.width * 4)
+  await expect
+    .poll(() =>
+      hub.evaluate(
+        element =>
+          element.querySelector('circle:last-of-type')!.getBoundingClientRect().width /
+          element.closest('svg')!.querySelector('[data-node="tcp"] circle:last-of-type')!.getBoundingClientRect().width,
+      ),
+    )
+    .toBeGreaterThan(4)
   await expect(hub.locator('text')).toBeVisible()
   await expect(leaf.locator('text')).toHaveCount(0)
   await page.screenshot({ path: `test-results/learn-home-${testInfo.project.name}.png` })
@@ -54,6 +68,7 @@ test('graph opens chats and preserves drafts', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') await python.tap()
   else await python.click()
   await expect(pane.getByRole('heading', { name: 'Python', exact: true })).toBeVisible()
+  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'Ask about Python…')
   await pane.getByRole('textbox', { name: 'Message Learn' }).fill('Keep this draft')
   await pane
     .getByTestId('message-box')
@@ -61,7 +76,7 @@ test('graph opens chats and preserves drafts', async ({ page }, testInfo) => {
     .locator('input[type=file]')
     .setInputFiles({ name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('draft') })
   await pane.getByRole('button', { name: 'Back to home' }).click()
-  await expect(pane.getByText('What do you want to learn about?', { exact: true })).toBeVisible()
+  await expect(pane.getByPlaceholder('What do you want to learn about?')).toBeVisible()
   await graph.getByRole('button', { name: 'Python', exact: true }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveValue('Keep this draft')
   await expect(pane.getByRole('button', { name: 'Remove draft.txt' })).toBeVisible()
@@ -98,6 +113,7 @@ test('split drags and panes hide, restore and persist', async ({ page }) => {
   const resized = await divider.getAttribute('aria-valuenow')
   await page.getByRole('banner').getByRole('button', { name: 'Hide chat' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeHidden()
+  await page.screenshot({ path: `test-results/learn-chat-hidden-${test.info().project.name}.png` })
   await page.reload()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page.getByRole('banner').getByRole('button', { name: 'Show chat' })).toBeVisible()
@@ -105,6 +121,7 @@ test('split drags and panes hide, restore and persist', async ({ page }) => {
   await expect(divider).toHaveAttribute('aria-valuenow', resized!)
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('region', { name: 'Topic graph' })).toBeHidden()
+  await page.screenshot({ path: `test-results/learn-map-hidden-${test.info().project.name}.png` })
   await page.getByRole('banner').getByRole('button', { name: 'Show map' }).click()
   await expect(pane.getByRole('region', { name: 'Topic graph' })).toBeVisible()
 })
@@ -155,7 +172,7 @@ test('graph search dims misses and mouse and touch gestures move the map', async
   await svg.dispatchEvent('pointermove', { pointerId: 1, pointerType, clientX: 240, clientY: 220 })
   await svg.dispatchEvent('pointerup', { pointerId: 1, pointerType })
   await expect(python).not.toHaveAttribute('transform', nodeBefore!)
-  await expect(pane.getByText('What do you want to learn about?', { exact: true })).toBeVisible()
+  await expect(pane.getByPlaceholder('What do you want to learn about?')).toBeVisible()
   const zoomed = await map.getAttribute('transform')
   await svg.dispatchEvent('pointerdown', { pointerId: 2, pointerType, button: 0, clientX: 100, clientY: 100 })
   await svg.dispatchEvent('pointermove', { pointerId: 2, pointerType, clientX: 130, clientY: 130 })
