@@ -1,8 +1,12 @@
 import DOMPurify from 'dompurify'
 import { Marked, Renderer } from 'marked'
-import { useMemo } from 'react'
+import type { Token } from 'marked'
+import { lazy, Suspense, useMemo } from 'react'
 
+import { isCompleteMermaidCode } from '@/lib/mermaid-fence'
 import { cn } from '@/lib/utils'
+
+const MermaidDiagram = lazy(() => import('@/components/mermaid-diagram'))
 
 const baseRenderer = new Renderer()
 const markdown = new Marked({
@@ -25,7 +29,59 @@ const PROSE = cn(
   '[&_:is(h1,h2,h3)]:mt-3 [&_:is(h1,h2,h3)]:mb-1 [&_:is(h1,h2,h3)]:font-semibold',
 )
 
+type Segment = { kind: 'html'; html: string } | { kind: 'mermaid'; source: string }
+
+function parseSegments(text: string): Segment[] {
+  const tokens = markdown.lexer(text)
+  if (!tokens.some(isCompleteMermaidCode)) {
+    return [{ kind: 'html', html: DOMPurify.sanitize(markdown.parser(tokens)) }]
+  }
+
+  const segments: Segment[] = []
+  let buffer: Token[] = []
+
+  const flush = () => {
+    if (!buffer.length) return
+    const list = Object.assign([...buffer], { links: tokens.links })
+    segments.push({ kind: 'html', html: DOMPurify.sanitize(markdown.parser(list)) })
+    buffer = []
+  }
+
+  for (const token of tokens) {
+    if (isCompleteMermaidCode(token)) {
+      flush()
+      segments.push({ kind: 'mermaid', source: token.text })
+    } else {
+      buffer.push(token)
+    }
+  }
+  flush()
+  return segments
+}
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const html = useMemo(() => DOMPurify.sanitize(markdown.parse(text, { async: false })), [text])
-  return <div className={cn(PROSE, className)} dangerouslySetInnerHTML={{ __html: html }} />
+  const segments = useMemo(() => parseSegments(text), [text])
+  if (segments.length === 1 && segments[0]?.kind === 'html') {
+    return <div className={cn(PROSE, className)} dangerouslySetInnerHTML={{ __html: segments[0].html }} />
+  }
+  return (
+    <div className={cn(PROSE, className)}>
+      {segments.map((segment, index) =>
+        segment.kind === 'mermaid' ? (
+          <Suspense
+            key={`mermaid-${index}`}
+            fallback={
+              <pre>
+                <code>{segment.source}</code>
+              </pre>
+            }
+          >
+            <MermaidDiagram source={segment.source} />
+          </Suspense>
+        ) : (
+          <div key={`html-${index}`} className="mb-2 last:mb-0" dangerouslySetInnerHTML={{ __html: segment.html }} />
+        ),
+      )}
+    </div>
+  )
 }

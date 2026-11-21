@@ -70,4 +70,11 @@ describe('orchestrator prompt', () => {
     expect(prompt).toContain('history_read')
     expect(prompt).not.toContain('only memory across sessions')
   })
+
+  it('tells the orchestrator that chat renders GFM tables and mermaid diagrams', () => {
+    const prompt = orchestratorPrompt({ machine: 'pc', engine: 'claude', repoFolders: [], repos: [] })
+    expect(prompt).toContain('GFM tables')
+    expect(prompt).toContain('```mermaid')
+    expect(prompt).toContain('xychart-beta')
+  })
 })
