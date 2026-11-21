@@ -75,6 +75,23 @@ describe('AcpAdapter', () => {
     await session.close()
   })
 
+  it('selects agy auto mode, which asks before risky actions, for full access', async () => {
+    const { adapter, log } = adapterWith({
+      modes: {
+        currentModeId: 'default',
+        availableModes: [
+          { id: 'default', name: 'Default' },
+          { id: 'accept-edits', name: 'Accept edits' },
+          { id: 'auto', name: 'Auto' },
+          { id: 'plan', name: 'Plan' },
+        ],
+      },
+    })
+    const session = await adapter.newSession(sessionOptions({ engine: 'agy' }))
+    expect(log.modes).toEqual([{ sessionId: session.id, modeId: 'auto' }])
+    await session.close()
+  })
+
   it('rejects a full access session when advertised modes lack full access', async () => {
     const { adapter, log } = adapterWith({ modes: { ...modes, availableModes: [modes.availableModes[0]!] } })
     await expect(adapter.newSession(sessionOptions())).rejects.toThrow('codex has no full-access session mode')

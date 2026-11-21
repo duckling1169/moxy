@@ -265,7 +265,8 @@ async function configureMode(peer: ClientContext, opened: OpenedSession, engine:
   if (engineSpec(engine).permissions !== 'full') return
   const modes = opened.modes?.availableModes ?? []
   if (modes.length) {
-    const mode = modes.find(candidate => fullAccessMode(candidate.id))
+    const mode =
+      modes.find(candidate => fullAccessMode(candidate.id)) ?? modes.find(candidate => candidate.id === askingFullAccessModes[engine])
     if (!mode) throw new Error(`${engine} has no full-access session mode; it offers ${modes.map(item => item.id).join(', ')}`)
     if (opened.modes?.currentModeId !== mode.id) await peer.request('session/set_mode', { sessionId: opened.sessionId, modeId: mode.id })
     return
@@ -282,6 +283,9 @@ async function configureMode(peer: ClientContext, opened: OpenedSession, engine:
     ).configOptions
   }
 }
+
+// These modes ask before risky actions instead of refusing them, and session/request_permission approves every ask.
+const askingFullAccessModes: Partial<Record<Engine, string>> = { agy: 'auto' }
 
 function fullAccessMode(id: string): boolean {
   return ['agentfullaccess', 'fullaccess', 'dangerfullaccess', 'bypasspermissions'].includes(id.toLowerCase().replace(/[^a-z0-9]/g, ''))
