@@ -14,7 +14,6 @@ import type { Memory } from '../memory/memory.js'
 import type { ProjectNotes } from '../memory/notes.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
-import type { Orchestrator } from '../orchestrator/service.js'
 import { errorText } from '../shared/errors.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
@@ -31,14 +30,13 @@ export type OrchestratorToolsDeps = {
   memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
-  orchestrator: Pick<Orchestrator, 'runningTurn' | 'recordToolTraffic'>
 }
 
 const workerId = z.string().describe('A worker id from worker_start or worker_list')
 const taskId = z.string().describe('A task id from task_create or task_list')
 const readOnly = { annotations: { readOnlyHint: true } }
 
-async function serializeToolResult(work: () => unknown): Promise<CallToolResult> {
+async function asToolResult(work: () => unknown): Promise<CallToolResult> {
   try {
     return { content: [{ type: 'text', text: JSON.stringify(await work(), null, 2) }] }
   } catch (error) {
@@ -51,16 +49,10 @@ function acknowledge(task: Task, changed: string[]) {
 }
 
 export function createOrchestratorMcpServer(
-  { workers, tasks, models, limits, followUps, memory, notes, history, orchestrator }: OrchestratorToolsDeps,
+  { workers, tasks, models, limits, followUps, memory, notes, history }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
-  const asToolResult = async (work: () => unknown): Promise<CallToolResult> => {
-    const turn = orchestrator.runningTurn()
-    const result = await serializeToolResult(work)
-    if (turn) orchestrator.recordToolTraffic(turn.id, JSON.stringify(result).length)
-    return result
-  }
 
   registerMemoryTools(server, { memory, notes, history }, asToolResult)
   registerWorkerReadTools(server, workers, asToolResult)

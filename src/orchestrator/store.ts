@@ -10,14 +10,13 @@ import { now } from '../shared/clock.js'
 export type OrchestratorState = ModelChoice & {
   nativeSessionId: string | null
   sessionEpoch: number
-  sessionChars: number
   sessionTurns: number
   contextUsed: number | null
   contextLimit: number | null
 }
 export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 
-const DEFAULT_SESSION_POLICY = { maxChars: 128000, maxTurns: 20, contextRatio: 0.8 }
+const DEFAULT_SESSION_POLICY = { maxTurns: 20, contextRatio: 0.8 }
 
 export type WorkerTurnEnded = {
   workerId: string
@@ -43,8 +42,6 @@ export type OrchestratorTurnEnding = {
   nativeSessionId: string | null
   recovery?: Recovery | null
   context?: { used: number; limit: number }
-  inputChars?: number
-  toolChars?: number
 }
 
 export function workerTurnEnded(worker: Worker, turn: Turn): InboxItem {
@@ -88,7 +85,6 @@ export class ConversationStore {
       effort: textOrNull(row, 'effort'),
       nativeSessionId: textOrNull(row, 'native_session_id'),
       sessionEpoch: Number(row.session_epoch),
-      sessionChars: Number(row.session_chars),
       sessionTurns: Number(row.session_turns),
       contextUsed: numberOrNull(row, 'context_used'),
       contextLimit: numberOrNull(row, 'context_limit'),
@@ -132,29 +128,13 @@ export class ConversationStore {
         if (ending.status === 'completed' && ending.nativeSessionId) {
           this.database
             .prepare(
-              `UPDATE orchestrator SET native_session_id = ?, session_chars = session_chars + ?, session_turns = session_turns + 1, context_used = ?, context_limit = ? WHERE id = 1`,
+              `UPDATE orchestrator SET native_session_id = ?, session_turns = session_turns + 1, context_used = ?, context_limit = ? WHERE id = 1`,
             )
-            .run(
-              ending.nativeSessionId,
-              (ending.inputChars ?? 0) + (ending.output?.length ?? 0) + (ending.toolChars ?? 0),
-              ending.context?.used ?? null,
-              ending.context?.limit ?? null,
-            )
+            .run(ending.nativeSessionId, ending.context?.used ?? null, ending.context?.limit ?? null)
         } else this.resetNative()
       }
     })
     return this.mustGetTurn(turnId)
-  }
-
-  recordToolTraffic(turnId: number, chars: number): void {
-    if (!Number.isFinite(chars) || chars <= 0) return
-    this.database
-      .prepare(
-        `UPDATE orchestrator SET session_chars = session_chars + ? WHERE id = 1 AND EXISTS (
-      SELECT 1 FROM orchestrator_turns WHERE id = ? AND status = 'in_progress' AND session_epoch = orchestrator.session_epoch
-    )`,
-      )
-      .run(chars, turnId)
   }
 
   configure(choice: ModelChoice): OrchestratorState {
@@ -244,14 +224,13 @@ export class ConversationStore {
     const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
     const { contextUsed, contextLimit } = state
     if (state.sessionTurns >= policy.maxTurns) return true
-    if (contextUsed !== null && contextLimit !== null && contextLimit > 0) return contextUsed / contextLimit >= policy.contextRatio
-    return state.sessionChars >= policy.maxChars
+    return contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= policy.contextRatio
   }
 
   private resetNative(): void {
     this.database
       .prepare(
-        'UPDATE orchestrator SET native_session_id = NULL, session_epoch = session_epoch + 1, session_chars = 0, session_turns = 0, context_used = NULL, context_limit = NULL WHERE id = 1',
+        'UPDATE orchestrator SET native_session_id = NULL, session_epoch = session_epoch + 1, session_turns = 0, context_used = NULL, context_limit = NULL WHERE id = 1',
       )
       .run()
   }

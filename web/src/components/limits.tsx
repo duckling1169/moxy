@@ -144,7 +144,7 @@ export function LimitsPanel({
       </table>
       {limits.some(entry => entry.engine === 'claude') && (
         <Text as="div" size="2xs" tone="faint" className="px-1 py-0.75">
-          Each Claude recheck uses one small Haiku turn.
+          Claude is checked only when you press Recheck (uses one small Haiku turn).
         </Text>
       )}
     </section>

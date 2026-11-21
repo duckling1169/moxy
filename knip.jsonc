@@ -6,8 +6,6 @@
     // Vite aliases @/lib/api and @/hooks/use-live-state to these files in sandbox preview mode.
     "web/src/preview/api.ts",
     "web/src/preview/live.ts",
-    // Manual screenshot capture script documented in README.md.
-    "scripts/capture-screenshots.ts",
   ],
   "project": ["src/**/*.{ts,mjs}", "web/src/**/*.{ts,tsx,css}", "scripts/**/*.{ts,js}", "tests/**/*.ts"],
   "ignore": [

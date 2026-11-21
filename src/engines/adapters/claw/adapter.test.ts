@@ -147,22 +147,18 @@ describe('ClawAdapter', () => {
     expect(state.stops).toEqual([state.starts[0]?.name])
   })
 
-  it('gives auto permissions to Claude/Grok and full access to Cursor/OpenCode', async () => {
+  it('gives auto permissions to Claude and refuses non-Claw engines', async () => {
     const { state, adapter } = await mockClawServer()
-    for (const [engine, permissionMode] of [
-      ['claude', 'auto'],
-      ['grok', 'auto'],
-      ['cursor', undefined],
-      ['opencode', undefined],
-    ] as const) {
-      const session = await adapter.newSession(sessionOptions({ engine, mcp: undefined, sessionKey: `moxy-w-${engine}` }))
-      await session.close()
-      const start = state.starts.at(-1)
-      if (!start) throw new Error('Expected start call')
-      expect(start.name).toBe(`moxy-w-${engine}`)
-      expect(start.engine).toBe(engine)
-      expect(start.permissionMode).toBe(permissionMode)
-    }
+    const session = await adapter.newSession(sessionOptions({ engine: 'claude', mcp: undefined, sessionKey: 'moxy-w-claude' }))
+    await session.close()
+    const start = state.starts.at(-1)
+    if (!start) throw new Error('Expected start call')
+    expect(start.name).toBe('moxy-w-claude')
+    expect(start.engine).toBe('claude')
+    expect(start.permissionMode).toBe('auto')
+    await expect(adapter.newSession(sessionOptions({ engine: 'codex', mcp: undefined }))).rejects.toThrow(
+      'Codex does not use the Claw adapter',
+    )
   })
 
   it('reads valid context occupancy and ignores invalid or failing status responses', async () => {

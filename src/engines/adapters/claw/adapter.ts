@@ -16,9 +16,6 @@ const WORKER_SESSION_PREFIX = 'moxy-w-'
 
 const CLAW_ENGINES: Partial<Record<Engine, ClawEngine>> = {
   claude: 'claude',
-  cursor: 'cursor',
-  grok: 'grok',
-  opencode: 'opencode',
 }
 
 export class ClawAdapter implements Adapter {

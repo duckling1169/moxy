@@ -26,12 +26,4 @@ export class Orchestrator {
   retryTurn(turnId: number, choice?: ModelChoice): OrchestratorTurn {
     return this.store.retryTurn(turnId, choice)
   }
-
-  runningTurn(): OrchestratorTurn | null {
-    return this.store.runningTurn()
-  }
-
-  recordToolTraffic(turnId: number, chars: number): void {
-    this.store.recordToolTraffic(turnId, chars)
-  }
 }

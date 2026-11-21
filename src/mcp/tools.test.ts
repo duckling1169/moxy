@@ -3,7 +3,6 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Task, Turn, WorktreeDiff } from '../contracts/api.js'
-import { userMessage } from '../orchestrator/store.js'
 import { startTestMoxy } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
 import { createOrchestratorMcpServer } from './tools.js'
@@ -115,20 +114,4 @@ it('pages recent workers with an explicit continuation and an active filter', as
   expect(rest.workers).toHaveLength(5)
   expect(new Set([...first.workers, ...rest.workers].map(worker => worker.id)).size).toBe(25)
   expect((await call('worker_list', { active: true })).workers.map((worker: { id: string }) => worker.id)).toEqual(['w24'])
-})
-
-it('accounts for serialized MCP responses including failures during an orchestrator turn', async () => {
-  const { call, client, conversation } = await setup()
-  conversation.receive(userMessage('Work', 'test'))
-  const turn = conversation.beginTurn()
-  if (!turn) throw new Error('Expected orchestrator turn')
-  await call('task_list')
-  const before = conversation.orchestrator().sessionChars
-  expect(before).toBeGreaterThan(0)
-  expect((await client.callTool({ name: 'task_get', arguments: { task_id: 'missing' } })).isError).toBe(true)
-  expect(conversation.orchestrator().sessionChars).toBeGreaterThan(before)
-  conversation.endTurn(turn.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
-  const ended = conversation.orchestrator().sessionChars
-  await call('task_list')
-  expect(conversation.orchestrator().sessionChars).toBe(ended)
 })

@@ -22,13 +22,6 @@ const REPLY_DELAY_MS = 4000
 
 class PreviewAdapter implements Adapter, EngineAdapters {
   delayMs = 0
-  seedReplies =
-    process.env.MOXY_PREVIEW_SCREENSHOTS === '1'
-      ? [
-          "I've recorded it as a task and started a Claude Opus worker on airport-sim at high effort. I'll review its diff and let you know when it's ready to try.",
-          "Yes. It's merged at 4f2a9c1. Refresh localhost:5173/settings and set Appearance to Dark. The setting is saved in localStorage, and the existing CSS variables handle the colours.",
-        ]
-      : []
 
   forEngine(): Adapter {
     return this
@@ -66,7 +59,7 @@ class PreviewAdapter implements Adapter, EngineAdapters {
           }
           const timer = setTimeout(() => {
             if (options.engine === 'claude' && /\bfail\b/i.test(message)) finish('', 'Claude usage limit reached; it resets at 16:00')
-            else finish(this.seedReplies.shift() ?? previewReply(message))
+            else finish(previewReply(message))
           }, this.delayMs)
           cancelTurn = () => {
             clearTimeout(timer)

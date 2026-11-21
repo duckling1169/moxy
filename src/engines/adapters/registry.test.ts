@@ -8,12 +8,10 @@ describe('createEngineAdapters', () => {
     const acp = new FakeAdapter()
     const claw = new FakeAdapter()
     const adapters = createEngineAdapters({ acp, claw })
-    for (const engine of ['codex', 'agy', 'kimi', 'deepseek'] as const) {
+    for (const engine of ['codex', 'agy'] as const) {
       expect(adapters.forEngine(engine)).toBe(acp)
     }
-    for (const engine of ['claude', 'cursor', 'grok', 'opencode'] as const) {
-      expect(adapters.forEngine(engine)).toBe(claw)
-    }
+    expect(adapters.forEngine('claude')).toBe(claw)
   })
 
   it('reconciles sessions across all adapters', async () => {

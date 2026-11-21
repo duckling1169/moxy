@@ -20,13 +20,13 @@ Appearance settings are per device. Green is the default accent; existing saved 
 
 Messages can include up to 10 attachments of 25 MiB each. Pending uploads share a 250 MiB budget, must complete within 60 seconds, and expire after 24 hours if not attached to a sent message. Sent attachments remain available. Images open inline and other files download.
 
-Limit checks cover Codex, Antigravity and Claude. Claude checks spend a small Haiku turn; the default five-minute timer includes Claude and can be disabled in Settings. Notifications are opt-in per device and contain the task title and a link, not code or output.
+Limit checks cover Codex, Antigravity and Claude. The default five-minute timer refreshes Codex and Antigravity and can be disabled in Settings; Claude spends a small Haiku turn and is checked only on manual Recheck. Notifications are opt-in per device and contain the task title and a link, not code or output.
 
 ## Boundaries
 
 Services bind to loopback; Tailscale Serve exposes the web app and API. Remote access requires an allowed Tailscale login, and an explicit empty `allowedLogins` list allows nobody. Writes check Host and Origin. A local process that can reach loopback is trusted, including to supply identity headers. The CLI uses a local bearer token, and shutdown is local-only.
 
-Workers run as the Windows user and have network access. Claude and Grok run in auto permission mode; other engines run with full access. Worktrees separate changes, not permissions. Keep Claw and MCP credentials private; workers do not receive orchestrator tools. Install preserves existing Serve mappings, and uninstall preserves data, Claw and Serve configuration.
+Workers run as the Windows user and have network access. Claude runs in auto permission mode; other engines run with full access. Worktrees separate changes, not permissions. Keep Claw and MCP credentials private; workers do not receive orchestrator tools. Install preserves existing Serve mappings, and uninstall preserves data, Claw and Serve configuration.
 
 ## Not built yet
 

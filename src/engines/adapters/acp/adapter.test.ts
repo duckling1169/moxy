@@ -158,20 +158,6 @@ describe('AcpAdapter', () => {
     },
   )
 
-  it('counts tool inputs and results without counting repeated snapshots twice', async () => {
-    const updates = [
-      { sessionUpdate: 'tool_call' as const, toolCallId: 'bash', title: 'Bash', rawInput: { command: 'test' } },
-      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(5000) },
-      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
-      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
-    ]
-    const { adapter } = adapterWith({ toolUpdates: updates })
-    const session = await adapter.newSession(sessionOptions())
-    const reply = await session.prompt('Hello')
-    await session.close()
-    expect(reply.toolChars).toBe(JSON.stringify({ command: 'test' }).length + JSON.stringify('x'.repeat(10000)).length)
-  })
-
   it('chooses the model and effort, and refuses an unknown model', async () => {
     const model = {
       id: 'model',
@@ -205,8 +191,8 @@ describe('AcpAdapter', () => {
     ])
 
     const refused = adapterWith({ configOptions: [model] })
-    await expect(refused.adapter.newSession(sessionOptions({ engine: 'kimi', model: 'c' }))).rejects.toThrow(
-      'kimi has no model "c"; it offers a, b',
+    await expect(refused.adapter.newSession(sessionOptions({ engine: 'agy', model: 'c' }))).rejects.toThrow(
+      'agy has no model "c"; it offers a, b',
     )
     expect(refused.log.killed).toBe(1)
   })

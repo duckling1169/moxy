@@ -84,7 +84,7 @@ export class Limits extends EventEmitter<{ change: [EngineLimits[]] }> {
   startTimer(ms: number): void {
     this.stopTimer()
     if (ms <= 0 || this.closed) return
-    this.timer = setInterval(() => void this.refresh(LIMIT_ENGINES), ms)
+    this.timer = setInterval(() => void this.refresh(FREE_LIMIT_ENGINES), ms)
     this.timer.unref()
   }
 

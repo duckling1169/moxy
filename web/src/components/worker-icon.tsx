@@ -1,9 +1,8 @@
 import type { Worker } from '@contracts/api'
-import type { Engine } from '@contracts/engines'
 import { EngineIcon } from '@/components/engine-icon'
 import { cn } from '@/lib/utils'
 
-export function WorkerIcon({ engine, running, small }: { engine: Engine | null; running?: boolean; small?: boolean }) {
+export function WorkerIcon({ engine, running, small }: { engine: string | null; running?: boolean; small?: boolean }) {
   const size = small ? 'size-3.5' : 'size-4'
   return (
     <span className={cn('relative inline-flex flex-none items-center justify-center', size, running && 'worker-ring')}>
@@ -17,7 +16,7 @@ const OLDER_ENGINE_OPACITY = [0.55, 0.35, 0.2]
 export function TaskEngines({ workers, small }: { workers: readonly Worker[]; small?: boolean }) {
   const newestFirst = [...workers].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const [newest = null, ...older] = [...new Set(newestFirst.map(worker => worker.engine))]
-  const running = (engine: Engine | null) =>
+  const running = (engine: string | null) =>
     workers.some(worker => worker.status === 'in_progress' && (!engine || worker.engine === engine))
   return (
     <span className="relative isolate inline-flex flex-none">

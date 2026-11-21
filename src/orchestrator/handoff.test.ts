@@ -21,41 +21,22 @@ function mustBeginTurn(conversation: ConversationStore) {
   return begun
 }
 
-it('prefers current official occupancy over the character fallback and falls back when usage is absent', async () => {
+it('keeps a native session below occupancy threshold and rotates at the 20-turn cap when usage is absent', async () => {
   const { conversation } = await setup()
-  conversation.receive(userMessage('First', 'one'))
-  const first = mustBeginTurn(conversation)
-  conversation.endTurn(first.turn.id, {
-    status: 'completed',
-    output: 'Done',
-    error: null,
-    nativeSessionId: 'native',
-    inputChars: 128000,
-    context: { used: 10, limit: 100 },
-  })
-  conversation.receive(userMessage('Next', 'two'))
-  const second = mustBeginTurn(conversation)
-  expect(second.nativeSessionId).toBe('native')
-  conversation.endTurn(second.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
-  conversation.receive(userMessage('Again', 'three'))
+  for (let turn = 1; turn <= 20; turn++) {
+    conversation.receive(userMessage(`Turn ${turn}`, `t-${turn}`))
+    const begun = mustBeginTurn(conversation)
+    expect(begun.nativeSessionId).toBe(turn === 1 ? null : 'native')
+    conversation.endTurn(begun.turn.id, {
+      status: 'completed',
+      output: 'Done',
+      error: null,
+      nativeSessionId: 'native',
+      ...(turn === 1 ? { context: { used: 10, limit: 100 } } : {}),
+    })
+  }
+  conversation.receive(userMessage('Turn 21', 't-21'))
   expect(mustBeginTurn(conversation).nativeSessionId).toBeNull()
-})
-
-it('counts observed tool traffic only for its running turn and rotates at the next boundary', async () => {
-  const { conversation } = await setup()
-  conversation.receive(userMessage('First', 'one'))
-  const first = mustBeginTurn(conversation)
-  conversation.recordToolTraffic(first.turn.id, 128000)
-  expect(conversation.runningTurn()?.id).toBe(first.turn.id)
-  conversation.endTurn(first.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native' })
-  conversation.receive(userMessage('Next', 'two'))
-  const second = mustBeginTurn(conversation)
-  expect(second.nativeSessionId).toBeNull()
-  conversation.recordToolTraffic(first.turn.id, 128000)
-  expect(conversation.orchestrator().sessionChars).toBe(0)
-  conversation.configure({ engine: 'codex', model: null, effort: null })
-  conversation.recordToolTraffic(second.turn.id, 128000)
-  expect(conversation.orchestrator().sessionChars).toBe(0)
 })
 
 it('switches at the boundary and refuses to persist a late native session from the old engine', async () => {

@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import type { Turn, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorktreeDiff } from '../contracts/api.js'
-import { PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
+import { isEngine, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
@@ -115,6 +115,8 @@ export class Workers {
     const message = text.trim()
     if (!message) throw new Error('message is empty')
     if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn`)
+    const existing = this.store.mustGet(id)
+    if (!isEngine(existing.engine)) throw new Error(`engine "${String(existing.engine)}" is no longer supported`)
     const number = this.store.startTurn(id, message)
     this.runInBackground(this.store.mustGet(id), { workerId: id, number }, message)
     return this.store.mustGet(id)
@@ -157,7 +159,7 @@ export class Workers {
       worker.status === 'in_progress'
         ? (
             activeSession?.latestStep?.() ??
-            this.options.adapters.forEngine(worker.engine).latestStep?.(sessionName(id), worker.cwd) ??
+            (isEngine(worker.engine) ? this.options.adapters.forEngine(worker.engine).latestStep?.(sessionName(id), worker.cwd) : null) ??
             Promise.resolve(null)
           ).catch(() => null)
         : null,

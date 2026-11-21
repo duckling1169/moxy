@@ -20,8 +20,8 @@ Moxy drives the coding CLIs you already have signed in, using their own sign-ins
 
 - Windows 10 or 11, Node.js 24.11.0 or later, and Git with `user.name` and `user.email` configured.
 - Tailscale signed in on the PC and phone, with HTTPS enabled for Tailscale Serve.
-- At least one supported coding CLI installed, signed in and on PATH. Claude leads by default. Claude, Codex, Antigravity (`agy`), Kimi and DeepSeek can lead; Cursor, Grok and OpenCode are workers only.
-- For direct leader launches, `agy`, `kimi` and `dsh` need a real `.exe` or `.com` on PATH. Workers launched through Claw can also use npm `.cmd` shims.
+- At least one supported coding CLI installed, signed in and on PATH: Claude, Codex or Antigravity (`agy`). Claude leads by default.
+- For direct leader launches, `agy` needs a real `.exe` or `.com` on PATH. Workers launched through Claw can also use npm `.cmd` shims.
 
 ## Install and first run
 
@@ -45,7 +45,7 @@ To index repositories, add their parent folders to `repoFolders` in `~/.moxy/con
 
 ## Quota checks
 
-Moxy checks Codex through app-server, Antigravity through `agy /usage`, and Claude with a small Haiku probe turn with tools disabled and no saved session. The automatic check runs every five minutes by default, including Claude: up to 288 tiny Haiku turns per day while Moxy runs. Change the interval in Settings or set `quotaRefreshMinutes` in `~/.moxy/config.json` to a whole number from 1 to 1440. Set it to `0` to turn automatic checks off. Manual checks remain available. Codex and Antigravity also refresh after a turn, at most once per minute; Claude does not.
+Moxy checks Codex through app-server, Antigravity through `agy /usage`, and Claude with a small Haiku probe turn with tools disabled and no saved session. The automatic check runs every five minutes by default for Codex and Antigravity only; Claude is checked only when you press Recheck. Change the interval in Settings or set `limitsRefreshMinutes` in `~/.moxy/config.json` to a whole number from 1 to 1440. Set it to `0` to turn automatic checks off. Manual checks remain available. Codex and Antigravity also refresh after a turn, at most once per minute; Claude does not.
 
 ## Security
 
@@ -68,7 +68,7 @@ npm run web:preview
 npm run test:web
 ```
 
-The preview at `http://localhost:18799` uses fake data and runs no models. Playwright tests desktop and mobile flows. Contributor instructions are in [AGENTS.md](AGENTS.md). To regenerate screenshots, start the preview with `MOXY_PREVIEW_SCREENSHOTS=1` set, then run `npx tsx scripts/capture-screenshots.ts`.
+The preview at `http://localhost:18799` uses fake data and runs no models. Playwright tests desktop and mobile flows. Contributor instructions are in [AGENTS.md](AGENTS.md).
 
 ## Credits
 
