@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+
 import type { Snapshot } from '@contracts/api'
 import type { Side } from '@/components/header'
 import { NotificationSettings } from '@/components/notifications'
+import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
+import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
-import { errorText, field, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
+import { field, settingRow } from '@/lib/styles'
 import { ACCENTS, THEMES } from '@/lib/theme'
 import type { Accent, Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -49,7 +52,9 @@ export function Settings({
       <div className="mx-auto flex w-full max-w-140 flex-col gap-4.5">
         <NotificationSettings offline={offline} />
         <div>
-          <h2 className={settingHeading}>Limits refresh</h2>
+          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
+            Limits refresh
+          </Text>
           <div className={settingRow}>
             <label className="flex-1" htmlFor="limits-minutes">
               Every (minutes)
@@ -66,31 +71,33 @@ export function Settings({
               onChange={event => setMinutes(event.target.value)}
               aria-label="Limits refresh minutes"
             />
-            <button
-              className={outlineButton}
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={
                 offline || saving || minutes === '' || !Number.isInteger(Number(minutes)) || Number(minutes) < 0 || Number(minutes) > 1440
               }
               onClick={() => void save()}
             >
               Save limits timer
-            </button>
+            </Button>
           </div>
-          <p className={note}>
+          <Text as="p" size="xs" tone="faint">
             {snapshot.settings.limitsRefreshMinutes === 0
               ? 'Automatic refresh is off.'
               : `Refreshes every ${snapshot.settings.limitsRefreshMinutes} minutes.`}{' '}
             Each Claude refresh uses one small Haiku turn. Set 0 to turn automatic refresh off.
-          </p>
+          </Text>
           {error && (
-            <p className={errorText} role="alert">
+            <Text as="p" tone="destructive" className="whitespace-pre-wrap" role="alert">
               {error}
-            </p>
+            </Text>
           )}
         </div>
         <div>
-          <h2 className={settingHeading}>Appearance</h2>
+          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
+            Appearance
+          </Text>
           <div className={settingRow}>
             <span className="flex-1">Theme</span>
             <Segmented label="Theme" options={THEMES} labels={THEME_LABELS} value={theme} onChange={setTheme} />
@@ -119,10 +126,12 @@ export function Settings({
           </div>
         </div>
         <div>
-          <h2 className={settingHeading}>About</h2>
+          <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
+            About
+          </Text>
           <div className={settingRow}>
             <span className="flex-1">Signed in as</span>
-            <span className="text-faint">{snapshot.login}</span>
+            <Text tone="faint">{snapshot.login}</Text>
           </div>
         </div>
       </div>

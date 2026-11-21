@@ -5,6 +5,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+import { tailwindPlugin } from './scripts/eslint-tailwind.js'
+
 export default defineConfig(
   globalIgnores(['dist', 'web/dist', 'web/preview-dist', 'test-results', '**/node_modules', 'playwright-report', 'coverage', '.claude']),
   js.configs.recommended,
@@ -26,6 +28,14 @@ export default defineConfig(
     files: ['web/**/*.{ts,tsx}'],
     extends: [tseslint.configs.recommendedTypeChecked, reactHooks.configs.flat.recommended],
     languageOptions: { parserOptions: { project: './web/tsconfig.json', tsconfigRootDir: import.meta.dirname } },
+  },
+  {
+    files: ['web/src/**/*.{ts,tsx}'],
+    ignores: ['web/src/components/ui/dropdown-menu.tsx', 'web/src/**/*.test.ts'],
+    plugins: { moxy: tailwindPlugin },
+    rules: {
+      'moxy/no-arbitrary-tailwind': 'error',
+    },
   },
   {
     rules: {

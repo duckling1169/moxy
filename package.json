@@ -33,6 +33,7 @@
     "@agentclientprotocol/codex-acp": "2.7.0",
     "@agentclientprotocol/sdk": "2.7.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "d3-force": "^3.0.1",
     "dompurify": "^3.4.18",

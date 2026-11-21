@@ -2,12 +2,14 @@ import type { ReactNode } from 'react'
 
 import type { Task, TaskStatus, Worker } from '@contracts/api'
 import { sharedEngine } from '@contracts/engines'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
-import { ghost, row, rowLabel, rows } from '@/lib/styles'
+import { rowLabel, rows } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
@@ -73,16 +75,25 @@ function Section({ id, label, count, children }: { id: string; label: string; co
   const [open, setOpen] = useStoredFlag(`section:${id}`, true)
   return (
     <div>
-      <button
-        className={cn(ghost, 'w-full px-1.5 py-1 text-2xs font-semibold text-muted-foreground max-md:min-h-11')}
-        type="button"
+      <Button
+        variant="ghost"
+        className="w-full px-1.5 py-1 text-2xs font-semibold text-muted-foreground max-md:min-h-11"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <span>{label}</span>
-        <span className="ml-auto font-medium text-faint tabular-nums">{count}</span>
-      </button>
-      {open && (count > 0 ? <div className={rows}>{children}</div> : <div className="pr-2 pb-2.5 pl-6.5 text-xs text-faint">None</div>)}
+        <Text size="2xs" tone="faint" weight="medium" className="ml-auto tabular-nums">
+          {count}
+        </Text>
+      </Button>
+      {open &&
+        (count > 0 ? (
+          <div className={rows}>{children}</div>
+        ) : (
+          <Text as="div" size="xs" tone="faint" className="pr-2 pb-2.5 pl-6.5">
+            None
+          </Text>
+        ))}
     </div>
   )
 }
@@ -103,9 +114,17 @@ function Row({
   onOpen: () => void
 }) {
   return (
-    <button className={row(tone, selected)} type="button" title={tip} aria-current={selected || undefined} onClick={onOpen}>
+    <Button
+      variant="row"
+      size="row"
+      tone={tone ?? 'default'}
+      className={cn(!tone && selected && 'bg-accent')}
+      title={tip}
+      aria-current={selected || undefined}
+      onClick={onOpen}
+    >
       {icon}
       <span className={rowLabel}>{label}</span>
-    </button>
+    </Button>
   )
 }

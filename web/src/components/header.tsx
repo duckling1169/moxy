@@ -1,10 +1,11 @@
 import { PanelBottom, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
 
 import type { HiddenLearnPane } from '@/components/learn'
+import { Button } from '@/components/ui/button'
 import { PanelToggle } from '@/components/ui/panel-toggle'
+import { Text } from '@/components/ui/text'
 import type { Connection } from '@/hooks/use-live-state'
 import type { Route } from '@/lib/route'
-import { ghost, mutedText } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export type Side = 'left' | 'right'
@@ -59,25 +60,25 @@ export function Header({
   )
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
-      <button
-        className={cn(ghost, 'px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
-        type="button"
+      <Button
+        variant="ghost"
+        className={cn('px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
         aria-current={!learning || undefined}
         onClick={() => onNavigate({ kind: 'moxy' })}
       >
         Moxy
-      </button>
+      </Button>
       {learnPreview && (
-        <button
-          className={cn(ghost, 'px-2 text-sm', !learning && 'text-muted-foreground')}
-          type="button"
+        <Button
+          variant="ghost"
+          className={cn('px-2 text-sm', !learning && 'text-muted-foreground')}
           aria-current={learning || undefined}
           onClick={() => onNavigate({ kind: 'learn' })}
         >
           Learn
-        </button>
+        </Button>
       )}
-      <span className={cn(mutedText, 'inline-flex items-center gap-1.5 px-1')} title={hostTip}>
+      <Text size="xs" tone="muted" className="inline-flex items-center gap-1.5 px-1" title={hostTip}>
         {(offline || reconnecting) && (
           <span
             className={cn(
@@ -87,7 +88,7 @@ export function Header({
             aria-hidden="true"
           />
         )}
-      </span>
+      </Text>
       <span className="flex-1" />
       <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
         {side === 'left' ? taskListToggle : detailsToggle}

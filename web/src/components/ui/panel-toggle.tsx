@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { ghost } from '@/lib/styles'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export function PanelToggle({
@@ -19,9 +19,9 @@ export function PanelToggle({
   className?: string
 }) {
   return (
-    <button
-      className={cn(ghost, 'p-1.25 text-faint [&_svg]:size-4', on && 'text-muted-foreground', className)}
-      type="button"
+    <Button
+      variant="ghost"
+      className={cn('p-1.25 text-faint [&_svg]:size-4', on && 'text-muted-foreground', className)}
       aria-label={label}
       title={label}
       aria-pressed={on}
@@ -29,6 +29,6 @@ export function PanelToggle({
       onClick={onClick}
     >
       {children}
-    </button>
+    </Button>
   )
 }

@@ -48,14 +48,17 @@
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 2px);
+  --radius-sm: var(--radius);
   --radius-md: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
-  --text-3xs: 0.625rem;
-  --text-3xs--line-height: 1.5;
+  --radius-xl: calc(var(--radius) * 2);
   --text-2xs: 0.6875rem;
-  --text-2xs--line-height: 1.5;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.75rem;
   --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -76,6 +79,37 @@
   --color-removed: var(--removed);
 }
 
+@utility pb-safe {
+  padding-bottom: max(4px, var(--app-bottom-inset, var(--app-safe-bottom)));
+}
+
+@layer components {
+  .worker-ring::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 9999px;
+    border: 1.5px solid transparent;
+    border-top-color: var(--muted-foreground);
+    border-right-color: var(--muted-foreground);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .worker-ring::after {
+      animation: spin 1.1s linear infinite;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .worker-ring::after {
+      border-color: var(--border);
+      border-top-color: var(--muted-foreground);
+    }
+  }
+  [data-offline] .worker-ring::after {
+    animation: none !important;
+    border-color: var(--border) !important;
+  }
+}
+
 @layer base {
   html,
   body {
@@ -89,9 +123,7 @@
     scrollbar-color: var(--border) transparent;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    font-size: 13.5px;
-    line-height: 1.5;
+    @apply bg-background text-sm text-foreground antialiased;
     -webkit-tap-highlight-color: transparent;
   }
   #app {

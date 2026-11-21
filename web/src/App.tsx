@@ -12,7 +12,9 @@ import type { HiddenLearnPane } from '@/components/learn'
 import { LimitsPanel } from '@/components/limits'
 import { Settings } from '@/components/settings'
 import { TaskList } from '@/components/task-list'
+import { Button } from '@/components/ui/button'
 import { ResizeHandle } from '@/components/ui/resize-handle'
+import { Text } from '@/components/ui/text'
 import { WorkerDetails } from '@/components/worker-details'
 import { useColumnWidth } from '@/hooks/use-column-width'
 import type { ColumnWidth } from '@/hooks/use-column-width'
@@ -21,7 +23,7 @@ import type { Connection } from '@/hooks/use-live-state'
 import { useRoute } from '@/hooks/use-route'
 import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
-import { composerGutter, contentColumn, errorNote, ghost, readingColumn } from '@/lib/styles'
+import { composerGutter, contentColumn, readingColumn } from '@/lib/styles'
 import { useAccent, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
@@ -113,7 +115,7 @@ export function App() {
         >
           <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
           {route.kind !== 'quota' && (
-            <div className="max-h-[48%] overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
+            <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
               <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} />
             </div>
           )}
@@ -134,7 +136,9 @@ export function App() {
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
           {error && !sandbox && (
             <div className={cn(composerGutter, 'pt-1.5')} role="alert">
-              <div className={cn(readingColumn, errorNote)}>{error}</div>
+              <Text as="div" size="xs" tone="destructive" className={readingColumn}>
+                {error}
+              </Text>
             </div>
           )}
           <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
@@ -181,10 +185,7 @@ export function App() {
           </Column>
         )}
       </div>
-      <nav
-        className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-[max(4px,var(--app-bottom-inset,var(--app-safe-bottom)))] md:hidden"
-        aria-label="Sections"
-      >
+      <nav className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
         <TabButton
           on={!mobileTaskListOpen && (route.kind === 'moxy' || route.kind === 'learn')}
           icon={<MessageSquare />}
@@ -217,7 +218,7 @@ function Column({ className, width, label, children }: { className: string; widt
   return (
     <aside
       className={cn(
-        'relative min-h-0 flex-none flex-col bg-card md:min-w-40 md:flex-[0_1_auto] max-md:static max-md:w-full! max-md:border-0 max-md:bg-background',
+        'relative min-h-0 flex-none flex-col bg-card md:min-w-40 md:flex-initial max-md:static max-md:w-full! max-md:border-0 max-md:bg-background',
         className,
       )}
       style={{ width: width.width }}
@@ -230,26 +231,23 @@ function Column({ className, width, label, children }: { className: string; widt
 
 function TabButton({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button
-      className={cn(
-        ghost,
-        'min-h-12 flex-col justify-center gap-0.5 rounded-none text-2xs text-faint hover:bg-transparent [&_svg]:size-5',
-        on && 'text-foreground',
-      )}
-      type="button"
-      aria-current={on || undefined}
-      onClick={onClick}
-    >
+    <Button variant="tab" size="tab" className={cn(on && 'text-foreground')} aria-current={on || undefined} onClick={onClick}>
       {icon}
       {label}
-    </button>
+    </Button>
   )
 }
 
 function Splash({ connection, denial }: { connection: Connection; denial: string | null }) {
   return (
-    <div className="grid h-full place-items-center px-4 text-center text-sm text-faint">
-      {denial ? <p role="alert">{denial}</p> : connection === 'offline' ? 'Moxy is not reachable.' : 'Connecting to Moxy…'}
+    <div className="grid h-full place-items-center px-4 text-center">
+      {denial ? (
+        <Text as="p" tone="faint" role="alert">
+          {denial}
+        </Text>
+      ) : (
+        <Text tone="faint">{connection === 'offline' ? 'Moxy is not reachable.' : 'Connecting to Moxy…'}</Text>
+      )}
     </div>
   )
 }

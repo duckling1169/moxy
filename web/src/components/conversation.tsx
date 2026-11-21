@@ -6,15 +6,17 @@ import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contract
 import { LocalMessageAttachment, MessageAttachments } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
 import { clockTime, elapsed } from '@/lib/format'
-import { errorNote, ghost, iconButton, linkButton, note, readingColumn, textButton, working } from '@/lib/styles'
+import { readingColumn, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
-const MOXY_MESSAGE = 'group/turn flex flex-col gap-1'
-const USER_BUBBLE = 'max-w-[78%] self-end rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-[85%]'
+const MOXY_MESSAGE = 'group/turn flex min-w-0 flex-col gap-1'
+const USER_BUBBLE = 'max-w-4/5 self-end rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-5/6'
 const AFTER_USER = '-mt-4 flex items-center gap-2.5 self-end text-xs'
 
 type UserEntry = Extract<Message, { role: 'user' }>
@@ -80,7 +82,9 @@ export function Conversation({
       <div className={cn(readingColumn, 'flex flex-col gap-5.5')} aria-live="polite">
         {entries.length === 0 && emptyMessage && (
           <div className={MOXY_MESSAGE}>
-            <p className="text-muted-foreground">{emptyMessage}</p>
+            <Text as="p" tone="muted">
+              {emptyMessage}
+            </Text>
           </div>
         )}
         {entries.map(entry => {
@@ -157,14 +161,12 @@ function UserMessage({
   return (
     <>
       {failed ? (
-        <div className="flex max-w-[82%] items-center gap-1.5 self-end" data-testid="failed-message">
+        <div className="flex max-w-5/6 items-center gap-1.5 self-end" data-testid="failed-message">
           {bubble}
-          <button
-            className={cn(
-              ghost,
-              'group/mark min-h-0 flex-none rounded-full p-0.75 text-destructive hover:bg-destructive/5 [&_svg]:size-4.5',
-            )}
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
+            className="group/mark flex-none rounded-full text-destructive hover:bg-destructive/5 [&_svg]:size-4.5"
             aria-label="Failed. Retry"
             title={`Failed: ${failed.error ?? 'Moxy could not reply'}. Click to retry.`}
             disabled={offline}
@@ -172,7 +174,7 @@ function UserMessage({
           >
             <CircleAlert className="block group-hover/mark:hidden group-focus-visible/mark:hidden" />
             <RotateCw className="hidden group-hover/mark:block group-focus-visible/mark:block" />
-          </button>
+          </Button>
         </div>
       ) : (
         bubble
@@ -184,16 +186,18 @@ function UserMessage({
       )}
       {queued && (
         <div className={AFTER_USER}>
-          <span className="text-2xs text-faint">Queued</span>
-          <button
-            className={textButton}
-            type="button"
+          <Text size="2xs" tone="faint">
+            Queued
+          </Text>
+          <Button
+            variant="text"
+            size="inline"
             title="Stop Moxy's current turn and start a new one with this message"
             disabled={offline}
             onClick={onSendNow}
           >
             Send now
-          </button>
+          </Button>
         </div>
       )}
     </>
@@ -205,12 +209,12 @@ function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline:
   if (turn.status === 'failed')
     return (
       <div className={MOXY_MESSAGE} data-testid="moxy-message">
-        <div className={errorNote}>
+        <Text as="div" size="xs" tone="destructive">
           {turn.error ?? 'Moxy could not reply'}{' '}
-          <button className={linkButton} type="button" disabled={offline} onClick={() => onRetry()}>
+          <Button variant="link" size="inline" disabled={offline} onClick={() => onRetry()}>
             Retry
-          </button>
-        </div>
+          </Button>
+        </Text>
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
@@ -226,16 +230,16 @@ function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline:
 
 function Stopped() {
   return (
-    <div className={note} role="status">
+    <Text as="div" size="xs" tone="faint" role="status">
       Stopped
-    </div>
+    </Text>
   )
 }
 
 function TurnRecovery({ recovery, offline, onRetry }: { recovery: Recovery; offline: boolean; onRetry: (settings: ModelChoice) => void }) {
   const suggested = recovery.suggested
   return (
-    <div className={errorNote}>
+    <Text as="div" size="xs" tone="destructive">
       {engineName(recovery.engine)}: {recovery.reason}.{' '}
       {recovery.resetsAt ? (
         <>
@@ -245,11 +249,11 @@ function TurnRecovery({ recovery, offline, onRetry }: { recovery: Recovery; offl
         'Reset time unavailable. '
       )}
       {suggested && (
-        <button className={linkButton} type="button" disabled={offline} onClick={() => onRetry(suggested)}>
+        <Button variant="link" size="inline" disabled={offline} onClick={() => onRetry(suggested)}>
           Switch to {engineName(suggested.engine)} and retry
-        </button>
+        </Button>
       )}
-    </div>
+    </Text>
   )
 }
 
@@ -276,9 +280,9 @@ function Byline({ turn, text }: { turn: OrchestratorTurn; text: string }) {
       <span>
         {model} · {clockTime(turn.endedAt ?? turn.startedAt)}
       </span>
-      <button
-        className={iconButton}
-        type="button"
+      <Button
+        variant="icon"
+        size="icon"
         aria-label="Copy response"
         title="Copy"
         onClick={() =>
@@ -289,7 +293,7 @@ function Byline({ turn, text }: { turn: OrchestratorTurn; text: string }) {
         }
       >
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </button>
+      </Button>
     </div>
   )
 }
