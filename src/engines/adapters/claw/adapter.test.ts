@@ -42,13 +42,17 @@ async function mockClawServer() {
     nextSend: () => ({ output: 'Done.', sessionId: 'native-1' }),
   }
   const server = await listenOnLoopback(0, async (req, res) => {
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) return sendJson(res, 401, { ok: false, error: 'unauthorized' })
+    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
+      sendJson(res, 401, { ok: false, error: 'unauthorized' })
+      return
+    }
     const body = (await readJsonBody(req)) as Record<string, unknown>
     if (req.url === '/session/start') {
       const start = body as unknown as StartSessionOptions
       state.starts.push(start)
       state.sessions.add(start.name)
-      return sendJson(res, 200, { ok: true, name: start.name, cwd: start.cwd, created: new Date().toISOString() })
+      sendJson(res, 200, { ok: true, name: start.name, cwd: start.cwd, created: new Date().toISOString() })
+      return
     }
     if (req.url === '/session/send') {
       state.sends.push({
@@ -58,27 +62,35 @@ async function mockClawServer() {
       })
       try {
         const result = await state.nextSend()
-        return sendJson(res, 200, { ok: true, ...result })
+        sendJson(res, 200, { ok: true, ...result })
       } catch (error) {
-        return sendJson(res, 500, { ok: false, error: (error as Error).message })
+        sendJson(res, 500, { ok: false, error: (error as Error).message })
       }
+      return
     }
     if (req.url === '/session/stop') {
       const name = String(body.name)
       state.stops.push(name)
       state.sessions.delete(name)
-      return sendJson(res, 200, { ok: true })
+      sendJson(res, 200, { ok: true })
+      return
     }
     if (req.url === '/session/list') {
-      return sendJson(res, 200, { ok: true, sessions: [...state.sessions].map(name => ({ name, cwd: '/work', created: '' })) })
+      sendJson(res, 200, { ok: true, sessions: [...state.sessions].map(name => ({ name, cwd: '/work', created: '' })) })
+      return
     }
     if (req.url === '/session/status') {
-      if (state.status instanceof Error) return sendJson(res, 500, { ok: false, error: state.status.message })
-      return sendJson(res, 200, { ok: true, ...state.status })
+      if (state.status instanceof Error) {
+        sendJson(res, 500, { ok: false, error: state.status.message })
+        return
+      }
+      sendJson(res, 200, { ok: true, ...state.status })
+      return
     }
     if (req.url === '/session/grep') {
       const name = String(body.name)
-      return sendJson(res, 200, { ok: true, matches: state.events.get(name) ?? [] })
+      sendJson(res, 200, { ok: true, matches: state.events.get(name) ?? [] })
+      return
     }
     sendJson(res, 404, { ok: false, error: 'not found' })
   })
@@ -132,7 +144,7 @@ describe('ClawAdapter', () => {
     expect(JSON.parse(await readFile(configPath, 'utf8'))).toEqual({
       mcpServers: { moxy: { type: 'http', url: mcp.url, headers: { Authorization: 'Bearer secret' } } },
     })
-    expect(state.stops).toEqual([state.starts[0]!.name])
+    expect(state.stops).toEqual([state.starts[0]?.name])
   })
 
   it('gives auto permissions to Claude/Grok and full access to Cursor/OpenCode', async () => {
@@ -145,7 +157,8 @@ describe('ClawAdapter', () => {
     ] as const) {
       const session = await adapter.newSession(sessionOptions({ engine, mcp: undefined, sessionKey: `moxy-w-${engine}` }))
       await session.close()
-      const start = state.starts.at(-1)!
+      const start = state.starts.at(-1)
+      if (!start) throw new Error('Expected start call')
       expect(start.name).toBe(`moxy-w-${engine}`)
       expect(start.engine).toBe(engine)
       expect(start.permissionMode).toBe(permissionMode)

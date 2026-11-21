@@ -12,22 +12,31 @@ import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 
+function takeEvents(buffered: string): { snapshots: Snapshot[]; rest: string } {
+  const events: Snapshot[] = []
+  let rest = buffered
+  let end: number
+  while ((end = rest.indexOf('\n\n')) >= 0) {
+    const event = rest.slice(0, end)
+    rest = rest.slice(end + 2)
+    const data = /^event: state\ndata: (.*)$/m.exec(event)?.[1]
+    if (data) events.push(JSON.parse(data) as Snapshot)
+  }
+  return { snapshots: events, rest }
+}
+
 async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
   const response = await call(moxy, '/api/events')
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  if (!response.body) throw new Error('Expected SSE response body')
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffered = ''
   try {
     for (;;) {
       const { value, done } = await reader.read()
       if (done) return
-      buffered += value
-      let end: number
-      while ((end = buffered.indexOf('\n\n')) >= 0) {
-        const event = buffered.slice(0, end)
-        buffered = buffered.slice(end + 2)
-        const data = /^event: state\ndata: (.*)$/m.exec(event)?.[1]
-        if (data) yield JSON.parse(data) as Snapshot
-      }
+      const parsed = takeEvents(buffered + value)
+      buffered = parsed.rest
+      yield* parsed.snapshots
     }
   } finally {
     await reader.cancel()
@@ -210,7 +219,13 @@ describe('web server', () => {
       { output: '', error: 'usage limit reached', nativeSessionId: null },
       { output: 'Hi!', error: null, nativeSessionId: 'native-1' },
     ]
-    const adapter = new FakeAdapter({ reply: () => replies.shift()! })
+    const adapter = new FakeAdapter({
+      reply: () => {
+        const next = replies.shift()
+        if (!next) throw new Error('Unexpected extra reply')
+        return next
+      },
+    })
     const moxy = await startTestMoxy({ adapters: adapter })
     const stream = snapshots(moxy)
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello' } })

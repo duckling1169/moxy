@@ -13,32 +13,31 @@ async function setup() {
   return { database, history: new ConversationHistory(database) }
 }
 
-function addUser(database: Database, id: number, text: string, at: string, kind = 'user_message') {
+function addUser(database: Database, entry: { id: number; text: string; at: string; kind?: string }) {
+  const kind = entry.kind ?? 'user_message'
   database
     .prepare('INSERT INTO inbox (id, source, kind, body, received_at) VALUES (?, ?, ?, ?, ?)')
-    .run(id, `${kind}:${id}`, kind, JSON.stringify({ text }), at)
+    .run(entry.id, `${kind}:${entry.id}`, kind, JSON.stringify({ text: entry.text }), entry.at)
 }
 
 function addTurn(
   database: Database,
-  id: number,
-  output: string | null,
-  at: string,
-  status: 'completed' | 'in_progress' | 'failed' = 'completed',
+  entry: { id: number; output: string | null; at: string; status?: 'completed' | 'in_progress' | 'failed' },
 ) {
+  const status = entry.status ?? 'completed'
   database
     .prepare(`INSERT INTO orchestrator_turns (id, engine, status, output, started_at, ended_at) VALUES (?, 'claude', ?, ?, ?, ?)`)
-    .run(id, status, output, at, status === 'in_progress' ? null : at)
+    .run(entry.id, status, entry.output, entry.at, status === 'in_progress' ? null : entry.at)
 }
 
 describe('ConversationHistory', () => {
   it('searches across both roles with AND words, case-insensitivity, literal % and _, date bounds and limits', async () => {
     const { database, history } = await setup()
-    addUser(database, 1, 'Alpha beta 100% pass_rate', '2026-11-18T10:00:00.000Z')
-    addTurn(database, 1, 'Confirmed ALPHA and BETA in build', '2026-11-18T10:05:00.000Z')
-    addUser(database, 2, 'Only alpha here', '2026-11-19T09:00:00.000Z')
-    addTurn(database, 2, 'Alpha beta again on day two', '2026-11-19T11:00:00.000Z')
-    addUser(database, 3, '1000% passXrate should not match', '2026-11-19T12:00:00.000Z')
+    addUser(database, { id: 1, text: 'Alpha beta 100% pass_rate', at: '2026-11-18T10:00:00.000Z' })
+    addTurn(database, { id: 1, output: 'Confirmed ALPHA and BETA in build', at: '2026-11-18T10:05:00.000Z' })
+    addUser(database, { id: 2, text: 'Only alpha here', at: '2026-11-19T09:00:00.000Z' })
+    addTurn(database, { id: 2, output: 'Alpha beta again on day two', at: '2026-11-19T11:00:00.000Z' })
+    addUser(database, { id: 3, text: '1000% passXrate should not match', at: '2026-11-19T12:00:00.000Z' })
     database
       .prepare('INSERT INTO inbox (id, source, kind, body, received_at) VALUES (?, ?, ?, ?, ?)')
       .run(
@@ -51,7 +50,7 @@ describe('ConversationHistory', () => {
     database
       .prepare('INSERT INTO inbox (id, source, kind, body, received_at) VALUES (?, ?, ?, ?, ?)')
       .run(5, 'follow:1', 'follow_up', JSON.stringify({ prompt: 'alpha beta follow up' }), '2026-11-19T13:05:00.000Z')
-    addTurn(database, 3, 'alpha beta running turn', '2026-11-19T14:00:00.000Z', 'in_progress')
+    addTurn(database, { id: 3, output: 'alpha beta running turn', at: '2026-11-19T14:00:00.000Z', status: 'in_progress' })
 
     const all = history.search({ words: 'alpha  BETA' })
     expect(all.map(hit => [hit.ref, hit.role])).toEqual([
@@ -69,23 +68,24 @@ describe('ConversationHistory', () => {
   it('centers the snippet around the first match with ellipses when cut', async () => {
     const { database, history } = await setup()
     const long = `${'prefix '.repeat(60)}TARGET_TOKEN${' suffix'.repeat(60)}`
-    addUser(database, 1, long, '2026-11-19T10:00:00.000Z')
+    addUser(database, { id: 1, text: long, at: '2026-11-19T10:00:00.000Z' })
 
     const [hit] = history.search({ words: 'target_token' })
     expect(hit).toBeDefined()
-    expect(hit!.snippet).toContain('TARGET_TOKEN')
-    expect(hit!.snippet.startsWith('…')).toBe(true)
-    expect(hit!.snippet.endsWith('…')).toBe(true)
-    expect(hit!.snippet.length).toBeLessThanOrEqual(302)
+    if (!hit) throw new Error('Expected history hit')
+    expect(hit.snippet).toContain('TARGET_TOKEN')
+    expect(hit.snippet.startsWith('…')).toBe(true)
+    expect(hit.snippet.endsWith('…')).toBe(true)
+    expect(hit.snippet.length).toBeLessThanOrEqual(302)
   })
 
   it('reads messages around a user or orchestrator ref, handles edges, clips long messages and rejects unknown refs', async () => {
     const { database, history } = await setup()
-    addUser(database, 1, 'First user', '2026-11-19T10:00:00.000Z')
-    addTurn(database, 1, 'First orchestrator', '2026-11-19T10:01:00.000Z')
-    addUser(database, 2, 'Second user', '2026-11-19T10:02:00.000Z')
-    addTurn(database, 2, 'x'.repeat(5000), '2026-11-19T10:03:00.000Z')
-    addUser(database, 3, 'Third user', '2026-11-19T10:04:00.000Z')
+    addUser(database, { id: 1, text: 'First user', at: '2026-11-19T10:00:00.000Z' })
+    addTurn(database, { id: 1, output: 'First orchestrator', at: '2026-11-19T10:01:00.000Z' })
+    addUser(database, { id: 2, text: 'Second user', at: '2026-11-19T10:02:00.000Z' })
+    addTurn(database, { id: 2, output: 'x'.repeat(5000), at: '2026-11-19T10:03:00.000Z' })
+    addUser(database, { id: 3, text: 'Third user', at: '2026-11-19T10:04:00.000Z' })
 
     const around = history.read({ ref: 'orchestrator:1', around: 1 })
     expect(around.map(entry => [entry.ref, entry.role, entry.text])).toEqual([
@@ -99,7 +99,7 @@ describe('ConversationHistory', () => {
 
     const atEnd = history.read({ ref: 'user:3', around: 1 })
     expect(atEnd.map(entry => entry.ref)).toEqual(['orchestrator:2', 'user:3'])
-    expect(atEnd[0]!.text.length).toBeLessThanOrEqual(4010)
+    expect(atEnd[0]?.text.length).toBeLessThanOrEqual(4010)
 
     expect(() => history.read({ ref: 'user:999' })).toThrow('unknown')
     expect(() => history.read({ ref: 'invalid' })).toThrow('unknown')

@@ -67,28 +67,34 @@ export class ClawAdapter implements Adapter {
       ...(options.disallowedTools?.length ? { disallowedTools: [...options.disallowedTools] } : {}),
       ...(options.systemPrompt ? { appendSystemPrompt: options.systemPrompt } : {}),
     })
-    return new ClawAdapterSession(this.claw, name, options, nativeSessionId)
+    return new ClawAdapterSession(this.claw, { name, options, nativeSessionId })
   }
 }
 
 class ClawAdapterSession implements AdapterSession {
   id: string | null
   readonly loaded: boolean
+  private readonly name: string
+  private readonly options: SessionOptions
   private cancelled = false
   private closed = false
 
   constructor(
     private readonly claw: ClawSessions,
-    private readonly name: string,
-    private readonly options: SessionOptions,
-    nativeSessionId: string | null,
+    { name, options, nativeSessionId }: { name: string; options: SessionOptions; nativeSessionId: string | null },
   ) {
+    this.name = name
+    this.options = options
     this.id = nativeSessionId
     this.loaded = nativeSessionId !== null
   }
 
+  private isCancelled(): boolean {
+    return this.cancelled
+  }
+
   async prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
-    if (this.cancelled) return { stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null }
+    if (this.isCancelled()) return { stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null }
     try {
       const sent = await this.claw.sendMessage(this.name, text, {
         timeoutMs: this.options.timeoutMs,
@@ -102,18 +108,20 @@ class ClawAdapterSession implements AdapterSession {
       this.id = sent.sessionId ?? this.id
       if (output) onUpdate?.({ kind: 'text', text: output })
       if (context) onUpdate?.({ kind: 'usage', usage: context })
+      const cancelled = this.isCancelled()
       return {
-        stopReason: this.cancelled ? 'cancelled' : 'end_turn',
+        stopReason: cancelled ? 'cancelled' : 'end_turn',
         output,
-        error: this.cancelled ? 'stopped' : (sent.error ?? null),
+        error: cancelled ? 'stopped' : (sent.error ?? null),
         nativeSessionId: sent.sessionId ?? null,
         ...(context ? { context } : {}),
       }
     } catch (error) {
+      const cancelled = this.isCancelled()
       return {
-        stopReason: this.cancelled ? 'cancelled' : 'end_turn',
+        stopReason: cancelled ? 'cancelled' : 'end_turn',
         output: '',
-        error: this.cancelled ? 'stopped' : errorText(error),
+        error: cancelled ? 'stopped' : errorText(error),
         nativeSessionId: null,
       }
     }

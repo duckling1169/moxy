@@ -5,12 +5,17 @@ import type { Engine } from '../contracts/engines.js'
 const LIMIT_FAILURE =
   /\b(?:429|too many requests|rate[\s_-]*limit(?:ed|[\s_-]*(?:exceeded|reached|error))?|usage[\s_-]*limit(?:[\s_-]*(?:exceeded|reached))?|hit your limit|insufficient[\s_-]*quota|resource[\s_-]*exhausted|quota[\s_-]*(?:exhausted|exceeded|reached)|exceeded(?:\s+\w+){0,3}\s+quota)\b/i
 
-export function recoveryFor(
-  engine: Engine,
-  error: string | null,
-  limits: readonly EngineLimits[],
-  available: (engine: Engine) => boolean,
-): Recovery | null {
+export function recoveryFor({
+  engine,
+  error,
+  limits,
+  available,
+}: {
+  engine: Engine
+  error: string | null
+  limits: readonly EngineLimits[]
+  available: (engine: Engine) => boolean
+}): Recovery | null {
   const now = Date.now()
   const active = engineLimits(engine, limits)
   const exhausted = active.filter(entry => spent(entry, now))
@@ -23,9 +28,10 @@ export function recoveryFor(
     return entries.length > 0 && entries.every(entry => fresh(entry, now) && entry.usedPercent < 100)
   })
   const fallback = knownAvailable ?? candidates[0]
+  const resetTimes = exhausted.map(entry => entry.resetsAt).filter((value): value is string => value !== null)
   const resetsAt =
-    exhausted.length && exhausted.every(entry => entry.resetsAt !== null)
-      ? exhausted.map(entry => entry.resetsAt!).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!
+    exhausted.length > 0 && resetTimes.length === exhausted.length
+      ? (resetTimes.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null)
       : null
   return {
     engine,

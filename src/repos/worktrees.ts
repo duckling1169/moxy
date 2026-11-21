@@ -17,7 +17,7 @@ export type WorktreeFacts = {
   lastCommit: { subject: string; at: string } | null
 }
 
-export const BRANCH_PREFIX = 'moxy/'
+const BRANCH_PREFIX = 'moxy/'
 const MAX_PATCH_CHARS = 200_000
 const MAX_NEW_FILES = 50
 const MAX_NEW_FILE_BYTES = 256 * 1024

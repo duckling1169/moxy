@@ -51,10 +51,11 @@ export function ResizeHandle({
         if (event.button !== 0) return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
+        const containerHeight = event.currentTarget.parentElement?.parentElement?.clientHeight || 1
         drag.current = {
           x: axis === 'vertical' ? event.clientY : event.clientX,
           width: column.width,
-          unit: axis === 'vertical' ? 100 / event.currentTarget.parentElement!.parentElement!.clientHeight : 1,
+          unit: axis === 'vertical' ? 100 / containerHeight : 1,
         }
         setDragging(true)
       }}
@@ -68,7 +69,8 @@ export function ResizeHandle({
       onPointerCancel={end}
       onDoubleClick={onCollapse}
       onKeyDown={event => {
-        const step = axis === 'vertical' ? 5 : event.shiftKey ? 64 : 16
+        const horizontalStep = event.shiftKey ? 64 : 16
+        const step = axis === 'vertical' ? 5 : horizontalStep
         if (event.key === (axis === 'vertical' ? 'ArrowUp' : 'ArrowLeft')) column.setWidth(column.width - step * direction)
         else if (event.key === (axis === 'vertical' ? 'ArrowDown' : 'ArrowRight')) column.setWidth(column.width + step * direction)
         else return

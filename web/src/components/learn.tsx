@@ -34,7 +34,7 @@ export function Learn({
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
-  const split = useColumnWidth('preview:learn:split', 67, 20, 85)
+  const split = useColumnWidth('preview:learn:split', { initial: 67, min: 20, max: 85 })
   const select = (id: string) => {
     setSelected(id)
     setSessions(current => (current.includes(id) ? current : [...current, id]))

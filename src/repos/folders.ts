@@ -13,7 +13,7 @@ export function samePath(a: string, b: string): boolean {
   return comparable(a) === comparable(b)
 }
 
-export function isWithin(path: string, folder: string): boolean {
+function isWithin(path: string, folder: string): boolean {
   const child = comparable(path)
   const parent = comparable(folder)
   return child === parent || child.startsWith(`${parent}/`)

@@ -7,6 +7,24 @@ import { disableNotifications, enableNotifications, notificationTestMessage, rea
 import type { NotificationState } from '@/lib/notifications'
 import { settingRow } from '@/lib/styles'
 
+function notificationStatusText(offline: boolean, state: NotificationState | null, error: string | null): string | null {
+  if (offline) return 'Notification status unavailable while offline.'
+  if (!state && !error) return 'Checking notification status…'
+  if (!state) return null
+  switch (state.kind) {
+    case 'unsupported':
+      return state.reason
+    case 'blocked':
+      return 'Notifications are blocked. Allow Moxy notifications in browser settings, then refresh the status.'
+    case 'on':
+      return 'Notifications are enabled on this device.'
+    case 'renew':
+      return 'Moxy’s notification key changed. Enable notifications again to renew this device.'
+    case 'off':
+      return 'Notifications are off on this device.'
+  }
+}
+
 export function NotificationSettings({ offline }: { offline: boolean }) {
   const [state, setState] = useState<NotificationState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -54,6 +72,7 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
     </Button>
   )
   const hasDeviceStatus = state && 'devices' in state
+  const statusText = notificationStatusText(offline, state, error)
   return (
     <section aria-label="Notifications">
       <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
@@ -62,36 +81,10 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
       <Text as="p" size="xs" tone="faint">
         Get a notification when Moxy finishes a task. Notifications contain titles only.
       </Text>
-      {offline ? (
+      {statusText && (
         <Text as="p" size="xs" tone="faint">
-          Notification status unavailable while offline.
+          {statusText}
         </Text>
-      ) : !state && !error ? (
-        <Text as="p" size="xs" tone="faint">
-          Checking notification status…
-        </Text>
-      ) : state?.kind === 'unsupported' ? (
-        <Text as="p" size="xs" tone="faint">
-          {state.reason}
-        </Text>
-      ) : state?.kind === 'blocked' ? (
-        <Text as="p" size="xs" tone="faint">
-          Notifications are blocked. Allow Moxy notifications in browser settings, then refresh the status.
-        </Text>
-      ) : state?.kind === 'on' ? (
-        <Text as="p" size="xs" tone="faint">
-          Notifications are enabled on this device.
-        </Text>
-      ) : state?.kind === 'renew' ? (
-        <Text as="p" size="xs" tone="faint">
-          Moxy’s notification key changed. Enable notifications again to renew this device.
-        </Text>
-      ) : (
-        state && (
-          <Text as="p" size="xs" tone="faint">
-            Notifications are off on this device.
-          </Text>
-        )
       )}
       <div className={settingRow}>
         <span className="flex-1">Your registered devices</span>

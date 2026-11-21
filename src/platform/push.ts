@@ -49,7 +49,7 @@ export class PushNotifier {
     let file: PushFile
     let created = false
     try {
-      const saved = JSON.parse(await readFile(options.path, 'utf8')) as PushFile
+      const saved = JSON.parse(await readFile(options.path, 'utf8')) as Partial<PushFile> | null
       if (
         !saved?.vapid ||
         typeof saved.vapid.publicKey !== 'string' ||
@@ -147,7 +147,7 @@ export class PushNotifier {
         this.active++
         void work()
           .then(resolve)
-          .catch(error => resolve(failure(errorText(error))))
+          .catch((error: unknown) => resolve(failure(errorText(error))))
           .finally(() => {
             this.active--
             this.queue.shift()?.()
@@ -164,7 +164,7 @@ export class PushNotifier {
       this.sender(device, JSON.stringify(message), { ttlSeconds: 86400, timeoutMs: this.timeoutMs }),
       this.timeoutMs,
       () => failure('Push send timed out'),
-    ).catch(error => failure(errorText(error)))
+    ).catch((error: unknown) => failure(errorText(error)))
     if (!result.ok && (result.status === 404 || result.status === 410)) {
       this.file.devices = this.file.devices.filter(saved => saved !== device)
       await this.save()
@@ -190,7 +190,7 @@ function validDevice(value: unknown): value is Device {
 
 function validSubscription(value: unknown): value is PushSubscriptionJson {
   if (typeof value !== 'object' || value === null) return false
-  const subscription = value as PushSubscriptionJson
+  const subscription = value as Partial<PushSubscriptionJson>
   if (typeof subscription.endpoint !== 'string' || subscription.endpoint.length > 4096 || !subscription.keys) return false
   if (!validKey(subscription.keys.p256dh, 65) || !validKey(subscription.keys.auth, 16)) return false
   if (Buffer.from(subscription.keys.p256dh, 'base64url')[0] !== 4) return false
@@ -224,7 +224,8 @@ export function webPushSender(vapid: VapidKeys, send: typeof sendNotification = 
       })
       return { ok: true }
     } catch (error) {
-      const status = typeof (error as { statusCode?: unknown })?.statusCode === 'number' ? (error as { statusCode: number }).statusCode : 0
+      const status =
+        typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 0
       return failure(status ? `Push service returned ${status}` : errorText(error), status)
     }
   }

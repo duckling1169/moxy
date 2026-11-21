@@ -9,7 +9,7 @@ import { ClawClient } from './client.js'
 import { assertSupportedClaw, installedClawCli } from './install.js'
 import { ClawProcess } from './process.js'
 
-export const DEFAULT_CLAW_PORT = 18796
+const DEFAULT_CLAW_PORT = 18796
 const CLAW_MAX_SESSIONS = '64'
 
 export type ClawRuntimeOptions = {
@@ -53,7 +53,7 @@ export async function startClawRuntime(options: ClawRuntimeOptions): Promise<Cla
   const stop = () =>
     claw
       .stop()
-      .catch(error => options.log(`Claw stop failed: ${errorText(error)}`))
+      .catch((error: unknown) => options.log(`Claw stop failed: ${errorText(error)}`))
       .finally(() => client.close())
   try {
     const { version } = await claw.start(async version => {

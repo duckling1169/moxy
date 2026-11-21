@@ -75,12 +75,9 @@ export function registerWorkerReadTools(
     args =>
       asToolResult(async () => {
         const result = await workers.result(args.worker_id, { diff: args.diff ?? true, fullDiff: true })
-        const selected =
-          args.turn !== undefined
-            ? result.turns.filter(turn => turn.number === args.turn)
-            : args.full
-              ? result.turns
-              : result.turns.slice(-1)
+        let selected = result.turns.slice(-1)
+        if (args.turn !== undefined) selected = result.turns.filter(turn => turn.number === args.turn)
+        else if (args.full) selected = result.turns
         if (args.turn !== undefined && selected.length === 0) throw new Error(`unknown turn ${args.turn} of worker ${args.worker_id}`)
         const retrieve = `worker_result(worker_id="${args.worker_id}", full=true)`
         const turns = selected.map(turn =>

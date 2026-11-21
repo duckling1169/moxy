@@ -5,8 +5,8 @@ import { request as httpRequest } from 'node:http'
 import { elapsedText, errorText } from '../../../shared/errors.js'
 
 export type ClawEngine = 'claude' | 'codex-app' | 'agy' | 'cursor' | 'grok' | 'opencode' | 'acp'
-export type ClawPermissionMode = 'auto' | 'bypassPermissions'
-export type ClawSandboxMode = 'danger-full-access'
+type ClawPermissionMode = 'auto' | 'bypassPermissions'
+type ClawSandboxMode = 'danger-full-access'
 
 export type ClawHealth = { version: string; sessions: number }
 
@@ -48,7 +48,7 @@ export function replyText(sent: ClawSendResult): string {
   return `${sent.output}\n\n[moxy] ${denied.length} tool call(s) were denied: ${denied.map(denial => denial.toolName).join(', ')}`
 }
 
-export class ClawError extends Error {
+class ClawError extends Error {
   constructor(
     message: string,
     readonly status: number | null,

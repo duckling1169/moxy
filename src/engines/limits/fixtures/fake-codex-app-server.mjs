@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
-const mode = process.argv.includes('--fail') ? 'fail' : process.argv.includes('--exit') ? 'exit' : 'ok'
+function readMode(argv) {
+  if (argv.includes('--fail')) return 'fail'
+  if (argv.includes('--exit')) return 'exit'
+  return 'ok'
+}
+
+const mode = readMode(process.argv)
 const limits = JSON.parse(readFileSync(new URL('./codex-rate-limits.json', import.meta.url), 'utf8'))
 const send = message => process.stdout.write(`${JSON.stringify(message)}\n`)
 let initialized = false

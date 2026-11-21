@@ -39,8 +39,13 @@ export function cssColorToHex(value: string, fallback: string): string {
   return fallback
 }
 
+function rawErrorText(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return typeof error === 'string' ? error : ''
+}
+
 export function formatMermaidError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const raw = rawErrorText(error)
   const firstLine = raw
     .split(/\r?\n/)
     .map(line => line.trim())

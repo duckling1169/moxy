@@ -9,7 +9,7 @@ import { Worktrees } from './worktrees.js'
 
 it('reports complete file summaries with decoded paths even when the patch is clipped', async () => {
   const root = await temporaryRepo()
-  const git = (...args: string[]) => execOk(exec, 'git', ['-C', root, ...args]).then(output => output.trim())
+  const git = (...args: string[]) => execOk(exec, ['git', '-C', root, ...args]).then(output => output.trim())
   await git('config', 'core.quotePath', 'true')
   await writeFile(join(root, 'old name.txt'), 'rename me\n')
   await git('add', '.')

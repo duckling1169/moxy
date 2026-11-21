@@ -160,7 +160,8 @@ describe('handoffContext', () => {
       updatedAt: `2026-11-${String((i % 28) + 1).padStart(2, '0')}T10:00:00.000Z`,
     }))
     const clipped = handoffContext({ tasks: [], conversation: [], memory, notes: many }, 1)
-    const section = clipped.split('Project notes:\n')[1]!.split('\n\nRecent conversation:')[0]!
+    const section = clipped.split('Project notes:\n')[1]?.split('\n\nRecent conversation:')[0] ?? ''
+    expect(section.length).toBeGreaterThan(0)
     expect(section.length).toBeLessThanOrEqual(1600)
     expect(section).toContain('clipped')
     expect(section).toContain('notes_read')

@@ -49,16 +49,13 @@ export class CliLimitReaders implements LimitReaders {
     const [command, prefix] = await this.resolveCodex()
     const binary = command === 'codex' ? this.directBinary('codex') : command
     const result = await inTempFolder(cwd =>
-      codexRpc(
-        this.spawn,
-        binary,
-        [...prefix, 'app-server'],
-        'account/rateLimits/read',
-        {
-          excludeResetCreditDetails: true,
-        },
+      codexRpc(this.spawn, {
+        command: binary,
+        args: [...prefix, 'app-server'],
+        method: 'account/rateLimits/read',
+        params: { excludeResetCreditDetails: true },
         cwd,
-      ),
+      }),
     )
     return parseCodexRateLimits(result, this.now().toISOString())
   }
@@ -95,8 +92,8 @@ export class CliLimitReaders implements LimitReaders {
   }
 }
 
-export function codexCli(run: Exec): Promise<[string, string[]]> {
-  return execOk(run, 'npm', ['root', '-g'], 30_000).then(
+function codexCli(run: Exec): Promise<[string, string[]]> {
+  return execOk(run, ['npm', 'root', '-g'], 30_000).then(
     out => {
       const cli = join(out.trim(), '@openai', 'codex', 'bin', 'codex.js')
       return existsSync(cli) ? [process.execPath, [cli]] : ['codex', []]
@@ -105,14 +102,45 @@ export function codexCli(run: Exec): Promise<[string, string[]]> {
   )
 }
 
-export function codexRpc(
-  spawn: SpawnPiped,
-  command: string,
-  args: readonly string[],
-  method: string,
-  params: unknown,
-  cwd?: string,
-): Promise<unknown> {
+type RpcMessage = { id?: unknown; result?: unknown; error?: { message?: unknown } }
+
+function parseRpcLine(line: string): RpcMessage | null {
+  if (!line) return null
+  try {
+    return JSON.parse(line) as RpcMessage
+  } catch {
+    return null
+  }
+}
+
+function handleRpcMessage(
+  message: RpcMessage,
+  handlers: { method: string; params: unknown; send: (payload: unknown) => void; finish: (error: Error | null, value?: unknown) => void },
+): boolean {
+  if (message.error && (message.id === 1 || message.id === 2)) {
+    const reason = typeof message.error.message === 'string' ? message.error.message : JSON.stringify(message.error)
+    handlers.finish(new Error(`codex ${message.id === 1 ? 'initialize' : handlers.method}: ${reason}`))
+    return true
+  }
+  if (message.id === 1) {
+    handlers.send({ method: 'initialized' })
+    handlers.send({ id: 2, method: handlers.method, params: handlers.params })
+  } else if (message.id === 2) {
+    handlers.finish(null, message.result)
+    return true
+  }
+  return false
+}
+
+type CodexRpcCall = {
+  command: string
+  args: readonly string[]
+  method: string
+  params: unknown
+  cwd?: string
+}
+
+export function codexRpc(spawn: SpawnPiped, { command, args, method, params, cwd }: CodexRpcCall): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, cwd ? { cwd } : {})
     let buffer = ''
@@ -148,23 +176,8 @@ export function codexRpc(
       while ((newline = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, newline).trim()
         buffer = buffer.slice(newline + 1)
-        if (!line) continue
-        let message: { id?: unknown; result?: unknown; error?: { message?: unknown } }
-        try {
-          message = JSON.parse(line) as typeof message
-        } catch {
-          continue
-        }
-        if (message.error && (message.id === 1 || message.id === 2)) {
-          const reason = typeof message.error.message === 'string' ? message.error.message : JSON.stringify(message.error)
-          return finish(new Error(`codex ${message.id === 1 ? 'initialize' : method}: ${reason}`))
-        }
-        if (message.id === 1) {
-          send({ method: 'initialized' })
-          send({ id: 2, method, params })
-        } else if (message.id === 2) {
-          return finish(null, message.result)
-        }
+        const message = parseRpcLine(line)
+        if (message && handleRpcMessage(message, { method, params, send, finish })) return
       }
     })
 

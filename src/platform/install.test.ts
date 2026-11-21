@@ -222,7 +222,8 @@ describe('logon task', () => {
   it('registers through schtasks with UTF-16 XML and removes the file', async () => {
     let file = ''
     const run: Exec = async (_command, args) => {
-      file = args[args.indexOf('/XML') + 1]!
+      file = args[args.indexOf('/XML') + 1] ?? ''
+      expect(file).not.toBe('')
       const bytes = await readFile(file)
       expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xfe])
       expect(bytes.subarray(2).toString('utf16le')).toContain('<LogonTrigger>')

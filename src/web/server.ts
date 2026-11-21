@@ -29,7 +29,7 @@ export const DEFAULT_WEB_PORT = 18798
 const HEARTBEAT_MS = 25_000
 const SNAPSHOT_DELAY_MS = 50
 
-export type ChangeFeed = {
+type ChangeFeed = {
   readonly revision: number
   onChange(listener: () => void): () => void
 }
@@ -70,10 +70,10 @@ const ChoiceBody = z.object({
 })
 const RetryBody = z.object({ turnId: z.number().int(), settings: ChoiceBody.optional() })
 const WorkerMessageBody = z.object({ text: z.string().trim().min(1, 'text is required') })
-const PushDeviceBody = z.object({ endpoint: z.string().url().max(4096) })
+const PushDeviceBody = z.object({ endpoint: z.url().max(4096) })
 const PushSubscribeBody = z.object({
   subscription: z.object({
-    endpoint: z.string().url().max(4096),
+    endpoint: z.url().max(4096),
     keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
   }),
 })
@@ -144,107 +144,161 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     return result
   }
 
-  const route = async (
+  const routePush = async (
     req: IncomingMessage,
-    res: ServerResponse,
-    { login, local }: Extract<Identity, { ok: true }>,
-    path: string,
-  ): Promise<unknown> => {
+    method: string,
+    { path, login, local }: { path: string; login: string; local: boolean },
+  ) => {
+    if (local) throw new HttpError(403, 'Notifications require an allowed Tailscale login')
+    if (method === 'GET' && path === '/api/push') {
+      const endpoint = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('endpoint') ?? undefined
+      return push.status(login, endpoint)
+    }
+    if (method === 'POST' && path === '/api/push/subscribe') {
+      const { subscription } = await body(req, PushSubscribeBody)
+      await push.subscribe(login, subscription)
+      return push.status(login, subscription.endpoint)
+    }
+    if (method === 'POST' && path === '/api/push/unsubscribe') {
+      const { endpoint } = await body(req, PushDeviceBody)
+      await push.unsubscribe(login, endpoint)
+      return push.status(login, endpoint)
+    }
+    if (method === 'POST' && path === '/api/push/test') return push.test(login)
+    throw new HttpError(404, `no route ${method} ${path}`)
+  }
+
+  const routeOrchestrator = async (req: IncomingMessage, method: string, path: string): Promise<unknown> => {
+    if (method !== 'POST') throw new HttpError(404, `no route ${method} ${path}`)
+    switch (path) {
+      case '/api/orchestrator/stop':
+        return { stopped: await loop.stop() }
+      case '/api/orchestrator/send-now':
+        return { stopped: await loop.sendNow() }
+      case '/api/orchestrator/retry': {
+        const retry = await body(req, RetryBody)
+        const turn = orchestrator.retryTurn(retry.turnId, retry.settings)
+        loop.wake()
+        return turn
+      }
+      case '/api/orchestrator/settings':
+        return orchestrator.configure(await body(req, ChoiceBody))
+      default:
+        throw new HttpError(404, `no route ${method} ${path}`)
+    }
+  }
+
+  const routeWorker = async (req: IncomingMessage, method: string, match: RegExpExecArray): Promise<unknown> => {
+    const [, id = '', action] = match
+    switch (`${method} ${action ?? ''}`) {
+      case 'GET ':
+        return workers.detail(id)
+      case 'GET changes':
+        return workers.changes(id)
+      case 'GET activity':
+        return workers.activity(id)
+      case 'POST message':
+        return workers.message(id, (await body(req, WorkerMessageBody)).text)
+      case 'POST stop':
+        return workers.stop(id)
+      default:
+        throw new HttpError(404, `no route ${method} ${match[0]}`)
+    }
+  }
+
+  const routeCollection = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> => {
     const method = req.method ?? 'GET'
-    if (method === 'GET' && path === '/api/events') return openStream(res, login)
-    if (method === 'GET' && path === '/api/state') return snapshot(login)
-    if (method === 'POST' && path === '/api/shutdown') {
-      if (!local) throw new HttpError(403, 'Moxy can be stopped only from its own machine')
-      setImmediate(options.shutdown)
-      return { pid: process.pid }
-    }
-    if (path === '/api/push' || path.startsWith('/api/push/')) {
-      if (local) throw new HttpError(403, 'Notifications require an allowed Tailscale login')
-      if (method === 'GET' && path === '/api/push') {
-        const endpoint = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('endpoint') ?? undefined
-        return push.status(login, endpoint)
-      }
-      if (method === 'POST' && path === '/api/push/subscribe') {
-        const { subscription } = await body(req, PushSubscribeBody)
-        await push.subscribe(login, subscription)
-        return push.status(login, subscription.endpoint)
-      }
-      if (method === 'POST' && path === '/api/push/unsubscribe') {
-        const { endpoint } = await body(req, PushDeviceBody)
-        await push.unsubscribe(login, endpoint)
-        return push.status(login, endpoint)
-      }
-      if (method === 'POST' && path === '/api/push/test') return push.test(login)
-    }
-    if (method === 'POST' && path === '/api/settings') return settings.update(await body(req, MoxySettingsBody))
     const modelRoute = /^\/api\/models\/([\w-]+)$/.exec(path)
-    if (method === 'GET' && modelRoute) {
-      const engine = modelRoute[1]!
+    if (method === 'GET' && modelRoute?.[1]) {
+      const engine = modelRoute[1]
       if (!isEngine(engine)) throw new HttpError(400, `unknown engine ${engine}`)
       return models.get(engine)
     }
     const limitsRoute = /^\/api\/limits\/([\w-]+)\/refresh$/.exec(path)
     if (method === 'POST' && limitsRoute) {
-      const engine = LIMIT_ENGINES.find(engine => engine === limitsRoute[1])
+      const engine = LIMIT_ENGINES.find(entry => entry === limitsRoute[1])
       if (!engine) throw new HttpError(400, `limits are not supported for ${limitsRoute[1]}`)
       return limits.refresh([engine])
     }
-    if (method === 'POST' && path === '/api/messages') return postMessage(req)
-    if (method === 'POST' && path === '/api/uploads') return uploads.save(req)
     const upload = /^\/api\/uploads\/([\da-f-]+)$/.exec(path)?.[1]
     if (method === 'GET' && upload) {
       const attachment = await uploads.get(upload)
       if (!attachment) throw new HttpError(404, 'Attachment not found')
       return uploads.serve(res, attachment)
     }
-    if (method === 'POST' && path === '/api/orchestrator/stop') return { stopped: await loop.stop() }
-    if (method === 'POST' && path === '/api/orchestrator/send-now') return { stopped: await loop.sendNow() }
-    if (method === 'POST' && path === '/api/orchestrator/retry') {
-      const retry = await body(req, RetryBody)
-      const turn = orchestrator.retryTurn(retry.turnId, retry.settings)
-      loop.wake()
-      return turn
-    }
-    if (method === 'POST' && path === '/api/orchestrator/settings') return orchestrator.configure(await body(req, ChoiceBody))
-
     const task = /^\/api\/tasks\/([\w-]+)$/.exec(path)
     if (task && method === 'GET') return tasks.get(task[1] as string)
     const worker = /^\/api\/workers\/([\w-]+)(?:\/(changes|activity|message|stop))?$/.exec(path)
-    if (worker) {
-      const [, id = '', action] = worker
-      if (method === 'GET' && !action) return workers.detail(id)
-      if (method === 'GET' && action === 'changes') return workers.changes(id)
-      if (method === 'GET' && action === 'activity') return workers.activity(id)
-      if (method === 'POST' && action === 'message') return workers.message(id, (await body(req, WorkerMessageBody)).text)
-      if (method === 'POST' && action === 'stop') return workers.stop(id)
-    }
+    if (worker) return routeWorker(req, method, worker)
     throw new HttpError(404, `no route ${method} ${path}`)
+  }
+
+  const route = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    { login, local, path }: Extract<Identity, { ok: true }> & { path: string },
+  ): Promise<unknown> => {
+    const method = req.method ?? 'GET'
+    switch (`${method} ${path}`) {
+      case 'GET /api/events':
+        openStream(res, login)
+        return
+      case 'GET /api/state':
+        return snapshot(login)
+      case 'POST /api/shutdown':
+        if (!local) throw new HttpError(403, 'Moxy can be stopped only from its own machine')
+        setImmediate(options.shutdown)
+        return { pid: process.pid }
+      case 'POST /api/settings':
+        return settings.update(await body(req, MoxySettingsBody))
+      case 'POST /api/messages':
+        return postMessage(req)
+      case 'POST /api/uploads':
+        return uploads.save(req)
+    }
+    if (path === '/api/push' || path.startsWith('/api/push/')) return routePush(req, method, { path, login, local })
+    if (path.startsWith('/api/orchestrator/')) return routeOrchestrator(req, method, path)
+    return routeCollection(req, res, path)
+  }
+
+  const sendRouteFailure = (req: IncomingMessage, res: ServerResponse, { path, error }: { path: string; error: unknown }) => {
+    const failure = routeError(error, path)
+    if (!failure) console.error(`Moxy web ${req.method} ${path}: ${errorText(error)}`)
+    if (res.headersSent) return void res.destroy()
+    if (!req.complete) {
+      if (failure?.status === 408) res.setHeader('Connection', 'close')
+      req.resume()
+    }
+    sendJson(res, failure?.status ?? 500, { error: failure?.message ?? 'internal error' })
   }
 
   const server = await listenOnLoopback(options.port, async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
-    if (req.method === 'GET' && path === '/health') return sendJson(res, 200, { ok: true, app: 'moxy' })
+    if (req.method === 'GET' && path === '/health') {
+      sendJson(res, 200, { ok: true, app: 'moxy' })
+      return
+    }
     const who = identify(req.headers, options.allowedLogins, options.token)
-    if (!who.ok) return sendJson(res, who.status, { error: who.error })
+    if (!who.ok) {
+      sendJson(res, who.status, { error: who.error })
+      return
+    }
     const isUpload = req.method === 'POST' && path === '/api/uploads'
     const refused = await checkWrite(req, isUpload ? UPLOAD_TYPE : undefined)
-    if (refused) return sendJson(res, 403, { error: refused })
+    if (refused) {
+      sendJson(res, 403, { error: refused })
+      return
+    }
     if (!path.startsWith('/api/')) {
       if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, options.staticDir)
-      return sendJson(res, 404, { error: 'not found' })
+      sendJson(res, 404, { error: 'not found' })
+      return
     }
     try {
-      const result = await route(req, res, who, path)
+      const result = await route(req, res, { ...who, path })
       if (!res.headersSent) sendJson(res, 200, result ?? null)
     } catch (error) {
-      const failure = routeError(error, path)
-      if (!failure) console.error(`Moxy web ${req.method} ${path}: ${errorText(error)}`)
-      if (res.headersSent) return void res.destroy()
-      if (!req.complete) {
-        if (failure?.status === 408) res.setHeader('Connection', 'close')
-        req.resume()
-      }
-      sendJson(res, failure?.status ?? 500, { error: failure?.message ?? 'internal error' })
+      sendRouteFailure(req, res, { path, error })
     }
   })
   return {

@@ -10,18 +10,18 @@ async function mockNotifications(page: Page, permission: 'default' | 'denied' = 
       const probe = { prompts: 0, registrations: 0 }
       Object.defineProperty(window, 'notificationProbe', { value: probe })
       Object.defineProperty(window, 'Notification', {
-        value: class {
-          static get permission() {
+        value: {
+          get permission() {
             return permission
-          }
-          static async requestPermission() {
+          },
+          async requestPermission() {
             probe.prompts++
             permission = 'granted'
             return permission
-          }
+          },
         },
       })
-      Object.defineProperty(window, 'PushManager', { value: class {} })
+      Object.defineProperty(window, 'PushManager', { value: function PushManager() {} })
       let registered = false
       let subscription: PushSubscription | null = null
       const registration = {

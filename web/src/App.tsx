@@ -56,8 +56,8 @@ export function App() {
     [setDetailsOpen],
   )
   const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', learnPreview, onHistoryChange)
-  const taskListWidth = useColumnWidth('task-list', 264, 200, 420)
-  const detailsWidth = useColumnWidth('details', 400, 320, 640)
+  const taskListWidth = useColumnWidth('task-list', { initial: 264, min: 200, max: 420 })
+  const detailsWidth = useColumnWidth('details', { initial: 400, min: 320, max: 640 })
 
   useEffect(() => {
     if (!error) return
@@ -78,7 +78,10 @@ export function App() {
   }
   const back = () => {
     const worker = route.kind === 'worker' ? snapshot.workers.find(item => item.id === route.id) : undefined
-    if (worker?.taskId) return openRoute({ kind: 'task', id: worker.taskId })
+    if (worker?.taskId) {
+      openRoute({ kind: 'task', id: worker.taskId })
+      return
+    }
     setMobileTaskListOpen(true)
   }
   const detailsProps = {

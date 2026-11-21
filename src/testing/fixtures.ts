@@ -9,7 +9,7 @@ export async function waitUntil(done: () => boolean): Promise<void> {
 }
 
 export async function initRepo(repo: string, user: string): Promise<void> {
-  const git = (...args: string[]) => execOk(exec, 'git', ['-C', repo, ...args])
+  const git = (...args: string[]) => execOk(exec, ['git', '-C', repo, ...args])
   await git('init', '-q', '-b', 'main')
   await git('config', 'user.name', `Moxy ${user}`)
   await git('config', 'user.email', `${user.toLowerCase()}@moxy.invalid`)

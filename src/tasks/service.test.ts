@@ -49,7 +49,7 @@ async function setup(onCompleted?: (task: Task) => void) {
     ...services,
     work,
     taskStore: () => new TaskStore(database),
-    git: (...args: string[]) => execOk(exec, 'git', ['-C', repo, ...args]).then(out => out.trim()),
+    git: (...args: string[]) => execOk(exec, ['git', '-C', repo, ...args]).then(out => out.trim()),
     restart: () => {
       database.close()
       database = Database.open(path, MOXY_SCHEMA)
@@ -74,8 +74,8 @@ describe('Tasks', () => {
     const { repo, tasks, work, git } = await setup()
     const task = await tasks.create({ title: 'Deliver a change', folder: repo })
     const worker = await work(task.id, 'Change', { 'new.txt': 'new\n' })
-    await execOk(exec, 'git', ['-C', worker.cwd, 'add', '.'])
-    await execOk(exec, 'git', ['-C', worker.cwd, 'commit', '-qm', 'Worker change'])
+    await execOk(exec, ['git', '-C', worker.cwd, 'add', '.'])
+    await execOk(exec, ['git', '-C', worker.cwd, 'commit', '-qm', 'Worker change'])
     const revision = await git('rev-parse', String(worker.repo?.branch))
     const delivery = { status: 'completed' as const, revision, howToTry: 'Read new.txt' }
 
@@ -164,7 +164,7 @@ describe('Tasks', () => {
 
     const merged = await Promise.all([tasks.merge(one.id, oneWorker.id), tasks.merge(two.id, twoWorker.id)])
     expect(merged.map(merge => merge.status)).toEqual(['completed', 'completed'])
-    expect(merged[1]?.revision).toBe(await git('rev-parse', 'HEAD'))
+    expect(merged[1].revision).toBe(await git('rev-parse', 'HEAD'))
     expect((await git('ls-files')).split('\n').sort()).toEqual(['README.md', 'one.txt', 'two.txt'])
   })
 

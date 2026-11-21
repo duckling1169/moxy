@@ -39,7 +39,7 @@ export type Merge = {
 
 export type TurnStatus = 'in_progress' | 'completed' | 'failed' | 'cancelled'
 
-export type WorkerRepo = { root: string; branch: string; base: string; baseCommit: string }
+type WorkerRepo = { root: string; branch: string; base: string; baseCommit: string }
 
 export type Worker = {
   id: string

@@ -51,7 +51,7 @@ export class WorkerStore {
           worker.repo?.baseCommit ?? null,
           now(),
         )
-      this.insertTurn(worker.id, 1, worker, input)
+      this.insertTurn({ workerId: worker.id, number: 1 }, worker, input)
     })
     return this.mustGet(worker.id)
   }
@@ -61,7 +61,7 @@ export class WorkerStore {
       const worker = this.mustGet(workerId)
       if (worker.status === 'in_progress') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
       const number = worker.turnCount + 1
-      this.insertTurn(workerId, number, worker, input)
+      this.insertTurn({ workerId, number }, worker, input)
       return number
     })
   }
@@ -88,11 +88,11 @@ export class WorkerStore {
   }
 
   stopRunningTurn(workerId: string): TurnRef | null {
-    return this.endRunning('cancelled', null, 'AND worker_id = ?', workerId)[0] ?? null
+    return this.endRunning('cancelled', null, { workerId })[0] ?? null
   }
 
   interruptRunningTurns(reason: string): TurnRef[] {
-    return this.endRunning('cancelled', reason, '')
+    return this.endRunning('cancelled', reason)
   }
 
   get(id: string): Worker | null {
@@ -129,16 +129,18 @@ export class WorkerStore {
     return toTurn(row)
   }
 
-  private insertTurn(workerId: string, number: number, settings: Pick<Worker, 'model' | 'effort'>, input: string): void {
+  private insertTurn(ref: TurnRef, settings: Pick<Worker, 'model' | 'effort'>, input: string): void {
     this.database
       .prepare(
         `INSERT INTO worker_turns (worker_id, number, model, effort, input, status, started_at) VALUES (?, ?, ?, ?, ?, 'in_progress', ?)`,
       )
-      .run(workerId, number, settings.model, settings.effort, input, now())
+      .run(ref.workerId, ref.number, settings.model, settings.effort, input, now())
   }
 
-  private endRunning(status: EndedTurnStatus, error: string | null, condition: string, ...params: string[]): TurnRef[] {
+  private endRunning(status: EndedTurnStatus, error: string | null, filter?: { workerId: string }): TurnRef[] {
     return this.database.transaction(() => {
+      const condition = filter ? 'AND worker_id = ?' : ''
+      const params = filter ? [filter.workerId] : []
       const rows = this.database
         .prepare(
           `UPDATE worker_turns SET status = ?, error = ?, ended_at = ?

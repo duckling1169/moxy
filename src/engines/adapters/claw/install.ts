@@ -12,7 +12,7 @@ export const CLAW_RANGE = '>=7.23.4 <8'
 const CLAW_INSTALL_MS = 5 * 60_000
 
 async function clawFolder(run: Exec): Promise<string> {
-  const globalRoot = (await execOk(run, 'npm', ['root', '-g'], 30_000)).trim()
+  const globalRoot = (await execOk(run, ['npm', 'root', '-g'], 30_000)).trim()
   return join(globalRoot, ...CLAW_PACKAGE.split('/'))
 }
 
@@ -36,7 +36,7 @@ export async function installedClawVersion(run: Exec = exec): Promise<string | n
 }
 
 export async function installClaw(run: Exec = exec): Promise<string> {
-  await execOk(run, 'npm', ['install', '-g', `${CLAW_PACKAGE}@${CLAW_RANGE}`, '--no-fund', '--no-audit'], CLAW_INSTALL_MS)
+  await execOk(run, ['npm', 'install', '-g', `${CLAW_PACKAGE}@${CLAW_RANGE}`, '--no-fund', '--no-audit'], CLAW_INSTALL_MS)
   const version = await installedClawVersion(run)
   if (!version) throw new Error(`npm installed ${CLAW_PACKAGE}, but Moxy cannot find it in npm's global folder`)
   assertSupportedClaw(version)

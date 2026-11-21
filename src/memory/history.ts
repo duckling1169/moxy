@@ -1,7 +1,7 @@
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 
-export type HistoryRole = 'user' | 'orchestrator'
+type HistoryRole = 'user' | 'orchestrator'
 export type HistorySearchInput = { words: string; since?: string; until?: string; limit?: number }
 export type HistoryHit = { ref: string; at: string; role: HistoryRole; snippet: string }
 export type HistoryReadInput = { ref: string; around?: number }

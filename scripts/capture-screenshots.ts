@@ -52,12 +52,17 @@ const composite = await mobile.evaluate(
           }),
       ),
     )
+    const first = loaded[0]
+    if (!first) throw new Error('Expected at least one screenshot')
     const canvas = document.createElement('canvas')
-    canvas.width = loaded[0]!.width * loaded.length
-    canvas.height = loaded[0]!.height
-    const context = canvas.getContext('2d')!
+    canvas.width = first.width * loaded.length
+    canvas.height = first.height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('2d canvas context unavailable')
     loaded.forEach((img, index) => context.drawImage(img, index * img.width, 0))
-    return canvas.toDataURL('image/png').split(',')[1]!
+    const encoded = canvas.toDataURL('image/png').split(',')[1]
+    if (!encoded) throw new Error('Failed to encode composite screenshot')
+    return encoded
   },
   [conversation, tasks, inspector].map(buffer => buffer.toString('base64')),
 )

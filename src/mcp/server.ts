@@ -14,11 +14,15 @@ export type McpServerOptions = { tools: OrchestratorToolsDeps; token: string; po
 
 export function startMcpServer(options: McpServerOptions): Promise<LoopbackServer> {
   return listenOnLoopback(options.port, async (req, res) => {
-    if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== '/mcp') return sendJson(res, 404, { error: 'not found' })
+    if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== '/mcp') {
+      sendJson(res, 404, { error: 'not found' })
+      return
+    }
     if (refuseUnlessLocal(req, res, options.token)) return
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST')
-      return sendJson(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null })
+      sendJson(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null })
+      return
     }
     let body: unknown
     try {
@@ -27,7 +31,8 @@ export function startMcpServer(options: McpServerOptions): Promise<LoopbackServe
       if (!(error instanceof HttpError)) throw error
       res.setHeader('Connection', 'close')
       req.resume()
-      return sendJson(res, error.status, { error: error.message })
+      sendJson(res, error.status, { error: error.message })
+      return
     }
     const server = createOrchestratorMcpServer(options.tools, options.version)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

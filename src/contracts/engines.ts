@@ -1,6 +1,6 @@
-export type AdapterKind = 'acp' | 'claw'
-export type AdapterSpec = { kind: AdapterKind; id: string }
-export type PermissionMode = 'auto' | 'full'
+type AdapterKind = 'acp' | 'claw'
+type AdapterSpec = { kind: AdapterKind; id: string }
+type PermissionMode = 'auto' | 'full'
 
 export type EngineSpec = {
   name: string

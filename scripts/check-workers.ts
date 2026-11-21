@@ -94,7 +94,7 @@ async function check(engine: Engine, workers: Workers, models: ModelCatalog): Pr
     const committed = facts?.lastCommit?.subject === 'Permission check' && facts.commitsAhead > 0
     if (!committed) result.notes.push(`no "Permission check" commit on the worker's branch (last: ${facts?.lastCommit?.subject ?? 'none'})`)
     const committedFiles = committed
-      ? (await execOk(exec, 'git', ['-C', worker.cwd, 'ls-tree', '--name-only', 'HEAD', '--', 'check.txt', 'terminal.txt'])).split(/\r?\n/)
+      ? (await execOk(exec, ['git', '-C', worker.cwd, 'ls-tree', '--name-only', 'HEAD', '--', 'check.txt', 'terminal.txt'])).split(/\r?\n/)
       : []
     const wroteFiles = committedFiles.includes('check.txt') && committedFiles.includes('terminal.txt')
     if (committed) {

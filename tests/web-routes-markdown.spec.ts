@@ -79,7 +79,10 @@ test('markdown tables pad columns, respect GFM alignment and scroll inside narro
   await expect(table).toBeVisible()
 
   const geometry = await table.evaluate(node => {
-    const wrapper = node.parentElement!
+    const wrapper = node.parentElement
+    const thead = node.querySelector('thead')
+    const tbody = node.querySelector('tbody')
+    if (!wrapper || !thead || !tbody) throw new Error('Expected wrapped markdown table')
     const rows = [...node.querySelectorAll('tr')].map(row =>
       [...row.querySelectorAll('th, td')].map(cell => {
         const range = document.createRange()
@@ -88,7 +91,7 @@ test('markdown tables pad columns, respect GFM alignment and scroll inside narro
         const box = cell.getBoundingClientRect()
         const style = getComputedStyle(cell)
         return {
-          text: cell.textContent?.trim() ?? '',
+          text: cell.textContent.trim(),
           left: box.left,
           right: box.right,
           textLeft: textRect.left,
@@ -103,8 +106,8 @@ test('markdown tables pad columns, respect GFM alignment and scroll inside narro
     )
     return {
       rows,
-      headBg: getComputedStyle(node.querySelector('thead')!).backgroundColor,
-      bodyBg: getComputedStyle(node.querySelector('tbody')!).backgroundColor,
+      headBg: getComputedStyle(thead).backgroundColor,
+      bodyBg: getComputedStyle(tbody).backgroundColor,
       wrapperOverflowX: getComputedStyle(wrapper).overflowX,
       wrapperScrollWidth: wrapper.scrollWidth,
       wrapperClientWidth: wrapper.clientWidth,
@@ -114,25 +117,24 @@ test('markdown tables pad columns, respect GFM alignment and scroll inside narro
 
   expect(geometry.rows).toHaveLength(3)
   for (const row of geometry.rows) {
-    for (let index = 0; index < row.length; index++) {
-      const cell = row[index]!
+    for (const [index, cell] of row.entries()) {
       expect(cell.paddingLeft).toBeGreaterThanOrEqual(8)
       expect(cell.paddingRight).toBeGreaterThanOrEqual(8)
-      if (index > 0) {
-        const previous = row[index - 1]!
+      const previous = index > 0 ? row[index - 1] : undefined
+      if (previous) {
         expect(previous.right).toBeLessThanOrEqual(cell.left + 0.5)
         expect(previous.textRight).toBeLessThan(cell.textLeft - 8)
       }
     }
   }
   const [header, firstBody] = geometry.rows
-  expect(header![0]!.fontWeight).toBeGreaterThanOrEqual(600)
-  expect(header![0]!.borderBottomWidth).toBeGreaterThan(0)
+  expect(header?.[0]?.fontWeight).toBeGreaterThanOrEqual(600)
+  expect(header?.[0]?.borderBottomWidth).toBeGreaterThan(0)
   expect(geometry.headBg).not.toBe(geometry.bodyBg)
-  expect(firstBody![0]!.textAlign).toBe('left')
-  expect(firstBody![1]!.textAlign).toBe('center')
-  expect(firstBody![2]!.textAlign).toBe('right')
-  expect(firstBody![3]!.textAlign).toBe('right')
+  expect(firstBody?.[0]?.textAlign).toBe('left')
+  expect(firstBody?.[1]?.textAlign).toBe('center')
+  expect(firstBody?.[2]?.textAlign).toBe('right')
+  expect(firstBody?.[3]?.textAlign).toBe('right')
   expect(geometry.wrapperOverflowX).toBe('auto')
   expect(geometry.docOverflow).toBe(0)
   if (isMobile(page)) {

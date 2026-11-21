@@ -5,7 +5,7 @@ import { hasBearer, isLoopbackHost } from '../shared/http.js'
 
 export type Identity = { ok: true; login: string; local: boolean } | { ok: false; status: 401 | 403; error: string }
 
-export const LOCAL_LOGIN = 'local'
+const LOCAL_LOGIN = 'local'
 
 export function identify(headers: IncomingHttpHeaders, allowedLogins: readonly string[], localToken: string): Identity {
   // Any process that reaches loopback can supply the Tailscale identity header.

@@ -22,11 +22,11 @@ export type NotificationState =
   | { kind: 'blocked' }
   | { kind: 'on' | 'off' | 'renew'; publicKey: string; devices: number; endpoint: string | null }
 
-export function notificationBrowser(): NotificationBrowser {
+function notificationBrowser(): NotificationBrowser {
   return {
     secure: window.isSecureContext,
     supported: 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator,
-    appleMobile: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    appleMobile: /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
     standalone: window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
     permission: () => Notification.permission,
     requestPermission: () => Notification.requestPermission(),
@@ -50,14 +50,14 @@ export function notificationBrowser(): NotificationBrowser {
 }
 
 export function notificationProblem(browser: NotificationBrowser): string | null {
-  if ((import.meta as ImportMeta & { env?: { MODE?: string } }).env?.MODE === 'sandbox') return 'Notifications are unavailable in Preview.'
+  if ((import.meta as { env?: { MODE?: string } }).env?.MODE === 'sandbox') return 'Notifications are unavailable in Preview.'
   if (!browser.secure) return 'Open Moxy through its HTTPS tailnet address to receive notifications.'
   if (browser.appleMobile && !browser.standalone)
     return 'On iPhone and iPad, use Share → Add to Home Screen, then open Moxy from your Home Screen.'
   return browser.supported ? null : 'This browser cannot receive push notifications.'
 }
 
-export function sameNotificationKey(subscription: PushSubscription, publicKey: string): boolean {
+function sameNotificationKey(subscription: PushSubscription, publicKey: string): boolean {
   const key = subscription.options.applicationServerKey
   if (!key) return false
   try {
@@ -76,8 +76,11 @@ export async function readNotificationState(api: NotificationApi, browser = noti
   const subscription = await (await browser.getRegistration())?.pushManager.getSubscription()
   const info = await api.pushInfo(subscription?.endpoint)
   const sameKey = subscription ? sameNotificationKey(subscription, info.publicKey) : false
+  let kind: 'on' | 'off' | 'renew' = 'off'
+  if (subscription && !sameKey) kind = 'renew'
+  else if (subscription && info.subscribed && browser.permission() === 'granted') kind = 'on'
   return {
-    kind: subscription && !sameKey ? 'renew' : subscription && info.subscribed && browser.permission() === 'granted' ? 'on' : 'off',
+    kind,
     publicKey: info.publicKey,
     devices: info.devices,
     endpoint: subscription?.endpoint ?? null,

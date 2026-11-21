@@ -69,11 +69,11 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
 
 test('preview assets and deep links are prefix safe with connection blocking CSP', async ({ page, request }) => {
   const response = await page.goto('/preview/index.html?preview=learn&task=sample-task')
-  expect(response!.status()).toBe(200)
+  expect(response?.status()).toBe(200)
   await expect(page.getByText('Review a sample feature on your phone.')).toBeVisible()
   const assets = await page
     .locator('script[src],link[href]')
-    .evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? node.getAttribute('href')!))
+    .evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? node.getAttribute('href') ?? ''))
   for (const asset of assets) {
     expect(asset).toMatch(/^\/preview\/assets\//)
     expect((await request.get(asset)).status()).toBe(200)

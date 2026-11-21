@@ -13,7 +13,7 @@ const CLAUDE_MODELS: ModelOption[] = [
   { id: 'opus', efforts: CLAUDE_EFFORTS },
   { id: 'sonnet', efforts: CLAUDE_EFFORTS },
   { id: 'haiku', efforts: [] },
-].map(({ id, efforts }) => ({ id, label: id[0]!.toUpperCase() + id.slice(1), efforts, isDefault: false }))
+].map(({ id, efforts }) => ({ id, label: id.slice(0, 1).toUpperCase() + id.slice(1), efforts, isDefault: false }))
 
 export type ModelCatalogOptions = {
   installed?: (engine: Engine) => boolean
@@ -55,7 +55,9 @@ export class ModelCatalog {
   private async read(engine: Engine): Promise<EngineModels> {
     try {
       if (!this.installed(engine)) throw new Error(engineUnavailable(engine))
-      const models = isAcpEngine(engine) ? await this.probe(engine) : engine === 'claude' ? CLAUDE_MODELS : []
+      let models: ModelOption[] = []
+      if (isAcpEngine(engine)) models = await this.probe(engine)
+      else if (engine === 'claude') models = CLAUDE_MODELS
       return { engine, models, error: null }
     } catch (error) {
       return { engine, models: [], error: errorText(error) }

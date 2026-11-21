@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url)
 const BRIDGE_AUTHORIZATION_ENV = 'MOXY_AUTHORIZATION'
 const STOP_GRACE_MS = 3000
 
-export function mcpRemoteBridge(mcp: McpEndpoint): McpServer {
+function mcpRemoteBridge(mcp: McpEndpoint): McpServer {
   return {
     name: MOXY_MCP_NAME,
     command: process.execPath,
@@ -124,12 +124,16 @@ export class AcpAdapter implements Adapter {
     const init = await peer.request('initialize', { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
     const mcpServers = options.mcp ? [moxyServer(options.mcp, init.agentCapabilities?.mcpCapabilities?.http === true)] : []
     const takesSystemPrompt = Boolean(init.agentCapabilities?.sessionCapabilities?.systemPrompt)
-    const opened = await openSession(peer, nativeSessionId, options, mcpServers, {
-      load: init.agentCapabilities?.loadSession === true,
-      systemPrompt: takesSystemPrompt,
+    const opened = await openSession(peer, options, {
+      nativeSessionId,
+      mcpServers,
+      can: {
+        load: init.agentCapabilities?.loadSession === true,
+        systemPrompt: takesSystemPrompt,
+      },
     })
     await configureMode(peer, opened, options.engine)
-    await configure(peer, opened.sessionId, opened.configOptions, options)
+    await configure(peer, opened, options)
     return { ...opened, takesSystemPrompt }
   }
 }
@@ -244,10 +248,12 @@ type OpenedSession = { sessionId: string; configOptions: SessionConfigOption[]; 
 
 async function openSession(
   peer: ClientContext,
-  nativeSessionId: string | null,
   options: SessionOptions,
-  mcpServers: McpServer[],
-  can: { load: boolean; systemPrompt: boolean },
+  {
+    nativeSessionId,
+    mcpServers,
+    can,
+  }: { nativeSessionId: string | null; mcpServers: McpServer[]; can: { load: boolean; systemPrompt: boolean } },
 ): Promise<OpenedSession> {
   const systemPrompt: SystemPrompt | undefined =
     can.systemPrompt && options.systemPrompt ? { mode: 'append', content: [{ type: 'text', text: options.systemPrompt }] } : undefined
@@ -291,13 +297,14 @@ function fullAccessMode(id: string): boolean {
   return ['agentfullaccess', 'fullaccess', 'dangerfullaccess', 'bypasspermissions'].includes(id.toLowerCase().replace(/[^a-z0-9]/g, ''))
 }
 
-async function configure(peer: ClientContext, sessionId: string, options: SessionConfigOption[], request: SessionOptions): Promise<void> {
+async function configure(peer: ClientContext, opened: OpenedSession, request: SessionOptions): Promise<void> {
+  let options = opened.configOptions
   const choose = async (category: string, value: string | null | undefined) => {
     const option = options.find(candidate => candidate.category === category && candidate.type === 'select')
     if (!value || !option || option.type !== 'select' || option.currentValue === value) return
     const values = option.options.flatMap(choice => ('options' in choice ? choice.options : [choice])).map(choice => choice.value)
     if (!values.includes(value)) throw new Error(`${request.engine} has no ${category} "${value}"; it offers ${values.join(', ')}`)
-    options = (await peer.request('session/set_config_option', { sessionId, configId: option.id, value })).configOptions
+    options = (await peer.request('session/set_config_option', { sessionId: opened.sessionId, configId: option.id, value })).configOptions
   }
   await choose('model', request.model)
   await choose('thought_level', request.effort)

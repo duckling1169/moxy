@@ -24,11 +24,12 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
   await expect
     .poll(() =>
-      hub.evaluate(
-        element =>
-          element.querySelector('circle:last-of-type')!.getBoundingClientRect().width /
-          element.closest('svg')!.querySelector('[data-node="tcp"] circle:last-of-type')!.getBoundingClientRect().width,
-      ),
+      hub.evaluate(element => {
+        const hubCircle = element.querySelector('circle:last-of-type')
+        const tcpCircle = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')
+        if (!hubCircle || !tcpCircle) return 0
+        return hubCircle.getBoundingClientRect().width / tcpCircle.getBoundingClientRect().width
+      }),
     )
     .toBeGreaterThan(4)
   await expect(hub.locator('text')).toBeVisible()
@@ -105,12 +106,14 @@ test('split drags and panes hide, restore and persist', async ({ page }) => {
   const pane = page.getByRole('region', { name: 'Learn preview' })
   const divider = pane.getByRole('separator', { name: 'Resize map' })
   const before = Number(await divider.getAttribute('aria-valuenow'))
-  const box = (await divider.boundingBox())!
+  const box = await divider.boundingBox()
+  if (!box) throw new Error('Expected divider bounding box')
   await divider.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientY: box.y, clientX: box.x })
   await divider.dispatchEvent('pointermove', { pointerId: 1, clientY: box.y - 60, clientX: box.x })
   await divider.dispatchEvent('pointerup', { pointerId: 1 })
   expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(before)
   const resized = await divider.getAttribute('aria-valuenow')
+  if (resized === null) throw new Error('Expected aria-valuenow after resize')
   await page.getByRole('banner').getByRole('button', { name: 'Hide chat' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeHidden()
   await page.screenshot({ path: `test-results/learn-chat-hidden-${test.info().project.name}.png` })
@@ -118,7 +121,7 @@ test('split drags and panes hide, restore and persist', async ({ page }) => {
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page.getByRole('banner').getByRole('button', { name: 'Show chat' })).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Show chat' }).click()
-  await expect(divider).toHaveAttribute('aria-valuenow', resized!)
+  await expect(divider).toHaveAttribute('aria-valuenow', resized)
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('region', { name: 'Topic graph' })).toBeHidden()
   await page.screenshot({ path: `test-results/learn-map-hidden-${test.info().project.name}.png` })
@@ -163,28 +166,28 @@ test('graph search dims misses and mouse and touch gestures move the map', async
   await expect(python).toHaveAttribute('opacity', '1')
   await expect(math).toHaveAttribute('opacity', '0.14')
   await pane.getByRole('searchbox').fill('')
-  const before = await map.getAttribute('transform')
+  const before = (await map.getAttribute('transform')) ?? ''
   await svg.dispatchEvent('wheel', { deltaY: -200, clientX: 200, clientY: 200 })
-  await expect(map).not.toHaveAttribute('transform', before!)
-  const nodeBefore = await python.getAttribute('transform')
+  await expect(map).not.toHaveAttribute('transform', before)
+  const nodeBefore = (await python.getAttribute('transform')) ?? ''
   const pointerType = testInfo.project.name === 'mobile' ? 'touch' : 'mouse'
   await python.dispatchEvent('pointerdown', { pointerId: 1, pointerType, button: 0, clientX: 200, clientY: 200 })
   await svg.dispatchEvent('pointermove', { pointerId: 1, pointerType, clientX: 240, clientY: 220 })
   await svg.dispatchEvent('pointerup', { pointerId: 1, pointerType })
-  await expect(python).not.toHaveAttribute('transform', nodeBefore!)
+  await expect(python).not.toHaveAttribute('transform', nodeBefore)
   await expect(pane.getByPlaceholder('What do you want to learn about?')).toBeVisible()
-  const zoomed = await map.getAttribute('transform')
+  const zoomed = (await map.getAttribute('transform')) ?? ''
   await svg.dispatchEvent('pointerdown', { pointerId: 2, pointerType, button: 0, clientX: 100, clientY: 100 })
   await svg.dispatchEvent('pointermove', { pointerId: 2, pointerType, clientX: 130, clientY: 130 })
   await svg.dispatchEvent('pointerup', { pointerId: 2, pointerType })
-  await expect(map).not.toHaveAttribute('transform', zoomed!)
+  await expect(map).not.toHaveAttribute('transform', zoomed)
   await svg.dispatchEvent('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 })
   await svg.dispatchEvent('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 200, clientY: 100 })
-  const panned = await map.getAttribute('transform')
+  const panned = (await map.getAttribute('transform')) ?? ''
   await svg.dispatchEvent('pointermove', { pointerId: 4, pointerType: 'touch', clientX: 250, clientY: 100 })
   await svg.dispatchEvent('pointerup', { pointerId: 3 })
   await svg.dispatchEvent('pointerup', { pointerId: 4 })
-  await expect(map).not.toHaveAttribute('transform', panned!)
+  await expect(map).not.toHaveAttribute('transform', panned)
 })
 
 test('Moxy home clears the previously selected details', async ({ page }, testInfo) => {

@@ -41,7 +41,9 @@ export function Header({
   const reconnecting = connection === 'reconnecting'
   const learning = route.kind === 'learn'
   const canShowDetails = route.kind === 'task' || route.kind === 'worker'
-  const hostTip = offline ? `${host} is offline` : reconnecting ? `Reconnecting to ${host}` : host
+  let hostTip = host
+  if (offline) hostTip = `${host} is offline`
+  else if (reconnecting) hostTip = `Reconnecting to ${host}`
   const taskListToggle = (
     <PanelToggle className="max-md:hidden" label={taskListOpen ? 'Hide tasks' : 'Show tasks'} on={taskListOpen} onClick={onToggleTaskList}>
       {side === 'left' ? <PanelLeft /> : <PanelRight />}

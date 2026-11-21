@@ -5,7 +5,7 @@ import type { Exec } from '../shared/exec.js'
 
 const ELEVATED_LEVELS = ['S-1-16-12288', 'S-1-16-16384']
 
-export async function isElevated(run: Exec = defaultExec, platform: NodeJS.Platform = process.platform): Promise<boolean> {
+async function isElevated(run: Exec = defaultExec, platform: NodeJS.Platform = process.platform): Promise<boolean> {
   if (platform !== 'win32') return process.getuid?.() === 0
   const whoami = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe')
   const out = await run(whoami, ['/groups'], { timeoutMs: 15_000 })

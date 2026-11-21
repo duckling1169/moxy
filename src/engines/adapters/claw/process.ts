@@ -55,17 +55,21 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
     return this.child !== null && this.child.exitCode === null && this.child.signalCode === null
   }
 
+  private isStopping(): boolean {
+    return this.stopping
+  }
+
   async start(reconcile?: (version: string) => Promise<void>): Promise<{ version: string }> {
     if (this.running) throw new Error('Claw is already running')
     this.stopping = false
     const existing = await this.options.client.health(1000)
     if (existing) {
-      const pid = reconcile && (await this.recoveryPid())
+      const pid = reconcile ? await this.recoveryPid() : null
       if (!pid || !reconcile) throw new Error(`port ${this.options.port} already answers as Claw; stop that server first`)
       await reconcile(existing.version)
       await this.stopRecovered(pid)
     }
-    if (this.stopping) throw new Error('Claw start was stopped')
+    if (this.isStopping()) throw new Error('Claw start was stopped')
     rotateIfLarge(this.options.logFile)
     const child = this.spawn()
     this.child = child
@@ -103,14 +107,16 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
     this.clearTimers()
     const child = this.child
     if (!child || !this.running || child.pid === undefined) return
-    const exited = Promise.withResolvers<void>()
-    const onExit = () => exited.resolve()
-    child.once('exit', onExit)
+    let resolveExit = () => {}
+    const exited = new Promise<void>(resolve => {
+      resolveExit = resolve
+    })
+    child.once('exit', resolveExit)
     try {
-      await this.stopTree(child.pid, exited.promise)
+      await this.stopTree(child.pid, exited)
       await rm(this.pidFile, { force: true })
     } finally {
-      child.off('exit', onExit)
+      child.off('exit', resolveExit)
       child.unref()
     }
   }
@@ -165,7 +171,7 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
     const grace = Math.floor(timeout / 2)
     const run = this.options.exec ?? defaultExec
     const attempt = (signal: 'SIGTERM' | 'SIGKILL', ms: number) =>
-      settlesWithin(Promise.race([exited, killTree(pid, run, signal, ms).then(() => exited)]), ms)
+      settlesWithin(Promise.race([exited, killTree(pid, run, { signal, timeoutMs: ms }).then(() => exited)]), ms)
     if (!(await attempt('SIGTERM', grace)) && !(await attempt('SIGKILL', timeout - grace))) {
       throw new Error(`Claw did not exit within ${timeout} ms (PID ${pid})`)
     }
@@ -174,12 +180,12 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
   private async waitForHealth(child: ChildProcess): Promise<{ version: string }> {
     const timeoutMs = this.options.healthTimeoutMs ?? 30_000
     const deadline = Date.now() + timeoutMs
-    while (this.child === child && !this.stopping && Date.now() < deadline) {
+    while (this.child === child && !this.isStopping() && Date.now() < deadline) {
       const health = await this.options.client.health(1000)
-      if (health && this.child === child && !this.stopping) return health
+      if (health && this.child === child && !this.isStopping()) return health
       await sleep(250)
     }
-    if (this.child === child && !this.stopping) await this.stop()
+    if (this.child === child && !this.isStopping()) await this.stop()
     throw new Error(`Claw did not answer /health within ${timeoutMs} ms`)
   }
 
@@ -206,7 +212,7 @@ export class ClawProcess extends EventEmitter<ClawProcessEvents> {
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null
       if (this.stopping) return
-      this.start().catch(error => {
+      this.start().catch((error: unknown) => {
         this.emit('restartFailed', error as Error)
         this.onExit(null, null)
       })
@@ -223,7 +229,11 @@ function processExists(pid: number): boolean {
   }
 }
 
-async function killTree(pid: number, run: Exec, signal: 'SIGTERM' | 'SIGKILL', timeoutMs: number): Promise<void> {
+async function killTree(
+  pid: number,
+  run: Exec,
+  { signal, timeoutMs }: { signal: 'SIGTERM' | 'SIGKILL'; timeoutMs: number },
+): Promise<void> {
   if (process.platform === 'win32') {
     await run('taskkill', ['/PID', String(pid), '/T', '/F'], { timeoutMs }).catch(() => undefined)
     return
