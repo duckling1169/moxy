@@ -1,0 +1,130 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { expect, it, onTestFinished, vi } from 'vitest'
+
+import type { Task, Turn, WorktreeDiff } from '../contracts/api.js'
+import { userMessage } from '../moxy/store.js'
+import { startTestMoxy } from '../testing/test-moxy.js'
+import { WorkerStore } from '../workers/store.js'
+import { createLeaderMcpServer } from './tools.js'
+
+type Acknowledgement = Pick<Task, 'id' | 'title' | 'status' | 'revision'> & { changed: string[] }
+type ToolReplies = {
+  task_create: Acknowledgement
+  task_update: Acknowledgement
+  ready: Acknowledgement
+  reopen: Acknowledgement
+  task_get: { task: Task }
+  result: { turns: Turn[]; diff: WorktreeDiff | null; omittedTurns: string | null }
+  workers: { workers: { id: string }[]; omitted: string | null }
+  tasks: Task[]
+}
+
+async function setup() {
+  const moxy = await startTestMoxy()
+  const server = createLeaderMcpServer({ ...moxy, models: { get: async () => ({ engine: 'codex', models: [], error: null }) } }, 'test')
+  const client = new Client({ name: 'test', version: '1' })
+  const [local, remote] = InMemoryTransport.createLinkedPair()
+  await server.connect(remote)
+  await client.connect(local)
+  onTestFinished(async () => {
+    await client.close()
+    await server.close()
+  })
+  const call = async <Name extends keyof ToolReplies>(name: Name, args: Record<string, unknown> = {}): Promise<ToolReplies[Name]> => {
+    const reply = await client.callTool({ name, arguments: args })
+    expect(reply.isError).not.toBe(true)
+    return JSON.parse((reply.content as { text: string }[])[0]!.text) as ToolReplies[Name]
+  }
+  return { ...moxy, call, client, store: new WorkerStore(moxy.database) }
+}
+
+it('acknowledges task mutations without echoing notes and preserves full task fields for retrieval', async () => {
+  const { call, tasks } = await setup()
+  const long = 'x'.repeat(10000)
+  const created = await call('task_create', { title: 'Task', plan: long })
+  expect(created).toMatchObject({ title: 'Task', status: 'working', revision: null, changed: ['title', 'plan'] })
+  expect(JSON.stringify(created).length).toBeLessThan(500)
+  const id = created.id
+  const updated = await call('task_update', { task_id: id, notes: long, testing: long })
+  expect(updated.changed).toEqual(['notes', 'testing'])
+  expect(updated).not.toHaveProperty('notes')
+  const detail = await call('task_get', { task_id: id })
+  for (const field of ['notes', 'plan', 'testing'] as const) {
+    expect(detail.task[field]).toContain('8000 characters omitted')
+    expect(detail.task[field]).toContain('full=true')
+  }
+  const full = await call('task_get', { task_id: id, full: true })
+  expect(full.task).toMatchObject({ plan: long, notes: long, testing: long })
+  expect(tasks.get(id).task.notes).toBe(long)
+  const ready = await call('ready', { task_id: id, how_to_try: long })
+  expect(ready).toMatchObject({ id, status: 'done', revision: null })
+  expect(JSON.stringify(ready).length).toBeLessThan(500)
+  const reopened = await call('reopen', { task_id: id, feedback: 'Keep going' })
+  expect(reopened).toMatchObject({ id, status: 'working', changed: ['status', 'notes'] })
+  expect(reopened).not.toHaveProperty('notes')
+  expect((await call('task_get', { task_id: id, full: true })).task.howToTry).toBe(long)
+})
+
+it('caps result text and diff, marks omitted turns and supports full and selected turn retrieval', async () => {
+  const { call, workers, store } = await setup()
+  const worker = store.create(
+    { id: 'worker', taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
+    'i'.repeat(10000),
+  )
+  store.endTurn({ workerId: worker.id, number: 1 }, { status: 'finished', output: 'o'.repeat(10000), error: null })
+  store.startTurn(worker.id, 'j'.repeat(10000))
+  store.endTurn({ workerId: worker.id, number: 2 }, { status: 'failed', output: 'p'.repeat(10000), error: 'e'.repeat(10000) })
+  const saved = await workers.result(worker.id)
+  const readResult = vi
+    .spyOn(workers, 'result')
+    .mockResolvedValue({ ...saved, diff: { files: [], patch: 'd'.repeat(20000), truncated: false } })
+  const result = await call('result', { worker_id: worker.id })
+  expect(result.turns).toHaveLength(1)
+  expect(result.omittedTurns).toContain('1 turn(s) omitted')
+  expect(result.omittedTurns).toContain('full=true')
+  expect(result.turns[0]?.output).toContain('6000 characters omitted')
+  expect(result.turns[0]?.error).toContain('full=true')
+  expect(result.diff?.patch).toContain('12000 characters omitted')
+  expect(result.diff?.truncated).toBe(true)
+  const full = await call('result', { worker_id: worker.id, full: true })
+  expect(readResult).toHaveBeenLastCalledWith(worker.id, { diff: true, fullDiff: true })
+  expect(full.turns).toEqual(saved.turns)
+  expect(full.diff?.patch).toBe('d'.repeat(20000))
+  expect((await call('result', { worker_id: worker.id, turn: 1, full: true })).turns).toEqual([saved.turns[0]])
+  expect(store.turn({ workerId: worker.id, number: 2 }).output).toBe('p'.repeat(10000))
+})
+
+it('pages recent workers with an explicit continuation and an active filter', async () => {
+  const { call, store } = await setup()
+  for (let n = 0; n < 25; n++) {
+    store.create(
+      { id: `w${n}`, taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
+      'Work',
+    )
+    if (n !== 24) store.endTurn({ workerId: `w${n}`, number: 1 }, { status: 'finished', output: 'Done', error: null })
+  }
+  const first = await call('workers')
+  expect(first.workers).toHaveLength(20)
+  expect(first.omitted).toContain('5 worker(s) omitted')
+  expect(first.omitted).toContain('offset=20')
+  const rest = await call('workers', { offset: 20 })
+  expect(rest.workers).toHaveLength(5)
+  expect(new Set([...first.workers, ...rest.workers].map(worker => worker.id)).size).toBe(25)
+  expect((await call('workers', { active: true })).workers.map((worker: { id: string }) => worker.id)).toEqual(['w24'])
+})
+
+it('accounts for serialized MCP responses including failures during a leader turn', async () => {
+  const { call, client, conversation } = await setup()
+  conversation.receive(userMessage('Work', 'test'))
+  const turn = conversation.beginTurn()!
+  await call('tasks')
+  const before = conversation.leader().sessionChars
+  expect(before).toBeGreaterThan(0)
+  expect((await client.callTool({ name: 'task_get', arguments: { task_id: 'missing' } })).isError).toBe(true)
+  expect(conversation.leader().sessionChars).toBeGreaterThan(before)
+  conversation.endTurn(turn.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
+  const ended = conversation.leader().sessionChars
+  await call('tasks')
+  expect(conversation.leader().sessionChars).toBe(ended)
+})

@@ -44,7 +44,16 @@ export class ClawLeader implements LeaderRunner {
         timeoutMs: request.timeoutMs,
         ...(request.effort ? { effort: request.effort } : {}),
       })
-      return { output: replyText(sent), error: sent.error ?? null, nativeSessionId: sent.sessionId ?? null }
+      const status = await this.claw.status(running.name).catch(() => null)
+      const percent = status?.stats?.contextPercent
+      const context =
+        typeof percent === 'number' && Number.isFinite(percent) && percent > 0 && percent <= 100 ? { used: percent, limit: 100 } : undefined
+      return {
+        output: replyText(sent),
+        error: sent.error ?? null,
+        nativeSessionId: sent.sessionId ?? null,
+        ...(context ? { context } : {}),
+      }
     } catch (error) {
       return { output: '', error: errorText(error), nativeSessionId: null }
     } finally {

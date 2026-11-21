@@ -215,7 +215,9 @@ describe('startMoxy', () => {
         arguments: { task_id: task.id, engine: 'claude', prompt: 'More notes', model: 'haiku' },
       }),
     ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('is done; reopen it first') as unknown }] })
-    expect(await mcp.callTool({ name: 'workers', arguments: {} })).toMatchObject({ content: [{ type: 'text', text: '[]' }] })
+    expect(await mcp.callTool({ name: 'workers', arguments: {} })).toMatchObject({
+      content: [{ type: 'text', text: expect.stringContaining('"workers": []') as unknown }],
+    })
     await mcp.close()
   })
 

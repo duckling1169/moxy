@@ -15,6 +15,43 @@ async function setup() {
   return { database, conversation: new ConversationStore(database) }
 }
 
+it('prefers current official occupancy over the character fallback and falls back when usage is absent', async () => {
+  const { conversation } = await setup()
+  conversation.receive(userMessage('First', 'one'))
+  const first = conversation.beginTurn()!
+  conversation.endTurn(first.turn.id, {
+    status: 'finished',
+    output: 'Done',
+    error: null,
+    nativeSessionId: 'native',
+    inputChars: 128000,
+    context: { used: 10, limit: 100 },
+  })
+  conversation.receive(userMessage('Next', 'two'))
+  const second = conversation.beginTurn()!
+  expect(second.nativeSessionId).toBe('native')
+  conversation.endTurn(second.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
+  conversation.receive(userMessage('Again', 'three'))
+  expect(conversation.beginTurn()!.nativeSessionId).toBeNull()
+})
+
+it('counts observed tool traffic only for its running turn and rotates at the next boundary', async () => {
+  const { conversation } = await setup()
+  conversation.receive(userMessage('First', 'one'))
+  const first = conversation.beginTurn()!
+  conversation.recordToolTraffic(first.turn.id, 128000)
+  expect(conversation.runningTurn()?.id).toBe(first.turn.id)
+  conversation.endTurn(first.turn.id, { status: 'finished', output: 'Done', error: null, nativeSessionId: 'native' })
+  conversation.receive(userMessage('Next', 'two'))
+  const second = conversation.beginTurn()!
+  expect(second.nativeSessionId).toBeNull()
+  conversation.recordToolTraffic(first.turn.id, 128000)
+  expect(conversation.leader().sessionChars).toBe(0)
+  conversation.configure({ engine: 'codex', model: null, effort: null })
+  conversation.recordToolTraffic(second.turn.id, 128000)
+  expect(conversation.leader().sessionChars).toBe(0)
+})
+
 it('switches at the boundary and refuses to persist a late native session from the old engine', async () => {
   const { conversation } = await setup()
   conversation.receive(userMessage('First', 'one'))

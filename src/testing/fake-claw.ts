@@ -1,5 +1,5 @@
 import { waitUntil } from './fixtures.js'
-import type { ClawEvent, ClawSendResult, ClawSession, ClawSessions, StartSessionOptions } from '../runtime/claw/client.js'
+import type { ClawEvent, ClawSendResult, ClawSession, ClawSessions, ClawStatus, StartSessionOptions } from '../runtime/claw/client.js'
 
 type PendingTurn = { resolve: (result: ClawSendResult) => void; reject: (error: Error) => void }
 
@@ -36,6 +36,10 @@ export class FakeClaw implements ClawSessions {
 
   async listSessions(): Promise<ClawSession[]> {
     return [...this.sessions.values()].map(options => ({ name: options.name, cwd: options.cwd, created: '' }))
+  }
+
+  async status(): Promise<ClawStatus> {
+    return {}
   }
 
   answer(name: string, result: ClawSendResult): void {

@@ -92,7 +92,7 @@ export class Worktrees {
     return { commitsAhead, changedFiles, lastCommit }
   }
 
-  async diff(path: string, baseCommit: string): Promise<WorktreeDiff> {
+  async diff(path: string, baseCommit: string, options: { full?: boolean } = {}): Promise<WorktreeDiff> {
     const [tracked, untracked] = await Promise.all([
       this.git(path, [...DIFF, '--raw', '--find-renames', baseCommit, '--']),
       this.git(path, ['ls-files', '-z', '--others', '--exclude-standard']),
@@ -100,23 +100,24 @@ export class Worktrees {
     const changes = parseDiff(tracked)
     const patches = [changes.patch]
     for (const [index, file] of gitPaths(untracked).entries()) {
-      if (index >= MAX_NEW_FILES) {
+      if (!options.full && index >= MAX_NEW_FILES) {
         changes.files.push(skippedFile(file, `more than ${MAX_NEW_FILES} new files`))
         continue
       }
-      const added = await this.newFileDiff(path, file)
+      const added = await this.newFileDiff(path, file, options.full ?? false)
       changes.files.push(added.file)
       patches.push(added.patch)
     }
     const patch = patches.filter(Boolean).join('\n')
-    const truncated = patch.length > MAX_PATCH_CHARS
-    return { files: changes.files, patch: patch.slice(0, MAX_PATCH_CHARS), truncated }
+    const truncated = !options.full && patch.length > MAX_PATCH_CHARS
+    return { files: changes.files, patch: truncated ? patch.slice(0, MAX_PATCH_CHARS) : patch, truncated }
   }
 
-  private async newFileDiff(path: string, file: string): Promise<{ file: FileChange; patch: string }> {
+  private async newFileDiff(path: string, file: string, full: boolean): Promise<{ file: FileChange; patch: string }> {
     const info = await lstat(join(path, file)).catch(() => null)
     if (!info || !(info.isFile() || info.isSymbolicLink())) return { file: skippedFile(file, 'not a readable file'), patch: '' }
-    if (info.size > MAX_NEW_FILE_BYTES) return { file: skippedFile(file, `larger than ${MAX_NEW_FILE_BYTES / 1024} KiB`), patch: '' }
+    if (!full && info.size > MAX_NEW_FILE_BYTES)
+      return { file: skippedFile(file, `larger than ${MAX_NEW_FILE_BYTES / 1024} KiB`), patch: '' }
     const result = await git(this.run, path, [...DIFF, '--no-index', '--', '/dev/null', file])
     if (result.code !== 0 && result.code !== 1) throw new Error(`git diff --no-index ${file}: ${result.stderr.trim()}`)
     const { files, patch } = parseDiff(result.stdout)

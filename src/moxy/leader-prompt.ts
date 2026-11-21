@@ -42,6 +42,7 @@ ${skillSection(fileURLToPath(new URL('../../skills/', import.meta.url)))}
 
 # Commands
 ${PLAIN_COMMANDS_RULE}
+Keep long commands (tests, builds) to tails or summaries; read only needed files and diff sections.
 
 # Repositories
 ${repoSection(repoFolders, repos)}

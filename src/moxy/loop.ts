@@ -132,6 +132,7 @@ export class LeaderLoop {
         nativeSessionId: reply.nativeSessionId,
         recovery: reply.error ? recovery(reply.error) : null,
         context: reply.context,
+        toolChars: reply.toolChars,
         inputChars: message.length,
       }
     } catch (error) {

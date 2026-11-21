@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { McpServer, RequestPermissionOutcome, SessionConfigOption } from '@agentclientprotocol/sdk'
+import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk'
 
 import type { SpawnPiped } from '../exec.js'
 
@@ -20,6 +20,7 @@ export type FakeAcpOptions = {
   askPermission?: boolean
   hang?: boolean
   toolCallFirst?: boolean
+  toolUpdates?: SessionUpdate[]
   usageUpdates?: { used: number; size: number; sessionId?: string }[]
 }
 
@@ -128,6 +129,9 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
           })
         }
         const reply = options.reply ?? 'Done.'
+        for (const update of options.toolUpdates ?? []) {
+          await client.notify('session/update', { sessionId: params.sessionId, update })
+        }
         const half = Math.ceil(reply.length / 2)
         for (const part of [reply.slice(0, half), reply.slice(half)]) {
           await client.notify('session/update', {
