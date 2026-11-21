@@ -120,6 +120,7 @@ export function TopicGraph({
               x2={link.target.x}
               y2={link.target.y}
               stroke="currentColor"
+              vectorEffect="non-scaling-stroke"
               strokeWidth={link.related ? 0.6 : 0.9}
               opacity={
                 (query.trim() ? bright(link.source) || bright(link.target) : bright(link.source) && bright(link.target))
