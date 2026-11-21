@@ -165,8 +165,6 @@ class AcpSession implements AdapterSession {
   async prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
     const active: ActivePrompt = {
       output: '',
-      toolSizes: new Map(),
-      toolChars: 0,
       startsNewParagraph: false,
       ...(onUpdate ? { onUpdate } : {}),
     }
@@ -195,7 +193,6 @@ class AcpSession implements AdapterSession {
         error: stopError(response.stopReason),
         nativeSessionId: this.id,
         ...(active.context ? { context: active.context } : {}),
-        ...(active.toolChars ? { toolChars: active.toolChars } : {}),
       }
     } catch (error) {
       return {
@@ -204,7 +201,6 @@ class AcpSession implements AdapterSession {
         error: errorText(error),
         nativeSessionId: this.id,
         ...(active.context ? { context: active.context } : {}),
-        ...(active.toolChars ? { toolChars: active.toolChars } : {}),
       }
     } finally {
       this.inFlight = null

@@ -95,7 +95,6 @@ export class OrchestratorLoop {
 
   private async runTurn(turn: OrchestratorTurn, items: ReceivedItem[], nativeSessionId: string | null): Promise<void> {
     let ending: OrchestratorTurnEnding
-    let message = ''
     let session: AdapterSession | null = null
     const recovery = (error: string | null) =>
       recoveryFor({
@@ -139,7 +138,7 @@ export class OrchestratorLoop {
       this.session = session
       if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return
       const prefix = [instructions, session.loaded ? '' : freshContext].filter(Boolean).join('\n\n')
-      message = withContext(prefix, renderInbox(items))
+      const message = withContext(prefix, renderInbox(items))
       const reply = await session.prompt(message)
       ending = {
         status: reply.error ? 'failed' : 'completed',
@@ -148,8 +147,6 @@ export class OrchestratorLoop {
         nativeSessionId: reply.nativeSessionId,
         recovery: reply.error ? recovery(reply.error) : null,
         context: reply.context,
-        toolChars: reply.toolChars,
-        inputChars: message.length,
       }
     } catch (error) {
       if (this.isClosed()) return
@@ -159,7 +156,6 @@ export class OrchestratorLoop {
         error: errorText(error),
         recovery: recovery(errorText(error)),
         nativeSessionId: null,
-        inputChars: message.length,
       }
     } finally {
       this.session = null

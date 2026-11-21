@@ -5,11 +5,7 @@ export type McpEndpoint = { url: string; token: string }
 
 export type ContextUsage = { used: number; limit: number }
 
-export type SessionUpdate =
-  | { kind: 'text'; text: string }
-  | { kind: 'step'; step: WorkerStep }
-  | { kind: 'usage'; usage: ContextUsage }
-  | { kind: 'tool_chars'; chars: number }
+export type SessionUpdate = { kind: 'text'; text: string } | { kind: 'step'; step: WorkerStep } | { kind: 'usage'; usage: ContextUsage }
 
 export type SessionOptions = {
   engine: Engine
@@ -30,7 +26,6 @@ export type TurnResult = {
   error: string | null
   nativeSessionId: string | null
   context?: ContextUsage
-  toolChars?: number
 }
 
 export interface AdapterSession {

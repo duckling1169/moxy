@@ -80,25 +80,6 @@ it.each(['stop', 'close'] as const)('does not launch an orchestrator turn after 
   expect(adapter.records).toEqual([])
 })
 
-it('rotates after native tool traffic exhausts the fallback budget without reported occupancy', async () => {
-  const { conversation, loop, adapter, started, reply } = await setup()
-  conversation.receive(userMessage('Run checks', 'tools'))
-  loop.wake()
-  await started(1)
-  reply({ output: 'Done', error: null, nativeSessionId: 'native', toolChars: 128000 })
-  await loop.idle()
-  const firstPrompt = adapter.records[0]?.prompts[0]
-  if (firstPrompt === undefined) throw new Error('Expected initial prompt')
-  expect(conversation.orchestrator().sessionChars).toBe(firstPrompt.length + 4 + 128000)
-  conversation.receive(userMessage('Continue', 'next'))
-  loop.wake()
-  await started(2)
-  expect(adapter.records[1]?.resumeSessionId).toBeNull()
-  reply({ output: 'Done', error: null, nativeSessionId: 'fresh' })
-  await loop.idle()
-  await loop.close()
-})
-
 describe('ConversationStore', () => {
   it('drops a second item from the same source', async () => {
     const { conversation } = await setup()
