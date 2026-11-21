@@ -134,11 +134,11 @@ export class Workers {
     return this.store.mustGet(id)
   }
 
-  async result(id: string, options: { diff?: boolean } = {}): Promise<WorkerResult> {
+  async result(id: string, options: { diff?: boolean; fullDiff?: boolean } = {}): Promise<WorkerResult> {
     const { worker, turns } = this.detail(id)
     const repo = hasWorktreeFailure(turns) ? null : worker.repo
     const facts = repo ? await this.options.worktrees.facts(worker.cwd, repo.baseCommit) : null
-    const diff = repo && options.diff ? await this.options.worktrees.diff(worker.cwd, repo.baseCommit) : null
+    const diff = repo && options.diff ? await this.options.worktrees.diff(worker.cwd, repo.baseCommit, { full: options.fullDiff }) : null
     return { worker, turns, facts, diff }
   }
 

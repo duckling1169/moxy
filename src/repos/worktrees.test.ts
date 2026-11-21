@@ -35,4 +35,9 @@ it('reports complete file summaries with decoded paths even when the patch is cl
       { path: 'large.txt', status: 'added', added: null, removed: null, binary: null, skipped: 'larger than 256 KiB' },
     ]),
   )
+  const full = await worktrees.diff(root, base, { full: true })
+  expect(full.truncated).toBe(false)
+  expect(full.patch.length).toBeGreaterThan(200000)
+  expect(full.patch).toContain('diff --git a/large.txt b/large.txt')
+  expect(full.files.find(file => file.path === 'large.txt')?.skipped).toBeNull()
 })

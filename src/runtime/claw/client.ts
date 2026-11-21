@@ -33,10 +33,11 @@ export type ClawSendResult = {
 }
 
 export type ClawEvent = { time: string; type: string; content: string }
+export type ClawStatus = { stats?: { contextPercent?: number } }
 
 const HISTORY_LIMIT = 100
 
-export type ClawSessions = Pick<ClawClient, 'startSession' | 'sendMessage' | 'stopSession' | 'listSessions' | 'history'>
+export type ClawSessions = Pick<ClawClient, 'startSession' | 'sendMessage' | 'stopSession' | 'listSessions' | 'history' | 'status'>
 
 export function replyText(sent: ClawSendResult): string {
   const denied = sent.permissionDenials ?? []
@@ -125,6 +126,10 @@ export class ClawClient {
 
   async stopSession(name: string): Promise<void> {
     await this.post('/session/stop', { name })
+  }
+
+  async status(name: string): Promise<ClawStatus> {
+    return this.post<ClawStatus>('/session/status', { name }, 5000)
   }
 
   async history(name: string): Promise<ClawEvent[]> {

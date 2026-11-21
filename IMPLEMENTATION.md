@@ -70,6 +70,10 @@ Worktrees follow [DESIGN.md](DESIGN.md): a sibling `<repo>-worktrees` checkout a
 
 Engine, model or effort changes apply at the next turn boundary. A change, or a session that has used most of its context, starts a new native session seeded with the open tasks, their notes and the recent conversation. The same mechanism recovers from a lost native session. Quota and rate-limit failures attach provider, reset time and a suggested fallback to the failed turn, and the UI offers switch-and-retry.
 
+Rotation uses the latest turn's official occupancy when available: ACP `usage_update` (`used`/`size`, including the Codex ACP adapter), or Claude's Claw HTTP `/session/status` `stats.contextPercent`, read before closing the transport session. Claw's zero percentage can mean unavailable and is treated as unknown; billable token totals are not occupancy. At 80% occupancy the next turn starts fresh. Without a current occupancy report, rotation uses 128,000 observed characters: rendered input, final output, serialized Moxy MCP responses (including errors), and ACP tool inputs/results/content. Repeated ACP snapshots count only growth per tool and field; MCP responses also represented in ACP events may be counted twice, conservatively. Only sizes are recorded, and late MCP responses cannot charge a stopped turn or a changed session epoch. A 20-turn guard applies in both paths. Failures, stops, interruptions and engine/model/effort changes clear the session and its counters.
+
+The fallback remains 128,000 characters (roughly 32,000 text tokens), rather than raising it to compensate for the newly counted traffic: the measurement report found tool volume dominated final replies, and hidden reasoning, provider prompts and unreported native tools still make this an underestimate. Official occupancy takes precedence over that estimate. Rotation stays at turn boundaries, so a single large turn can still exceed a context window. This does not alter the handoff budget or provider compaction.
+
 ### Edges
 
 - **MCP** (loopback 18797): stateless Streamable HTTP, POST only, behind a bearer token kept in `mcp-token`. It serves the leader's tools; external-host attachment is not implemented.
@@ -80,6 +84,8 @@ Engine, model or effort changes apply at the next turn boundary. A change, or a 
 ## Leader tools
 
 `task_create`, `task_update` (notes and plan), `task_get`, `tasks`, `delegate`, `message`, `stop`, `workers`, `result`, `models`, `quota`, `integrate`, `ready`, `reopen`, `follow_up` (set or cancel a timer), `memory_read`, `memory_update`, `notes_read`, `notes_update`, `history_search`, `history_read`. `delegate` needs a model and effort the engine reports, when it reports any. Completions arrive through the inbox, so there is no tool for waiting on workers.
+
+Task mutations (`task_create`, `task_update`, `ready`, `reopen`) acknowledge the task id, title, status, changed field names and delivery revision without echoing the task text. `task_get` caps plan, notes, testing and how-to-try text at 2,000 characters each; `full=true` retrieves every field in full. `result` returns the latest turn by default, caps input/output/error at 4,000 characters each and the diff patch at 8,000. `turn=<number>` selects an earlier turn; `full=true` removes text and diff limits and includes all turns unless one is selected. Full diff retrieval bypasses the ordinary web diff's patch and new-file size/count limits. Omission markers give character or turn counts and the retrieval call. `workers` returns the newest 20 by default, with `offset`, `limit` (1–100), an `active=true` running-worker filter, a total and the next offset. Its omission marker gives the remaining count and continuation. These are presentation limits: full task records, worker turn inputs/outputs and history stay in SQLite, and diffs still come from Git.
 
 ## Layout
 

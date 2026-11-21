@@ -53,12 +53,24 @@ export class AcpLeader implements LeaderRunner {
     let sessionId: string | null = null
     let output = ''
     let context: LeaderReply['context']
+    const toolSizes = new Map<string, number>()
+    let toolChars = 0
     let replying = false
     let startsNewParagraph = false
     const app = client({ name: 'moxy' })
       .onNotification('session/update', ({ params }) => {
         const update = params.update
         if (!replying || params.sessionId !== sessionId) return
+        if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+          for (const field of ['rawInput', 'rawOutput', 'content'] as const) {
+            if (update[field] === undefined) continue
+            const key = `${update.toolCallId}:${field}`
+            const size = JSON.stringify(update[field]).length
+            const previous = toolSizes.get(key) ?? 0
+            toolChars += Math.max(0, size - previous)
+            toolSizes.set(key, Math.max(size, previous))
+          }
+        }
         if (update.sessionUpdate === 'usage_update') {
           if (Number.isFinite(update.used) && update.used >= 0 && Number.isFinite(update.size) && update.size > 0)
             context = { used: update.used, limit: update.size }
@@ -108,9 +120,21 @@ export class AcpLeader implements LeaderRunner {
       const stopReason = await withTimeout(Promise.race([turn, agentProcess.failed('during the turn')]), request.timeoutMs, () => {
         throw new Error(`no reply within ${Math.round(request.timeoutMs / 60_000)} minutes`)
       })
-      return { output, error: stopError(stopReason), nativeSessionId: sessionId, ...(context ? { context } : {}) }
+      return {
+        output,
+        error: stopError(stopReason),
+        nativeSessionId: sessionId,
+        ...(context ? { context } : {}),
+        ...(toolChars ? { toolChars } : {}),
+      }
     } catch (error) {
-      return { output, error: errorText(error), nativeSessionId: sessionId, ...(context ? { context } : {}) }
+      return {
+        output,
+        error: errorText(error),
+        nativeSessionId: sessionId,
+        ...(context ? { context } : {}),
+        ...(toolChars ? { toolChars } : {}),
+      }
     } finally {
       if (this.running === running) this.running = null
       kill()

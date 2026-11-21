@@ -45,6 +45,19 @@ async function startedLeader(claw: FakeClaw, index = 0): Promise<string> {
 }
 
 describe('ClawLeader', () => {
+  it('reads official Claw occupancy before closing the session', async () => {
+    class ContextClaw extends FakeClaw {
+      async status() {
+        return { stats: { contextPercent: 86 } }
+      }
+    }
+    const claw = new ContextClaw()
+    const leader = new ClawLeader(claw, join(await temporaryHome(), 'leader-mcp.json'))
+    const pending = leader.run(request())
+    const name = await startedLeader(claw)
+    claw.answer(name, { output: 'Done.', sessionId: 'native' })
+    expect(await pending).toMatchObject({ context: { used: 86, limit: 100 } })
+  })
   it('never implicitly resumes a crashed registry name and explicitly resumes only the returned native session', async () => {
     class RegistryClaw extends FakeClaw {
       readonly persisted = new Map([
@@ -143,6 +156,17 @@ describe('AcpLeader', () => {
     const fake = fakeAcpAgent(options)
     return { ...fake, leader: new AcpLeader({ command: 'agent', args: ['acp'] }, { spawn: fake.spawn, stopGraceMs: 50 }) }
   }
+
+  it('counts tool inputs and results without counting repeated snapshots twice', async () => {
+    const updates = [
+      { sessionUpdate: 'tool_call' as const, toolCallId: 'bash', title: 'Bash', rawInput: { command: 'test' } },
+      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
+      { sessionUpdate: 'tool_call_update' as const, toolCallId: 'bash', rawOutput: 'x'.repeat(10000) },
+    ]
+    const { leader } = leaderWith({ toolUpdates: updates })
+    const reply = await leader.run(request({ engine: 'codex' }))
+    expect(reply.toolChars).toBe(JSON.stringify({ command: 'test' }).length + JSON.stringify('x'.repeat(10000)).length)
+  })
 
   it('starts a new session, puts the prompt in the first message and bridges MCP over stdio', async () => {
     const { leader, log } = leaderWith({ reply: 'All good.' })

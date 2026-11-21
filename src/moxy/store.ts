@@ -44,6 +44,7 @@ export type LeaderTurnEnding = {
   recovery?: Recovery | null
   context?: { used: number; limit: number }
   inputChars?: number
+  toolChars?: number
 }
 
 export function workerTurnEnded(worker: Worker, turn: Turn): InboxItem {
@@ -135,7 +136,7 @@ export class ConversationStore {
             )
             .run(
               ending.nativeSessionId,
-              (ending.inputChars ?? 0) + (ending.output?.length ?? 0),
+              (ending.inputChars ?? 0) + (ending.output?.length ?? 0) + (ending.toolChars ?? 0),
               ending.context?.used ?? null,
               ending.context?.limit ?? null,
             )
@@ -143,6 +144,17 @@ export class ConversationStore {
       }
     })
     return this.mustGetTurn(turnId)
+  }
+
+  recordToolTraffic(turnId: number, chars: number): void {
+    if (!Number.isFinite(chars) || chars <= 0) return
+    this.database
+      .prepare(
+        `UPDATE leader SET session_chars = session_chars + ? WHERE id = 1 AND EXISTS (
+      SELECT 1 FROM leader_turns WHERE id = ? AND status = 'running' AND session_epoch = leader.session_epoch
+    )`,
+      )
+      .run(chars, turnId)
   }
 
   configure(settings: LeaderSettings): LeaderState {
@@ -226,8 +238,11 @@ export class ConversationStore {
 
   private sessionFull(leader: LeaderState): boolean {
     const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
-    const contextRatio = leader.contextUsed !== null && leader.contextLimit ? leader.contextUsed / leader.contextLimit : 0
-    return leader.sessionChars >= policy.maxChars || leader.sessionTurns >= policy.maxTurns || contextRatio >= policy.contextRatio
+    const hasContext = leader.contextUsed !== null && leader.contextLimit !== null && leader.contextLimit > 0
+    return (
+      leader.sessionTurns >= policy.maxTurns ||
+      (hasContext ? leader.contextUsed! / leader.contextLimit! >= policy.contextRatio : leader.sessionChars >= policy.maxChars)
+    )
   }
 
   private resetNative(): void {

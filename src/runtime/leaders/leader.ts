@@ -21,6 +21,7 @@ export type LeaderReply = {
   error: string | null
   nativeSessionId: string | null
   context?: { used: number; limit: number }
+  toolChars?: number
 }
 
 export interface LeaderRunner {

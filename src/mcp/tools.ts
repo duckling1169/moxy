@@ -8,7 +8,8 @@ import type { Engine } from '../contracts/engines.js'
 import { errorText } from '../errors.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
-import type { Worker } from '../contracts/api.js'
+import type { Task } from '../contracts/api.js'
+import type { ConversationStore } from '../moxy/store.js'
 import { checkModelChoice } from '../providers/models.js'
 import type { ModelCatalog } from '../providers/models.js'
 import type { Quota } from '../providers/quota.js'
@@ -17,6 +18,8 @@ import type { FollowUps } from '../moxy/follow-ups.js'
 import type { Memory } from '../moxy/memory.js'
 import type { ProjectNotes } from '../moxy/notes.js'
 import type { ConversationHistory } from '../moxy/history.js'
+import { clipped } from './tool-result.js'
+import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
 import { registerMemoryTools } from './memory-tools.js'
 
 export type LeaderToolsDeps = {
@@ -28,13 +31,14 @@ export type LeaderToolsDeps = {
   memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
+  conversation: Pick<ConversationStore, 'runningTurn' | 'recordToolTraffic'>
 }
 
 const workerId = z.string().describe('A worker id from delegate or workers')
 const taskId = z.string().describe('A task id from task_create or tasks')
 const readOnly = { annotations: { readOnlyHint: true } }
 
-async function asToolResult(work: () => unknown): Promise<CallToolResult> {
+async function serializeToolResult(work: () => unknown): Promise<CallToolResult> {
   try {
     return { content: [{ type: 'text', text: JSON.stringify(await work(), null, 2) }] }
   } catch (error) {
@@ -42,28 +46,24 @@ async function asToolResult(work: () => unknown): Promise<CallToolResult> {
   }
 }
 
-function summarize(worker: Worker) {
-  return {
-    id: worker.id,
-    task: worker.taskId,
-    title: worker.title,
-    engine: worker.engine,
-    model: worker.model,
-    effort: worker.effort,
-    status: worker.status,
-    turns: worker.turnCount,
-    cwd: worker.cwd,
-    branch: worker.repo?.branch ?? null,
-  }
+function acknowledge(task: Task, changed: string[]) {
+  return { id: task.id, title: task.title, status: task.status, changed, revision: task.revision }
 }
 
 export function createLeaderMcpServer(
-  { workers, tasks, models, quota, followUps, memory, notes, history }: LeaderToolsDeps,
+  { workers, tasks, models, quota, followUps, memory, notes, history, conversation }: LeaderToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
+  const asToolResult = async (work: () => unknown): Promise<CallToolResult> => {
+    const turn = conversation.runningTurn()
+    const result = await serializeToolResult(work)
+    if (turn) conversation.recordToolTraffic(turn.id, JSON.stringify(result).length)
+    return result
+  }
 
   registerMemoryTools(server, { memory, notes, history }, asToolResult)
+  registerWorkerReadTools(server, workers, asToolResult)
   server.registerTool(
     'follow_up',
     {
@@ -122,7 +122,13 @@ export function createLeaderMcpServer(
         testing: z.string().optional().describe("How this repo's changes are tried, such as the URL to refresh"),
       },
     },
-    args => asToolResult(() => tasks.create(args)),
+    args =>
+      asToolResult(async () =>
+        acknowledge(
+          await tasks.create(args),
+          Object.keys(args).map(key => (key === 'folder' ? 'repoRoot' : key)),
+        ),
+      ),
   )
 
   server.registerTool(
@@ -138,21 +144,28 @@ export function createLeaderMcpServer(
         testing: z.string().optional(),
       },
     },
-    ({ task_id, ...notes }) => asToolResult(() => tasks.update(task_id, notes)),
+    ({ task_id, ...notes }) => asToolResult(() => acknowledge(tasks.update(task_id, notes), Object.keys(notes))),
   )
 
   server.registerTool(
     'task_get',
     {
       title: 'Read a task',
-      description: "A task's notes, its workers and its integrations.",
-      inputSchema: { task_id: taskId },
+      description: "A task's notes, workers and integrations. Long text is capped at 2,000 characters per field; full=true reads all text.",
+      inputSchema: { task_id: taskId, full: z.boolean().optional() },
       ...readOnly,
     },
     args =>
       asToolResult(() => {
         const detail = tasks.get(args.task_id)
-        return { ...detail, workers: detail.workers.map(summarize) }
+        const task = { ...detail.task }
+        if (!args.full) {
+          for (const field of ['plan', 'notes', 'testing', 'howToTry'] as const) {
+            const text = task[field]
+            if (text !== null) task[field] = clipped(text, 2000, `task_get(task_id="${task.id}", full=true)`)!
+          }
+        }
+        return { ...detail, task, workers: detail.workers.map(summarizeWorker) }
       }),
   )
 
@@ -191,9 +204,9 @@ export function createLeaderMcpServer(
     ({ task_id, folder, ...rest }) =>
       asToolResult(async () => {
         checkModelChoice(await models.get(rest.engine), rest.model, rest.effort)
-        if (task_id) return summarize(await tasks.delegate(task_id, { ...rest, folder }))
+        if (task_id) return summarizeWorker(await tasks.delegate(task_id, { ...rest, folder }))
         if (!folder) throw new Error('give a folder or a task_id')
-        return summarize(await workers.delegate({ ...rest, folder }))
+        return summarizeWorker(await workers.delegate({ ...rest, folder }))
       }),
   )
 
@@ -205,7 +218,7 @@ export function createLeaderMcpServer(
         'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
       inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker') },
     },
-    args => asToolResult(() => summarize(workers.message(args.worker_id, args.text))),
+    args => asToolResult(() => summarizeWorker(workers.message(args.worker_id, args.text))),
   )
 
   server.registerTool(
@@ -215,28 +228,7 @@ export function createLeaderMcpServer(
       description: "Stop a worker's current turn. Its worktree and history stay, and it can be messaged again.",
       inputSchema: { worker_id: workerId },
     },
-    async args => asToolResult(async () => summarize(await workers.stop(args.worker_id))),
-  )
-
-  server.registerTool(
-    'workers',
-    { title: 'List workers', description: 'Every worker, newest first, with its task, status and where it works.', ...readOnly },
-    () => asToolResult(() => workers.list().map(summarize)),
-  )
-
-  server.registerTool(
-    'result',
-    {
-      title: "Read a worker's result",
-      description: "Every turn's input and output, the files it changed, and its diff against where it started.",
-      inputSchema: { worker_id: workerId, diff: z.boolean().optional().describe('Include the full diff; default true') },
-      ...readOnly,
-    },
-    args =>
-      asToolResult(async () => {
-        const result = await workers.result(args.worker_id, { diff: args.diff ?? true })
-        return { ...result, worker: summarize(result.worker) }
-      }),
+    async args => asToolResult(async () => summarizeWorker(await workers.stop(args.worker_id))),
   )
 
   server.registerTool(
@@ -265,7 +257,15 @@ export function createLeaderMcpServer(
         how_to_try: z.string().describe("What to open or run, following the repo's usual testing workflow"),
       },
     },
-    args => asToolResult(() => tasks.ready(args.task_id, { howToTry: args.how_to_try, revision: args.revision })),
+    args =>
+      asToolResult(async () =>
+        acknowledge(await tasks.ready(args.task_id, { howToTry: args.how_to_try, revision: args.revision }), [
+          'status',
+          'revision',
+          'howToTry',
+          'supersededBy',
+        ]),
+      ),
   )
 
   server.registerTool(
@@ -275,7 +275,7 @@ export function createLeaderMcpServer(
       description: "Set a done task back to working and add the user's feedback to its notes.",
       inputSchema: { task_id: taskId, feedback: z.string().describe("The user's feedback, in their terms") },
     },
-    args => asToolResult(() => tasks.reopen(args.task_id, args.feedback)),
+    args => asToolResult(() => acknowledge(tasks.reopen(args.task_id, args.feedback), ['status', 'notes'])),
   )
 
   return server
