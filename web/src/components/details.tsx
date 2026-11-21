@@ -9,7 +9,7 @@ import { WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { clockTime, elapsed, folderName } from '@/lib/format'
-import type { Selection } from '@/lib/selection'
+import type { Route } from '@/lib/route'
 import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
 import { errorText, fieldLabel, ghost, meta, mono, row, rowAside, rowLabel, rows, stack } from '@/lib/styles'
 import { cn } from '@/lib/utils'
@@ -22,7 +22,7 @@ export const DETAILS_BODY = 'flex flex-1 flex-col gap-4 overflow-auto px-4 py-3.
 export type DetailsProps = {
   revision: number
   offline: boolean
-  onSelect: (selection: Selection) => void
+  onNavigate: (route: Route) => void
   onBack: () => void
   onClose: () => void
   onError: (message: string) => void
@@ -131,7 +131,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
           {workers.length ? (
             <div className={rows}>
               {workers.map(worker => (
-                <WorkerSummary key={worker.id} worker={worker} onOpen={() => props.onSelect({ kind: 'worker', id: worker.id })} />
+                <WorkerSummary key={worker.id} worker={worker} onOpen={() => props.onNavigate({ kind: 'worker', id: worker.id })} />
               ))}
             </div>
           ) : (

@@ -31,6 +31,6 @@ export function useStoredState<T>(key: string, parse: (stored: string | null) =>
   return [value, set] as const
 }
 
-export function useStoredFlag(key: string, initial: boolean) {
-  return useStoredState(key, stored => (stored === null ? initial : stored === 'true'))
+export function useStoredFlag(key: string, initial: boolean, forceInitial?: boolean) {
+  return useStoredState(key, stored => (forceInitial !== undefined ? forceInitial : stored === null ? initial : stored === 'true'))
 }

@@ -3,6 +3,7 @@ import { PanelBottom, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lu
 import type { HiddenLearnPane } from '@/components/learn'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import type { Connection } from '@/hooks/use-live-state'
+import type { Route } from '@/lib/route'
 import { ghost, mutedText } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
@@ -11,38 +12,34 @@ export type Side = 'left' | 'right'
 export function Header({
   host,
   connection,
+  route,
   learnPreview,
-  learning,
   learnHidden,
   onToggleLearn,
-  onMoxy,
-  onLearn,
+  onNavigate,
   side,
   taskListOpen,
   onToggleTaskList,
   detailsOpen,
-  canShowDetails,
   onToggleDetails,
-  onSettings,
 }: {
   host: string
   connection: Connection
+  route: Route
   learnPreview: boolean
-  learning: boolean
   learnHidden: HiddenLearnPane
   onToggleLearn: (pane: 'map' | 'chat') => void
-  onMoxy: () => void
-  onLearn: () => void
+  onNavigate: (route: Route) => void
   side: Side
   taskListOpen: boolean
   onToggleTaskList: () => void
   detailsOpen: boolean
-  canShowDetails: boolean
   onToggleDetails: () => void
-  onSettings: () => void
 }) {
   const offline = connection === 'offline'
   const reconnecting = connection === 'reconnecting'
+  const learning = route.kind === 'learn'
+  const canShowDetails = route.kind === 'task' || route.kind === 'worker'
   const hostTip = offline ? `${host} is offline` : reconnecting ? `Reconnecting to ${host}` : host
   const taskListToggle = (
     <PanelToggle className="max-md:hidden" label={taskListOpen ? 'Hide tasks' : 'Show tasks'} on={taskListOpen} onClick={onToggleTaskList}>
@@ -66,7 +63,7 @@ export function Header({
         className={cn(ghost, 'px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
         type="button"
         aria-current={!learning || undefined}
-        onClick={onMoxy}
+        onClick={() => onNavigate({ kind: 'moxy' })}
       >
         Moxy
       </button>
@@ -75,7 +72,7 @@ export function Header({
           className={cn(ghost, 'px-2 text-sm', !learning && 'text-muted-foreground')}
           type="button"
           aria-current={learning || undefined}
-          onClick={onLearn}
+          onClick={() => onNavigate({ kind: 'learn' })}
         >
           Learn
         </button>
@@ -118,7 +115,12 @@ export function Header({
           ))}
         {side === 'left' ? detailsToggle : taskListToggle}
       </div>
-      <PanelToggle className="max-md:hidden" label="Settings" onClick={onSettings}>
+      <PanelToggle
+        className="max-md:hidden"
+        label="Settings"
+        on={route.kind === 'settings'}
+        onClick={() => onNavigate({ kind: 'settings' })}
+      >
         <SettingsIcon />
       </PanelToggle>
     </header>

@@ -46,7 +46,7 @@ export function WorkerDetails({ id, ...props }: DetailsProps & { id: string }) {
           <span title={worker.createdAt}>{timing(worker)}</span>
           {worker.repo && <span className={mono}>{worker.repo.branch}</span>}
           {worker.taskId && (
-            <button className={linkButton} type="button" onClick={() => props.onSelect({ kind: 'task', id: worker.taskId as string })}>
+            <button className={linkButton} type="button" onClick={() => props.onNavigate({ kind: 'task', id: worker.taskId as string })}>
               Open task
             </button>
           )}

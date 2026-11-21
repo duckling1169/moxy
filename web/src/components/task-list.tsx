@@ -4,7 +4,7 @@ import type { Task, TaskStatus, Worker } from '@contracts/api'
 import { sharedEngine } from '@contracts/engines'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/hooks/use-stored-state'
-import type { Selection } from '@/lib/selection'
+import type { Route } from '@/lib/route'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
 import { ghost, row, rowLabel, rows } from '@/lib/styles'
@@ -15,13 +15,13 @@ const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
 export function TaskList({
   tasks,
   workers,
-  selection,
-  onSelect,
+  route,
+  onNavigate,
 }: {
   tasks: Task[]
   workers: Worker[]
-  selection: Selection | null
-  onSelect: (selection: Selection) => void
+  route: Route
+  onNavigate: (route: Route) => void
 }) {
   const byTask = workersByTask(workers)
   const standaloneWorkers = workers.filter(worker => !worker.taskId)
@@ -42,8 +42,8 @@ export function TaskList({
                   tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
                   icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={status === 'in_progress'} />}
                   tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
-                  selected={selection?.kind === 'task' && selection.id === task.id}
-                  onOpen={() => onSelect({ kind: 'task', id: task.id })}
+                  selected={route.kind === 'task' && route.id === task.id}
+                  onOpen={() => onNavigate({ kind: 'task', id: task.id })}
                 />
               )
             })}
@@ -59,8 +59,8 @@ export function TaskList({
               tip={`${worker.title} · ${STATUS_LABELS[worker.status]}`}
               icon={<WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} />}
               tone={rowTone(worker.status)}
-              selected={selection?.kind === 'worker' && selection.id === worker.id}
-              onOpen={() => onSelect({ kind: 'worker', id: worker.id })}
+              selected={route.kind === 'worker' && route.id === worker.id}
+              onOpen={() => onNavigate({ kind: 'worker', id: worker.id })}
             />
           ))}
         </Section>
