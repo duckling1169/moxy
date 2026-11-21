@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
-import { composerGutter, ghost, linkButton, readingColumn } from '@/lib/styles'
+import { composerGutter, errorNote, ghost, largeIconButton, linkButton, mutedText, readingColumn } from '@/lib/styles'
 import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
 
@@ -29,12 +29,14 @@ export function Composer({
   offline,
   onError,
   preview,
+  placeholder = "What's up?",
 }: {
   leader: LeaderSettings
   running: boolean
   offline: boolean
   onError: (message: string) => void
   preview?: { onSend: (text: string, files: File[]) => void }
+  placeholder?: string
 }) {
   const messageId = useId()
   const [previewLeader, setPreviewLeader] = useState(actualLeader)
@@ -150,7 +152,7 @@ export function Composer({
           />
           <div className="flex items-end gap-1">
             <button
-              className={cn(ghost, 'size-10 shrink-0 justify-center rounded-md p-0 text-muted-foreground [&_svg]:size-5')}
+              className={cn(largeIconButton, 'text-muted-foreground [&_svg]:size-5')}
               type="button"
               aria-label="Attach files"
               title="Attach files"
@@ -168,7 +170,7 @@ export function Composer({
               rows={1}
               className="block max-h-50 min-h-10 w-full min-w-0 resize-none bg-transparent py-2 text-foreground outline-none field-sizing-content placeholder:text-muted-foreground max-md:text-base"
               value={text}
-              placeholder="What's up?"
+              placeholder={placeholder}
               disabled={offline}
               readOnly={sending}
               onChange={event => setText(event.target.value)}
@@ -184,7 +186,7 @@ export function Composer({
               }}
             />
             <button
-              className={cn(ghost, 'size-10 shrink-0 justify-center rounded-full p-0 hover:bg-transparent hover:opacity-85')}
+              className={cn(largeIconButton, 'rounded-full hover:bg-transparent hover:opacity-85')}
               type="button"
               aria-label={label}
               title={label}
@@ -249,7 +251,7 @@ export function Composer({
           />
         </div>
         {(catalog.error || catalog.data?.error) && (
-          <div className="text-xs text-destructive">
+          <div className={errorNote}>
             Model list: {catalog.error ?? catalog.data?.error}{' '}
             <button className={linkButton} type="button" disabled={offline} onClick={catalog.reload}>
               Retry
@@ -296,12 +298,7 @@ function Picker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
-          className={cn(ghost, 'min-h-6.5 gap-1 px-1.5 py-0.75 text-xs text-muted-foreground')}
-          type="button"
-          aria-label={triggerLabel}
-          title={label}
-        >
+        <button className={cn(ghost, mutedText, 'min-h-6.5 gap-1 px-1.5 py-0.75')} type="button" aria-label={triggerLabel} title={label}>
           {trigger}
         </button>
       </DropdownMenuTrigger>

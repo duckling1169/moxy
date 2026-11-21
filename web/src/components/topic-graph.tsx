@@ -1,5 +1,3 @@
-import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation } from 'd3-force'
-import type { SimulationNodeDatum } from 'd3-force'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 
@@ -7,9 +5,10 @@ import { matchesTopic, topicScore } from '@/components/learn-preview-data'
 import type { Topic } from '@/components/learn-preview-data'
 import { PanelToggle } from '@/components/panel-toggle'
 
-type Node = SimulationNodeDatum & { id: string; topic: Topic; degree: number; radius: number; x: number; y: number }
+import { settleTopics } from '@/lib/topic-layout'
+import type { TopicNode } from '@/lib/topic-layout'
 type View = { x: number; y: number; scale: number }
-type Point = { x: number; y: number; startX: number; startY: number; node?: Node; moved: boolean }
+type Point = { x: number; y: number; startX: number; startY: number; node?: TopicNode; moved: boolean }
 
 export function TopicGraph({
   topics,
@@ -28,45 +27,7 @@ export function TopicGraph({
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 })
   const [hover, setHover] = useState<string | null>(null)
   const [, redraw] = useState(0)
-  const graph = useMemo(() => {
-    const links = topics.flatMap(topic => [
-      ...topic.parents.map(source => ({ source, target: topic.id, related: false })),
-      ...topic.related.map(target => ({ source: topic.id, target, related: true })),
-    ])
-    const nodes: Node[] = topics.map(topic => {
-      const degree = links.filter(link => link.source === topic.id || link.target === topic.id).length
-      return {
-        id: topic.id,
-        topic,
-        x: NaN,
-        y: NaN,
-        degree,
-        radius: degree < 3 ? 3 + degree : degree * 4,
-      }
-    })
-    const simulation = forceSimulation(nodes)
-      .force(
-        'link',
-        forceLink<Node, { source: string | Node; target: string | Node; related: boolean }>(links)
-          .id(node => node.id)
-          .distance(150)
-          .strength(link => (link.related ? 0.08 : 0.5)),
-      )
-      .force('charge', forceManyBody().strength(-450))
-      .force(
-        'collide',
-        forceCollide<Node>().radius(node => (node.degree >= 4 ? 110 : node.radius + 12)),
-      )
-      .force('center', forceCenter(0, 0))
-      .stop()
-    simulation.tick(260)
-    return {
-      nodes,
-      links: links as unknown as { source: Node; target: Node; related: boolean }[],
-      extentX: Math.max(...nodes.map(node => Math.abs(node.x) + node.radius + 30)),
-      extentY: Math.max(...nodes.map(node => Math.abs(node.y) + node.radius + 30)),
-    }
-  }, [topics])
+  const graph = useMemo(() => settleTopics(topics), [topics])
   useEffect(() => {
     const element = svg.current
     if (!element) return
@@ -83,7 +44,7 @@ export function TopicGraph({
     focus,
     ...graph.links.flatMap(link => (link.source.id === focus ? [link.target.id] : link.target.id === focus ? [link.source.id] : [])),
   ])
-  const bright = (node: Node) => (query.trim() ? matchesTopic(node.topic, query) : !focus || neighbours.has(node.id))
+  const bright = (node: TopicNode) => (query.trim() ? matchesTopic(node.topic, query) : !focus || neighbours.has(node.id))
   const zoom = (factor: number, x: number, y: number) =>
     setView(current => {
       const next = Math.min(8, Math.max(0.5, current.scale * factor))

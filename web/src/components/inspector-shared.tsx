@@ -11,7 +11,7 @@ import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
 
 const ACTIVITY_REFRESH_MS = 10_000
-export const SUBTITLE = 'flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground'
+export const SUBTITLE = cn(meta, 'gap-1.5')
 export const BODY = 'flex flex-1 flex-col gap-4 overflow-auto px-4 py-3.5'
 
 export type InspectorProps = {

@@ -135,7 +135,7 @@ export function sampleReply(text: string, id: number, leader: LeaderSettings): C
 }
 
 export function sampleHistory(topic: Topic | undefined, leader: LeaderSettings): ConversationEntry[] {
-  if (!topic) return [sampleReply('What do you want to learn about?', 0, leader)]
+  if (!topic) return []
   if (!topic.history) return [sampleReply(`What would you like to understand about ${topic.title}?`, 0, leader)]
   return [
     { type: 'user', inboxId: 0, source: 'sample', text: topic.history[0], at: new Date().toISOString(), leaderTurnId: null },

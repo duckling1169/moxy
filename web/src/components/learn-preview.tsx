@@ -10,7 +10,7 @@ import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
 import { TopicGraph } from '@/components/topic-graph'
 import { PanelToggle } from '@/components/panel-toggle'
 import { Segmented } from '@/components/segmented'
-import { field, ghost } from '@/lib/styles'
+import { errorNote, field, ghost, mutedText, pane } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export type HiddenLearnPane = 'map' | 'chat' | ''
@@ -44,7 +44,7 @@ export function LearnPreview({
   }
   const active = selected ?? 'home'
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={cn(pane, 'flex')}>
       <section
         aria-label="Map pane"
         className={cn('relative min-h-0 flex-col border-b', hidden === 'map' ? 'hidden' : 'flex')}
@@ -144,9 +144,9 @@ export function LearnPreview({
         )}
         {hidden === '' && <ResizeHandle column={split} edge="right" axis="vertical" label="Resize map" onCollapse={() => onHide('map')} />}
       </section>
-      <section aria-label="Chat pane" className={cn('min-h-0 flex-1 flex-col', hidden === 'chat' ? 'hidden' : 'flex')}>
+      <section aria-label="Chat pane" className={cn(pane, hidden === 'chat' ? 'hidden' : 'flex')}>
         {sessions.map(id => (
-          <div key={id} className={cn('min-h-0 flex-1 flex-col', active === id ? 'flex' : 'hidden')}>
+          <div key={id} className={cn(pane, active === id ? 'flex' : 'hidden')}>
             <TopicChat
               topic={topics.find(topic => topic.id === id)}
               topics={topics}
@@ -203,18 +203,25 @@ function TopicChat({
             Back to home
           </button>
           <h1 className="min-w-0 truncate text-sm font-medium">{topic.title}</h1>
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{topicScore(topic, topics)}/100</span>
+          <span className={cn(mutedText, 'ml-auto shrink-0')}>{topicScore(topic, topics)}/100</span>
         </header>
       )}
-      <Conversation entries={entries} offline={false} onError={setError} localFiles={files}>
+      <Conversation entries={entries} offline={false} onError={setError} localFiles={files} emptyMessage={null}>
         {topic?.id === 'bayes' && <BayesVisualization />}
       </Conversation>
       {error && (
-        <p role="alert" className="px-4 text-xs text-destructive">
+        <p role="alert" className={cn(errorNote, 'px-4')}>
           {error}
         </p>
       )}
-      <Composer leader={leader} running={false} offline={false} onError={setError} preview={{ onSend: send }} />
+      <Composer
+        leader={leader}
+        running={false}
+        offline={false}
+        onError={setError}
+        preview={{ onSend: send }}
+        placeholder={topic ? `Ask about ${topic.title}…` : 'What do you want to learn about?'}
+      />
     </>
   )
 }

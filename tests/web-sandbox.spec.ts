@@ -40,7 +40,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.getByRole('radio', { name: 'Dark', exact: true }).click()
   await page.getByRole('radio', { name: 'Left', exact: true }).click()
   const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
-  await expect(accents.getByRole('radio', { name: 'Default', exact: true })).toBeChecked()
+  await expect(accents.getByRole('radio', { name: 'Green', exact: true })).toBeChecked()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('rose')
   expect(await page.evaluate(() => localStorage.getItem('moxy:preview:accent'))).toBe('teal')

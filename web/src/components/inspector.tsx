@@ -7,7 +7,7 @@ import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { clockTime, folderName } from '@/lib/format'
 import { rowTone, STAGE_LABELS, STATUS_LABELS, taskStage } from '@/lib/status'
-import { fieldLabel, meta, mono, row, rowAside, rowLabel, rows } from '@/lib/styles'
+import { fieldLabel, meta, mono, row, rowAside, rowLabel, rows, stack } from '@/lib/styles'
 import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
 import { ActivityLines, BODY, Head, modelLine, Placeholder, SUBTITLE, timing, useActivity } from './inspector-shared'
@@ -84,7 +84,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
 
 function Delivery({ task }: { task: Task }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border bg-background px-3 py-2.5">
+    <div className={cn(stack, 'rounded-md border bg-background px-3 py-2.5')}>
       <div className={fieldLabel}>How to try it</div>
       <Markdown text={task.howToTry ?? ''} />
       {(task.revision || task.supersededBy) && (
@@ -103,7 +103,7 @@ function Integrations({ integrations }: { integrations: Integration[] }) {
   return (
     <div>
       <div className={fieldLabel}>Integrations</div>
-      <div className="flex flex-col gap-1.5 text-xs">
+      <div className={cn(stack, 'text-xs')}>
         {[...integrations].reverse().map(integration => (
           <div key={integration.id} className="flex items-baseline gap-2">
             <span className="flex-none text-faint tabular-nums">{clockTime(integration.startedAt)}</span>

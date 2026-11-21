@@ -1,7 +1,10 @@
+import { mutedText } from '@/lib/styles'
+import { cn } from '@/lib/utils'
+
 export function PreviewBanner({ error }: { error: string | null }) {
   const revision = import.meta.env.VITE_PREVIEW_REVISION
   return (
-    <div className="flex-none border-b bg-card px-3 py-1 text-xs text-muted-foreground">
+    <div className={cn(mutedText, 'flex-none border-b bg-card px-3 py-1')}>
       <details aria-label="Preview build">
         <summary className="cursor-pointer">
           Preview · {revision.slice(0, 12)}

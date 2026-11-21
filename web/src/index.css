@@ -8,26 +8,34 @@
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
   --radius: 6px;
+  --neutral-950: #0a0a0a;
+  --neutral-100: #ededed;
+  --accent-monochrome: light-dark(var(--neutral-950), var(--neutral-100));
+  --accent-green: var(--added);
+  --accent-blue: light-dark(#315fa8, #8bb2f4);
+  --accent-violet: light-dark(#7445a8, #bd9ae9);
+  --accent-teal: light-dark(#23776e, #6cc6b8);
+  --accent-amber: light-dark(#946215, #e8b968);
+  --accent-rose: light-dark(#a34061, #e897b1);
   --background: #ffffff;
-  --foreground: #0a0a0a;
+  --foreground: var(--neutral-950);
   --card: #fafafa;
   --popover: #ffffff;
-  --app-accent: var(--accent-choice, var(--foreground));
+  --app-accent: var(--accent-choice, var(--accent-green));
   --accent: color-mix(in srgb, var(--app-accent) 6%, var(--background));
   --muted-foreground: #525252;
   --faint: #6b6b6b;
   --border: #e5e5e5;
   --warning: #a16207;
   --destructive: #c81e24;
-  --added: #15803d;
+  --added: light-dark(#15803d, #4ade80);
   --removed: #b91c1c;
 }
 
 .dark {
   color-scheme: dark;
-  --app-accent: var(--accent-choice, var(--foreground));
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --background: var(--neutral-950);
+  --foreground: var(--neutral-100);
   --card: #111111;
   --popover: #181818;
   --accent: color-mix(in srgb, var(--app-accent) 10%, var(--background));
@@ -36,14 +44,12 @@
   --border: #262626;
   --warning: #f5a524;
   --destructive: #f2555a;
-  --added: #4ade80;
   --removed: #f87171;
 }
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 6px);
   --text-3xs: 0.625rem;
   --text-3xs--line-height: 1.5;
@@ -53,20 +59,16 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--app-accent);
   --color-primary-foreground: var(--background);
-  --color-secondary: var(--accent);
-  --color-secondary-foreground: var(--foreground);
   --color-muted: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
-  --color-input: var(--border);
   --color-ring: var(--app-accent);
   --color-faint: var(--faint);
   --color-warning: var(--warning);

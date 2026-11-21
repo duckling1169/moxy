@@ -11,13 +11,12 @@ import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
 import { clockTime, elapsed } from '@/lib/format'
-import { ghost, iconButton, linkButton, note, readingColumn, textButton, working } from '@/lib/styles'
+import { errorNote, ghost, iconButton, linkButton, note, readingColumn, textButton, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const MOXY_MESSAGE = 'group/turn flex flex-col gap-1'
 const USER_BUBBLE = 'max-w-[78%] self-end rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-[85%]'
 const AFTER_USER = '-mt-4 flex items-center gap-2.5 self-end text-xs'
-const FAILED_NOTE = 'text-xs text-destructive'
 
 type UserEntry = Extract<ConversationEntry, { type: 'user' }>
 type Retry = (turnId: number, settings?: LeaderSettings) => void
@@ -28,12 +27,14 @@ export function Conversation({
   onError,
   localFiles,
   children,
+  emptyMessage = 'Hi! What would you like to do?',
 }: {
   entries: ConversationEntry[]
   offline: boolean
   onError: (message: string) => void
   localFiles?: Record<number, File[]>
   children?: ReactNode
+  emptyMessage?: string | null
 }) {
   const stream = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -78,9 +79,9 @@ export function Conversation({
       }}
     >
       <div className={cn(readingColumn, 'flex flex-col gap-5.5')} aria-live="polite">
-        {entries.length === 0 && (
+        {entries.length === 0 && emptyMessage && (
           <div className={MOXY_MESSAGE}>
-            <p className="text-muted-foreground">Hi! What would you like to do?</p>
+            <p className="text-muted-foreground">{emptyMessage}</p>
           </div>
         )}
         {entries.map(entry => {
@@ -205,7 +206,7 @@ function MoxyTurn({ turn, offline, onRetry }: { turn: LeaderTurn; offline: boole
   if (turn.status === 'failed')
     return (
       <div className={MOXY_MESSAGE} data-testid="moxy-message">
-        <div className={FAILED_NOTE}>
+        <div className={errorNote}>
           {turn.error ?? 'Moxy could not reply'}{' '}
           <button className={linkButton} type="button" disabled={offline} onClick={() => onRetry()}>
             Retry
@@ -243,7 +244,7 @@ function TurnRecovery({
 }) {
   const suggested = recovery.suggested
   return (
-    <div className={FAILED_NOTE}>
+    <div className={errorNote}>
       {engineName(recovery.provider)}: {recovery.reason}.{' '}
       {recovery.resetsAt ? (
         <>
