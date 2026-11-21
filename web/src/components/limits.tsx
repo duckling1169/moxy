@@ -51,8 +51,8 @@ export function LimitsPanel({
         <colgroup>
           <col />
           <col className="w-18" />
-          <col className="w-8" />
-          <col className="w-8" />
+          <col className="w-9" />
+          <col className="w-9" />
         </colgroup>
         <thead>
           <tr>

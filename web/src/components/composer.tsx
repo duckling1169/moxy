@@ -71,18 +71,11 @@ export function Composer({
 
   const addFiles = (selected: FileList) => {
     if (offline || sending) return
-    if (files.length + selected.length > MAX_ATTACHMENTS) {
-      onError(`Attach up to ${MAX_ATTACHMENTS} files per message`)
-      return
-    }
+    if (files.length + selected.length > MAX_ATTACHMENTS) return onError(`Attach up to ${MAX_ATTACHMENTS} files per message`)
     const selectedFiles = Array.from(selected)
     const oversized = selectedFiles.find(file => file.size > MAX_ATTACHMENT_BYTES)
-    if (oversized) {
-      onError(`${oversized.name} is too large. Each file must be ${MAX_ATTACHMENT_MB} MB or smaller.`)
-      return
-    }
-    const added = selectedFiles.map(file => ({ file, id: nextFileId.current++ }))
-    setFiles(current => [...current, ...added])
+    if (oversized) return onError(`${oversized.name} is too large. Each file must be ${MAX_ATTACHMENT_MB} MB or smaller.`)
+    setFiles(current => [...current, ...selectedFiles.map(file => ({ file, id: nextFileId.current++ }))])
   }
 
   const submit = async () => {

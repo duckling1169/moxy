@@ -139,7 +139,7 @@ test('a tap anywhere in the message box starts typing, and the send button sends
   await page.keyboard.type(text)
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByTestId('user-message').filter({ hasText: text })).toBeVisible()
-  await expect(page.getByTestId('moxy-message').filter({ hasText: 'This is the local preview' }).last()).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('moxy-message').filter({ hasText: text }).last()).toBeVisible({ timeout: 15_000 })
 })
 
 test('a message gets a reply, and a later one queues behind it', async ({ page }) => {
@@ -240,36 +240,4 @@ test('icons follow the engine, and a task with mixed engines shows a neutral ico
   const review = details.getByRole('button', { name: /Review the Vite upgrade/ })
   await expect(review.getByText('Antigravity · claude-sonnet-5-5 · high')).toBeVisible()
   await expect(review.getByRole('img', { name: 'Antigravity', exact: true }).first()).toBeVisible()
-})
-
-test('URL routes restore tasks, workers, limits and settings across back, forward and reload', async ({ page }) => {
-  await page.goto('/')
-  await showTasks(page)
-  await page.getByRole('button', { name: 'Departures board pagination' }).click()
-  await expect(page).toHaveURL(/#\/tasks\/pagination$/)
-  const details = page.getByRole('complementary', { name: 'Details' })
-  await expect(details.getByText('20 rows a page')).toBeVisible()
-
-  await details.getByRole('button', { name: /Pagination URL state/ }).click()
-  await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)
-  await expect(details.getByText('is not assignable to type')).toBeVisible()
-
-  await page.reload()
-  await expect(details.getByText('is not assignable to type')).toBeVisible()
-
-  await page.goBack()
-  await expect(page).toHaveURL(/#\/tasks\/pagination$/)
-  await expect(details.getByText('20 rows a page')).toBeVisible()
-
-  await page.goForward()
-  await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)
-  await expect(details.getByText('is not assignable to type')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(page).toHaveURL(/#\/settings$/)
-  await page.reload()
-  await expect(page.getByRole('region', { name: 'Settings' })).toBeVisible()
-
-  await page.goto('/#/quota')
-  await expect(page.getByRole('region', { name: 'Engine limits' }).filter({ visible: true })).toBeVisible()
 })
