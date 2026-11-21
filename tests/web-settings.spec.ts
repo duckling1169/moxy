@@ -11,6 +11,33 @@ test('the theme setting switches to light', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
 
+test('accent presets apply across Moxy and Learn and persist per device', async ({ page }) => {
+  await page.goto('/?preview=learn')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
+  await expect(accents.getByRole('radio')).toHaveCount(6)
+  const initial = await page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--app-accent'))
+  await accents.getByRole('radio', { name: 'Violet', exact: true }).click()
+  await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
+  const changed = await page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--app-accent'))
+  expect(changed).not.toBe(initial)
+  expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('violet')
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
+  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
+  const node = page
+    .getByRole('region', { name: 'Topic graph' })
+    .getByRole('button', { name: 'Python', exact: true })
+    .locator('circle')
+    .last()
+  const fill = await node.evaluate(element => getComputedStyle(element).fill)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
+  expect(await node.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
+})
+
 test('the layout never scrolls sideways', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()

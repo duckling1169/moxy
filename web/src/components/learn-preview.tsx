@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { List, Search, Waypoints } from 'lucide-react'
+import { useRef, useState } from 'react'
 
 import type { ConversationEntry, LeaderSettings } from '@contracts/api'
 import { Composer } from '@/components/composer'
@@ -7,33 +8,34 @@ import { initialTopics, matchesTopic, sampleHistory, sampleReply, topicRequest, 
 import type { Topic } from '@/components/learn-preview-data'
 import { ResizeHandle, useColumnWidth } from '@/components/resize-handle'
 import { TopicGraph } from '@/components/topic-graph'
-import { useStoredState } from '@/lib/stored'
-import { ghost } from '@/lib/styles'
+import { PanelToggle } from '@/components/panel-toggle'
+import { Segmented } from '@/components/segmented'
+import { field, ghost } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
-export function LearnPreview({ leader }: { leader: LeaderSettings }) {
+export type HiddenLearnPane = 'map' | 'chat' | ''
+
+export function LearnPreview({
+  leader,
+  hidden,
+  onHide,
+}: {
+  leader: LeaderSettings
+  hidden: HiddenLearnPane
+  onHide: (pane: HiddenLearnPane) => void
+}) {
   const [topics, setTopics] = useState(initialTopics)
   const [selected, setSelected] = useState<string | null>(null)
   const [sessions, setSessions] = useState<string[]>(['home'])
   const [mode, setMode] = useState<'graph' | 'list'>('graph')
   const [query, setQuery] = useState('')
-  const [hidden, setHidden] = useStoredState<'map' | 'chat' | ''>('preview:learn:hidden', value =>
-    value === 'map' || value === 'chat' ? value : '',
-  )
+  const [searchOpen, setSearchOpen] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
   const split = useColumnWidth('preview:learn:split', 67, 20, 85)
-  const container = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(600)
-  useEffect(() => {
-    const element = container.current
-    if (!element) return
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight))
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
   const select = (id: string) => {
     setSelected(id)
     setSessions(current => (current.includes(id) ? current : [...current, id]))
-    if (hidden === 'chat') setHidden('')
+    if (hidden === 'chat') onHide('')
   }
   const create = (text: string) => {
     const result = topicRequest(text, topics)
@@ -42,16 +44,7 @@ export function LearnPreview({ leader }: { leader: LeaderSettings }) {
   }
   const active = selected ?? 'home'
   return (
-    <div ref={container} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b px-3 py-1 text-xs">
-        <span className="mr-auto text-muted-foreground">{topics.length} topics</span>
-        <button type="button" className={ghost} onClick={() => setHidden(hidden === 'map' ? '' : 'map')}>
-          {hidden === 'map' ? 'Show map' : 'Hide map'}
-        </button>
-        <button type="button" className={ghost} onClick={() => setHidden(hidden === 'chat' ? '' : 'chat')}>
-          {hidden === 'chat' ? 'Show chat' : 'Hide chat'}
-        </button>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <section
         aria-label="Map pane"
         className={cn('relative min-h-0 flex-col border-b', hidden === 'map' ? 'hidden' : 'flex')}
@@ -61,18 +54,53 @@ export function LearnPreview({ leader }: { leader: LeaderSettings }) {
         }}
       >
         <div className="flex shrink-0 items-center gap-1 px-3 py-1">
-          {(['graph', 'list'] as const).map(value => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              className={cn(ghost, 'px-2 text-sm', mode !== value && 'text-muted-foreground')}
-              onClick={() => setMode(value)}
+          <Segmented
+            label="Topic view"
+            options={['graph', 'list'] as const}
+            value={mode}
+            onChange={setMode}
+            labels={{
+              graph: <Waypoints className="size-4" />,
+              list: <List className="size-4" />,
+            }}
+          />
+          <div className="ml-auto flex min-w-0 items-center">
+            <input
+              ref={search}
+              type="search"
+              aria-label="Search topics"
+              placeholder="Topics and tags"
+              value={query}
+              tabIndex={searchOpen ? 0 : -1}
+              aria-hidden={!searchOpen}
+              onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setSearchOpen(false)
+                  event.currentTarget.blur()
+                }
+              }}
+              onBlur={() => {
+                if (!query) setSearchOpen(false)
+              }}
+              className={cn(
+                field,
+                'h-8 transition-[width,opacity] duration-150 motion-reduce:transition-none',
+                searchOpen ? 'w-36 px-2 opacity-100' : 'pointer-events-none w-0 border-0 p-0 opacity-0',
+              )}
+            />
+            <PanelToggle
+              label="Search topics"
+              on={searchOpen}
+              onClick={() => {
+                setSearchOpen(true)
+                search.current?.focus()
+              }}
             >
-              {value === 'graph' ? 'Graph' : 'List'}
-            </button>
-          ))}
-          <span className="ml-auto text-xs text-muted-foreground">Score 0–100</span>
+              <Search />
+            </PanelToggle>
+          </div>
         </div>
         {mode === 'graph' ? (
           <TopicGraph topics={topics} selected={selected} query={query} onSelect={select} />
@@ -81,56 +109,40 @@ export function LearnPreview({ leader }: { leader: LeaderSettings }) {
             {topics
               .filter(topic => matchesTopic(topic, query))
               .sort((a, b) => a.title.localeCompare(b.title))
-              .map(topic => (
-                <li key={topic.id}>
-                  <button
-                    type="button"
-                    className={cn(ghost, 'w-full gap-3 px-2 py-2 text-sm', selected === topic.id && 'bg-accent')}
-                    onClick={() => select(topic.id)}
-                  >
-                    <span data-topic-name className="min-w-0 flex-1 truncate text-left">
-                      {topic.title}
-                    </span>
-                    {topic.due && <span aria-label="Review due" title="Review due" className="size-1.5 rounded-full bg-warning" />}
-                    <span
-                      role="meter"
-                      aria-label={`${topic.title} score`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={topicScore(topic, topics)}
-                      className="h-1 w-16 overflow-hidden rounded-full bg-muted"
+              .map(topic => {
+                const score = topicScore(topic, topics)
+                return (
+                  <li key={topic.id}>
+                    <button
+                      type="button"
+                      className={cn(ghost, 'w-full gap-3 px-2 py-2 text-sm', selected === topic.id && 'bg-accent')}
+                      onClick={() => select(topic.id)}
                     >
-                      <span className="block h-full bg-foreground/60" style={{ width: `${topicScore(topic, topics)}%` }} />
-                    </span>
-                    <span className="w-6 text-right text-xs tabular-nums text-muted-foreground">{topicScore(topic, topics)}</span>
-                  </button>
-                </li>
-              ))}
+                      <span data-topic-name className="min-w-0 flex-1 truncate text-left">
+                        {topic.title}
+                      </span>
+                      {topic.due && <span aria-label="Review due" title="Review due" className="size-1.5 rounded-full bg-warning" />}
+                      <span
+                        role="meter"
+                        aria-label={`${topic.title} score`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={score}
+                        className="h-1 w-16 overflow-hidden rounded-full bg-muted"
+                      >
+                        <span className="block h-full bg-primary/60" style={{ width: `${score}%` }} />
+                      </span>
+                      <span className="w-6 text-right text-xs tabular-nums text-muted-foreground">{score}</span>
+                    </button>
+                  </li>
+                )
+              })}
             {!topics.some(topic => matchesTopic(topic, query)) && (
               <li className="p-3 text-sm text-muted-foreground">No matching topics.</li>
             )}
           </ul>
         )}
-        <div className="shrink-0 px-3 py-2">
-          <input
-            type="search"
-            aria-label="Search topics"
-            placeholder="Search topics and tags"
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            className="h-8 w-full rounded-md border bg-transparent px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          />
-        </div>
-        {hidden === '' && (
-          <ResizeHandle
-            column={split}
-            edge="right"
-            axis="vertical"
-            extent={Math.max(1, height / 100)}
-            label="Resize map"
-            onCollapse={() => setHidden('map')}
-          />
-        )}
+        {hidden === '' && <ResizeHandle column={split} edge="right" axis="vertical" label="Resize map" onCollapse={() => onHide('map')} />}
       </section>
       <section aria-label="Chat pane" className={cn('min-h-0 flex-1 flex-col', hidden === 'chat' ? 'hidden' : 'flex')}>
         {sessions.map(id => (
@@ -185,15 +197,15 @@ function TopicChat({
   }
   return (
     <>
-      <header className="flex shrink-0 items-center gap-2 px-4 py-1.5">
-        {topic && (
+      {topic && (
+        <header className="flex shrink-0 items-center gap-2 px-4 py-1.5">
           <button type="button" className={cn(ghost, 'shrink-0 text-xs')} onClick={onBack}>
             Back to home
           </button>
-        )}
-        <h1 className="min-w-0 truncate text-sm font-medium">{topic?.title ?? 'What do you want to learn?'}</h1>
-        {topic && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{topicScore(topic, topics)}/100</span>}
-      </header>
+          <h1 className="min-w-0 truncate text-sm font-medium">{topic.title}</h1>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{topicScore(topic, topics)}/100</span>
+        </header>
+      )}
       <Conversation entries={entries} offline={false} onError={setError} localFiles={files}>
         {topic?.id === 'bayes' && <BayesVisualization />}
       </Conversation>

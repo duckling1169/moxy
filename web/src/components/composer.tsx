@@ -191,7 +191,7 @@ export function Composer({
               disabled={offline || sending || (empty && !running)}
               onClick={() => void submit()}
             >
-              <span className="flex size-7 items-center justify-center rounded-full bg-foreground text-background [&_svg]:size-4">
+              <span className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground [&_svg]:size-4">
                 {stopping ? <StopIcon /> : <ArrowUp />}
               </span>
             </button>

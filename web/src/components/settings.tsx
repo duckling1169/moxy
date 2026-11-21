@@ -1,13 +1,15 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Snapshot } from '@contracts/api'
 import type { Side } from '@/App'
-import { THEMES } from '@/lib/theme'
-import type { Theme } from '@/lib/theme'
-import { errorText, field, ghost, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
+import { ACCENTS, THEMES } from '@/lib/theme'
+import type { Accent, Theme } from '@/lib/theme'
+import { errorText, field, note, outlineButton, settingHeading, settingRow } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
 import { NotificationSettings } from '@/components/notifications'
+import { Segmented } from '@/components/segmented'
 
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 const SIDE_LABELS: Record<Side, string> = { left: 'Left', right: 'Right' }
@@ -17,12 +19,14 @@ export function Settings({
   snapshot,
   offline,
   theme: [theme, setTheme],
+  accent: [accent, setAccent],
   side: [side, setSide],
 }: {
   className: string
   snapshot: Snapshot
   offline: boolean
   theme: readonly [Theme, (theme: Theme) => void]
+  accent: readonly [Accent, (accent: Accent) => void]
   side: readonly [Side, (side: Side) => void]
 }) {
   const [minutes, setMinutes] = useState<string | null>(null)
@@ -92,6 +96,23 @@ export function Settings({
             <Segmented label="Theme" options={THEMES} labels={THEME_LABELS} value={theme} onChange={setTheme} />
           </div>
           <div className={settingRow}>
+            <span className="flex-1">Accent colour</span>
+            <Segmented
+              label="Accent colour"
+              options={Object.keys(ACCENTS) as Accent[]}
+              value={accent}
+              onChange={setAccent}
+              labels={
+                Object.fromEntries(
+                  Object.entries(ACCENTS).map(([name, color]) => [
+                    name,
+                    <span className="block size-4 rounded-full" style={{ background: color }} />,
+                  ]),
+                ) as Record<Accent, ReactNode>
+              }
+            />
+          </div>
+          <div className={settingRow}>
             <span className="flex-1">Tasks column</span>
             <Segmented label="Tasks column" options={['left', 'right'] as const} labels={SIDE_LABELS} value={side} onChange={setSide} />
           </div>
@@ -105,36 +126,5 @@ export function Settings({
         </div>
       </div>
     </section>
-  )
-}
-
-function Segmented<T extends string>({
-  label,
-  options,
-  labels,
-  value,
-  onChange,
-}: {
-  label: string
-  options: readonly T[]
-  labels: Record<T, string>
-  value: T
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className="inline-flex gap-0.5 rounded-md border p-0.5" role="radiogroup" aria-label={label}>
-      {options.map(option => (
-        <button
-          key={option}
-          className={cn(ghost, 'min-h-8 px-2.5 text-xs text-muted-foreground', option === value && 'bg-accent text-foreground')}
-          type="button"
-          role="radio"
-          aria-checked={option === value}
-          onClick={() => onChange(option)}
-        >
-          {labels[option]}
-        </button>
-      ))}
-    </div>
   )
 }

@@ -1,11 +1,13 @@
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation } from 'd3-force'
 import type { SimulationNodeDatum } from 'd3-force'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 
 import { matchesTopic, topicScore } from '@/components/learn-preview-data'
 import type { Topic } from '@/components/learn-preview-data'
+import { PanelToggle } from '@/components/panel-toggle'
 
-type Node = SimulationNodeDatum & { id: string; topic: Topic; radius: number; x: number; y: number }
+type Node = SimulationNodeDatum & { id: string; topic: Topic; degree: number; radius: number; x: number; y: number }
 type View = { x: number; y: number; scale: number }
 type Point = { x: number; y: number; startX: number; startY: number; node?: Node; moved: boolean }
 
@@ -31,25 +33,29 @@ export function TopicGraph({
       ...topic.parents.map(source => ({ source, target: topic.id, related: false })),
       ...topic.related.map(target => ({ source: topic.id, target, related: true })),
     ])
-    const nodes: Node[] = topics.map(topic => ({
-      id: topic.id,
-      topic,
-      x: NaN,
-      y: NaN,
-      radius: 3 + Math.sqrt(links.filter(link => link.source === topic.id || link.target === topic.id).length) * 2.4,
-    }))
+    const nodes: Node[] = topics.map(topic => {
+      const degree = links.filter(link => link.source === topic.id || link.target === topic.id).length
+      return {
+        id: topic.id,
+        topic,
+        x: NaN,
+        y: NaN,
+        degree,
+        radius: degree < 3 ? 3 + degree : degree * 4,
+      }
+    })
     const simulation = forceSimulation(nodes)
       .force(
         'link',
         forceLink<Node, { source: string | Node; target: string | Node; related: boolean }>(links)
           .id(node => node.id)
-          .distance(65)
+          .distance(150)
           .strength(link => (link.related ? 0.08 : 0.5)),
       )
-      .force('charge', forceManyBody().strength(-150))
+      .force('charge', forceManyBody().strength(-450))
       .force(
         'collide',
-        forceCollide<Node>().radius(node => node.radius + 12),
+        forceCollide<Node>().radius(node => (node.degree >= 4 ? 110 : node.radius + 12)),
       )
       .force('center', forceCenter(0, 0))
       .stop()
@@ -72,35 +78,6 @@ export function TopicGraph({
   }, [])
   const fit = Math.min(size.width / (graph.extentX * 2), size.height / (graph.extentY * 2))
   const scale = fit * view.scale
-  const labels: { x: number; y: number; width: number; node: Node }[] = []
-  for (const node of [...graph.nodes].sort((a, b) => b.radius - a.radius)) {
-    if (node.radius < 7.5 && view.scale <= 1.8 && hover !== node.id && selected !== node.id) continue
-    const x = node.x * scale
-    const y = node.y * scale
-    const gap = node.radius * scale + 5
-    const width = node.topic.title.length * 6
-    const candidates = [
-      { x: x - width / 2, y: y + gap + 11 },
-      { x: x - width / 2, y: y - gap },
-      { x: x + gap, y: y + 4 },
-      { x: x - gap - width, y: y + 4 },
-      { x: x - width / 2, y: y + gap + 27 },
-      { x: x - width / 2, y: y - gap - 16 },
-      { x: x + gap, y: y + 20 },
-      { x: x - gap - width, y: y - 12 },
-    ]
-    const position =
-      candidates.find(candidate =>
-        labels.every(
-          label =>
-            candidate.x > label.x + label.width + 3 ||
-            candidate.x + width + 3 < label.x ||
-            candidate.y > label.y + 15 ||
-            candidate.y + 15 < label.y,
-        ),
-      ) ?? candidates[0]!
-    labels.push({ ...position, width, node })
-  }
   const focus = hover ?? selected
   const neighbours = new Set([
     focus,
@@ -194,8 +171,8 @@ export function TopicGraph({
           ))}
           {graph.nodes.map(node => {
             const score = topicScore(node.topic, topics)
-            const color = `hsl(215 18% ${24 + score * 0.65}%)`
-            const label = labels.find(label => label.node.id === node.id)
+            const color = `color-mix(in srgb, var(--app-accent) ${20 + score * 0.8}%, var(--background))`
+            const label = node.degree >= 4 || view.scale > 1.8 || hover === node.id || selected === node.id
             return (
               <g
                 key={node.id}
@@ -226,14 +203,14 @@ export function TopicGraph({
                 <circle
                   r={node.radius}
                   fill={color}
-                  stroke={selected === node.id ? '#e3e9f1' : 'transparent'}
+                  stroke={selected === node.id ? 'var(--app-accent)' : 'transparent'}
                   strokeWidth={1.5 / scale}
                   className="group-focus-visible:stroke-ring"
                 />
                 {label && (
                   <text
-                    x={label.x / scale - node.x}
-                    y={label.y / scale - node.y}
+                    y={node.radius + 13 / scale}
+                    textAnchor="middle"
                     fill="currentColor"
                     fontSize={11 / scale}
                     opacity={0.7}
@@ -247,13 +224,9 @@ export function TopicGraph({
           })}
         </g>
       </svg>
-      <button
-        type="button"
-        className="absolute right-3 bottom-2 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
-        onClick={() => setView({ x: 0, y: 0, scale: 1 })}
-      >
-        Reset view
-      </button>
+      <PanelToggle label="Reset view" className="absolute right-3 bottom-2" onClick={() => setView({ x: 0, y: 0, scale: 1 })}>
+        <RotateCcw />
+      </PanelToggle>
     </div>
   )
 }

@@ -19,16 +19,14 @@ export function ResizeHandle({
   label,
   onCollapse,
   axis = 'horizontal',
-  extent = 1,
 }: {
   column: ColumnWidth
   edge: 'left' | 'right'
   label: string
   onCollapse: () => void
   axis?: 'horizontal' | 'vertical'
-  extent?: number
 }) {
-  const drag = useRef<{ x: number; width: number } | null>(null)
+  const drag = useRef<{ x: number; width: number; unit: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const direction = edge === 'right' ? 1 : -1
   useEffect(() => {
@@ -63,13 +61,17 @@ export function ResizeHandle({
         if (event.button !== 0) return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { x: axis === 'vertical' ? event.clientY : event.clientX, width: column.width }
+        drag.current = {
+          x: axis === 'vertical' ? event.clientY : event.clientX,
+          width: column.width,
+          unit: axis === 'vertical' ? 100 / event.currentTarget.parentElement!.parentElement!.clientHeight : 1,
+        }
         setDragging(true)
       }}
       onPointerMove={event => {
         if (drag.current)
           column.setWidth(
-            drag.current.width + (((axis === 'vertical' ? event.clientY : event.clientX) - drag.current.x) * direction) / extent,
+            drag.current.width + ((axis === 'vertical' ? event.clientY : event.clientX) - drag.current.x) * direction * drag.current.unit,
           )
       }}
       onPointerUp={end}

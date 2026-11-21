@@ -2,7 +2,7 @@ import type { RowTone } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 export const ghost =
-  'inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-45 max-md:min-h-9'
+  'inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-45 max-md:min-h-9'
 
 export const outlineButton = cn(ghost, 'border bg-popover px-2.5 text-xs')
 
