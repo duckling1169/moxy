@@ -48,20 +48,34 @@ export function jsonValues(text: string): unknown[] {
   }
 }
 
+function codexSnapshot(result: Obj): Obj | null {
+  const byId = isObj(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId.codex : undefined
+  if (isObj(byId)) return byId
+  if (isObj(result.rateLimits)) return result.rateLimits
+  return isObj(result.primary) ? result : null
+}
+
+function parseCodexWindow(raw: unknown, observedAt: string): Limit | null {
+  if (!isObj(raw)) return null
+  const name = CODEX_LIMITS[num(raw.windowDurationMins) ?? -1]
+  return name ? limit(name, num(raw.usedPercent), raw.resetsAt, observedAt) : null
+}
+
 export function parseCodexRateLimits(result: unknown, observedAt: string): Limit[] | null {
   if (!isObj(result)) return null
-  const byId = isObj(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId.codex : undefined
-  const snapshot = isObj(byId) ? byId : isObj(result.rateLimits) ? result.rateLimits : isObj(result.primary) ? result : null
+  const snapshot = codexSnapshot(result)
   if (!snapshot || (snapshot.limitId != null && snapshot.limitId !== 'codex')) return null
-  const limits: Limit[] = []
-  for (const key of ['primary', 'secondary'] as const) {
-    const raw = snapshot[key]
-    if (!isObj(raw)) continue
-    const name = CODEX_LIMITS[num(raw.windowDurationMins) ?? -1]
-    const entry = name ? limit(name, num(raw.usedPercent), raw.resetsAt, observedAt) : null
-    if (entry) limits.push(entry)
-  }
+  const limits = (['primary', 'secondary'] as const)
+    .map(key => parseCodexWindow(snapshot[key], observedAt))
+    .filter((entry): entry is Limit => entry !== null)
   return nonEmpty(limits)
+}
+
+function parseAgyBucket(bucket: unknown, observedAt: string): Limit | null {
+  if (!isObj(bucket)) return null
+  const name = typeof bucket.id === 'string' ? AGY_LIMITS[bucket.id] : undefined
+  const remaining = num(bucket.remaining_fraction)
+  return name && remaining !== null ? limit(name, (1 - remaining) * 100, bucket.reset_time, observedAt) : null
 }
 
 export function parseAgyUsage(stdout: string, observedAt: string): Limit[] | null {
@@ -74,10 +88,7 @@ export function parseAgyUsage(stdout: string, observedAt: string): Limit[] | nul
   for (const group of data.groups) {
     if (!isObj(group) || !Array.isArray(group.buckets)) continue
     for (const bucket of group.buckets) {
-      if (!isObj(bucket)) continue
-      const name = typeof bucket.id === 'string' ? AGY_LIMITS[bucket.id] : undefined
-      const remaining = num(bucket.remaining_fraction)
-      const entry = name && remaining !== null ? limit(name, (1 - remaining) * 100, bucket.reset_time, observedAt) : null
+      const entry = parseAgyBucket(bucket, observedAt)
       if (entry) limits.push(entry)
     }
   }

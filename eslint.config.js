@@ -2,6 +2,7 @@ import js from '@eslint/js'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import prettier from 'eslint-config-prettier/flat'
 import reactHooks from 'eslint-plugin-react-hooks'
+import sonarjs from 'eslint-plugin-sonarjs'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
@@ -38,12 +39,18 @@ export default defineConfig(
     },
   },
   {
+    plugins: { sonarjs },
     rules: {
       // Promise-based adapters and test doubles deliberately use async for synchronous implementations.
       '@typescript-eslint/require-await': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       // Adapted from airport-simulator/eslint.config.ts.
       'max-lines': ['warn', { max: 300, skipBlankLines: true, skipComments: true }],
+      'sonarjs/cognitive-complexity': ['error', 15],
+      'sonarjs/no-identical-functions': 'error',
+      'sonarjs/no-collapsible-if': 'error',
+      'sonarjs/no-redundant-jump': 'error',
+      'sonarjs/no-redundant-boolean': 'error',
     },
   },
   {

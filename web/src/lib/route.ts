@@ -17,24 +17,30 @@ function decodeId(raw: string): string | null {
   }
 }
 
+function parseHashRoute(segments: readonly string[], learnEnabled: boolean): Route | null {
+  if (segments.length === 1) {
+    const [segment] = segments
+    if (segment === 'moxy' || segment === 'quota' || segment === 'settings') return { kind: segment }
+    if (segment === 'learn' && learnEnabled) return { kind: 'learn' }
+    return null
+  }
+  if (segments.length === 2) {
+    const id = decodeId(segments[1] ?? '')
+    if (!id) return null
+    if (segments[0] === 'tasks') return { kind: 'task', id }
+    if (segments[0] === 'workers') return { kind: 'worker', id }
+  }
+  return null
+}
+
 export function parseRoute(
   location: Pick<Location, 'hash' | 'search'>,
   defaultKind: 'moxy' | 'learn' = 'moxy',
   learnEnabled = true,
 ): Route {
   const path = location.hash.replace(/^#\/?/, '')
-  const segments = path ? path.split('/') : []
-  if (segments.length === 1) {
-    if (segments[0] === 'moxy') return { kind: 'moxy' }
-    if (segments[0] === 'learn' && learnEnabled) return { kind: 'learn' }
-    if (segments[0] === 'quota') return { kind: 'quota' }
-    if (segments[0] === 'settings') return { kind: 'settings' }
-  }
-  if (segments.length === 2) {
-    const id = decodeId(segments[1] ?? '')
-    if (id && segments[0] === 'tasks') return { kind: 'task', id }
-    if (id && segments[0] === 'workers') return { kind: 'worker', id }
-  }
+  const hashRoute = parseHashRoute(path ? path.split('/') : [], learnEnabled)
+  if (hashRoute) return hashRoute
   const task = new URLSearchParams(location.search).get('task')
   if (task && ID.test(task)) return { kind: 'task', id: task }
   return { kind: defaultKind }

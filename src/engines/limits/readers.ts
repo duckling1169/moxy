@@ -105,6 +105,36 @@ function codexCli(run: Exec): Promise<[string, string[]]> {
   )
 }
 
+type RpcMessage = { id?: unknown; result?: unknown; error?: { message?: unknown } }
+
+function parseRpcLine(line: string): RpcMessage | null {
+  if (!line) return null
+  try {
+    return JSON.parse(line) as RpcMessage
+  } catch {
+    return null
+  }
+}
+
+function handleRpcMessage(
+  message: RpcMessage,
+  handlers: { method: string; params: unknown; send: (payload: unknown) => void; finish: (error: Error | null, value?: unknown) => void },
+): boolean {
+  if (message.error && (message.id === 1 || message.id === 2)) {
+    const reason = typeof message.error.message === 'string' ? message.error.message : JSON.stringify(message.error)
+    handlers.finish(new Error(`codex ${message.id === 1 ? 'initialize' : handlers.method}: ${reason}`))
+    return true
+  }
+  if (message.id === 1) {
+    handlers.send({ method: 'initialized' })
+    handlers.send({ id: 2, method: handlers.method, params: handlers.params })
+  } else if (message.id === 2) {
+    handlers.finish(null, message.result)
+    return true
+  }
+  return false
+}
+
 export function codexRpc(
   spawn: SpawnPiped,
   command: string,
@@ -148,23 +178,8 @@ export function codexRpc(
       while ((newline = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, newline).trim()
         buffer = buffer.slice(newline + 1)
-        if (!line) continue
-        let message: { id?: unknown; result?: unknown; error?: { message?: unknown } }
-        try {
-          message = JSON.parse(line) as typeof message
-        } catch {
-          continue
-        }
-        if (message.error && (message.id === 1 || message.id === 2)) {
-          const reason = typeof message.error.message === 'string' ? message.error.message : JSON.stringify(message.error)
-          return finish(new Error(`codex ${message.id === 1 ? 'initialize' : method}: ${reason}`))
-        }
-        if (message.id === 1) {
-          send({ method: 'initialized' })
-          send({ id: 2, method, params })
-        } else if (message.id === 2) {
-          return finish(null, message.result)
-        }
+        const message = parseRpcLine(line)
+        if (message && handleRpcMessage(message, { method, params, send, finish })) return
       }
     })
 
