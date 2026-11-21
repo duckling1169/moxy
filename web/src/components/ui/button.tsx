@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         link: 'underline underline-offset-2 hover:bg-transparent',
         text: 'font-medium text-muted-foreground hover:bg-transparent hover:text-foreground',
         icon: 'text-faint hover:bg-accent hover:text-foreground',
-        row: 'w-full gap-2 hover:bg-accent',
+        row: 'w-full gap-2.5 hover:bg-accent',
         tab: 'flex-col justify-center gap-0.5 rounded-none text-2xs text-faint hover:bg-transparent [&_svg]:size-5',
       },
       size: {

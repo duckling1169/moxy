@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
 
 import type { Task, TaskStatus, Worker } from '@contracts/api'
-import { sharedEngine } from '@contracts/engines'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { WorkerIcon } from '@/components/worker-icon'
+import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
@@ -42,7 +41,7 @@ export function TaskList({
                   key={task.id}
                   label={task.title}
                   tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
-                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={status === 'in_progress'} />}
+                  icon={<TaskEngines workers={taskWorkers} />}
                   tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
                   selected={route.kind === 'task' && route.id === task.id}
                   onOpen={() => onNavigate({ kind: 'task', id: task.id })}

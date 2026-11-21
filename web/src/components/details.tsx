@@ -2,12 +2,11 @@ import { ArrowLeft, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Merge, Task, Worker, WorkerActivity } from '@contracts/api'
-import { sharedEngine } from '@contracts/engines'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { WorkerIcon } from '@/components/worker-icon'
+import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { clockTime, elapsed, folderName } from '@/lib/format'
@@ -123,7 +122,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
     <>
       <DetailsHead title={task.title} {...props}>
         <div className={DETAILS_SUBTITLE}>
-          <WorkerIcon engine={sharedEngine(workers)} running={task.status === 'in_progress'} small />
+          <TaskEngines workers={workers} small />
           <span>{TASK_STATUS_LABELS[task.status]}</span>
           {task.repoRoot && (
             <>

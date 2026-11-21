@@ -185,7 +185,7 @@ test('the running worker ring is static and muted offline or with reduced motion
   await page.goto('/')
   await showTasks(page)
   const task = page.getByRole('button', { name: /Departures board pagination/ }).first()
-  const icon = task.getByRole('img', { name: 'Mixed engines', exact: true })
+  const icon = task.getByRole('img', { name: 'Claude', exact: true }).first()
   const ring = () =>
     icon.evaluate(element => {
       const style = getComputedStyle(element.parentElement!, '::after')
@@ -227,14 +227,15 @@ test('a task opens in the inspector and leads to its workers', async ({ page }) 
   }
 })
 
-test('icons follow the engine, and a task with mixed engines shows a neutral icon', async ({ page }) => {
+test('icons follow the engine, and a task with mixed engines stacks each engine once', async ({ page }) => {
   await page.goto('/')
   await showTasks(page)
   const tasks = page.getByRole('navigation', { name: 'Tasks' })
   const darkMode = tasks.getByRole('button', { name: 'Dark mode toggle in settings' })
   await expect(darkMode.getByRole('img', { name: 'Codex', exact: true }).first()).toBeVisible()
   const vite = tasks.getByRole('button', { name: 'Upgrade Vite to 8' })
-  await expect(vite.getByRole('img', { name: 'Mixed engines', exact: true })).toBeVisible()
+  await expect(vite.getByRole('img', { name: 'Antigravity', exact: true })).toHaveCount(1)
+  expect(await vite.getByRole('img').count()).toBeGreaterThan(1)
   await vite.click()
   const details = page.getByRole('complementary', { name: 'Details' })
   const review = details.getByRole('button', { name: /Review the Vite upgrade/ })
