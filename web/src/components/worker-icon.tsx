@@ -19,16 +19,28 @@ export function WorkerIcon({ engine, running, small }: { engine: Engine | null; 
   )
 }
 
+const OLDER_ENGINE_OPACITY = [0.55, 0.35, 0.2]
+
 export function TaskEngines({ workers, small }: { workers: readonly Worker[]; small?: boolean }) {
-  const byStart = [...workers].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const engines = [...new Set(byStart.map(worker => worker.engine))]
-  const running = (engine?: Engine) => workers.some(worker => worker.status === 'in_progress' && (!engine || worker.engine === engine))
-  if (engines.length < 2) return <WorkerIcon engine={engines[0] ?? null} running={running()} small={small} />
+  const newestFirst = [...workers].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const [newest = null, ...older] = [...new Set(newestFirst.map(worker => worker.engine))]
+  const running = (engine: Engine | null) =>
+    workers.some(worker => worker.status === 'in_progress' && (!engine || worker.engine === engine))
   return (
-    <span className="inline-flex flex-none items-center -space-x-1">
-      {engines.map(engine => (
-        <WorkerIcon key={engine} engine={engine} running={running(engine)} small={small} />
-      ))}
+    <span className="relative isolate inline-flex flex-none">
+      {older
+        .slice(0, OLDER_ENGINE_OPACITY.length)
+        .map((engine, index) => (
+          <span
+            key={engine}
+            className="absolute inset-y-0 left-0 inline-flex items-center"
+            style={{ transform: `translateX(${(index + 1) * 0.4}rem)`, opacity: OLDER_ENGINE_OPACITY[index], zIndex: -index - 1 }}
+          >
+            <WorkerIcon engine={engine} running={running(engine)} small={small} />
+          </span>
+        ))
+        .reverse()}
+      <WorkerIcon engine={newest} running={running(newest)} small={small} />
     </span>
   )
 }

@@ -45,10 +45,10 @@ const TONES: Record<RowTone, string> = {
 }
 
 export function row(tone: RowTone | null, selected = false): string {
-  return cn(ghost, 'w-full min-h-7.5 gap-2 px-2 py-1.25 max-md:min-h-11', tone ? TONES[tone] : selected && 'bg-accent')
+  return cn(ghost, 'w-full min-h-7.5 gap-2.5 px-2 py-1.25 max-md:min-h-11', tone ? TONES[tone] : selected && 'bg-accent')
 }
 
-export const rowLabel = 'min-w-0 flex-1 truncate'
+export const rowLabel = 'relative min-w-0 flex-1 truncate'
 
 export const rowAside = 'flex-none whitespace-nowrap text-xs text-faint'
 
