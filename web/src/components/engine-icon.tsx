@@ -1,5 +1,5 @@
-import type { Engine, Family } from '@contracts/engines'
-import { ENGINE_SPECS, FAMILY_NAMES } from '@contracts/engines'
+import type { Engine } from '@contracts/engines'
+import { ENGINE_SPECS } from '@contracts/engines'
 import claude from '@/icons/claude-color.svg?raw'
 import codex from '@/icons/codex-color.svg?raw'
 import cursor from '@/icons/cursor.svg?raw'
@@ -11,18 +11,14 @@ import opencode from '@/icons/opencode.svg?raw'
 import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-const ICONS: Record<Family, string> = { claude, gpt: codex, gemini, cursor, grok, opencode, kimi, deepseek }
+const ICONS: Record<Engine, string> = { claude, codex, agy: gemini, cursor, grok, opencode, kimi, deepseek }
 
 export function engineName(engine: Engine): string {
   return ENGINE_SPECS[engine].name
 }
 
 export function EngineIcon({ engine, className }: { engine: Engine; className?: string }) {
-  return <Icon svg={ICONS[ENGINE_SPECS[engine].family]} label={engineName(engine)} className={className} />
-}
-
-export function FamilyIcon({ family, className }: { family: Family; className?: string }) {
-  return <Icon svg={ICONS[family]} label={FAMILY_NAMES[family]} className={className} />
+  return <Icon svg={ICONS[engine]} label={engineName(engine)} className={className} />
 }
 
 function Icon({ svg, label, className }: { svg: string; label: string; className?: string }) {

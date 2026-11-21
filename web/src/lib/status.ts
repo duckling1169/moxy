@@ -1,27 +1,22 @@
-import type { Task, TurnStatus, Worker } from '@contracts/api'
+import type { TaskStatus, TurnStatus, Worker } from '@contracts/api'
 
 export const STATUS_LABELS: Record<TurnStatus, string> = {
-  running: 'Working',
-  finished: 'Finished',
+  in_progress: 'In progress',
+  completed: 'Completed',
   failed: 'Failed',
-  stopped: 'Stopped',
-  interrupted: 'Interrupted',
+  cancelled: 'Cancelled',
 }
 
-export type TaskStage = 'working' | 'reviewing' | 'done'
-
-export const STAGE_LABELS: Record<TaskStage, string> = { working: 'Working', reviewing: 'Reviewing', done: 'Done' }
-
-export function taskStage(task: Task, workers: Worker[]): TaskStage {
-  if (task.status === 'done') return 'done'
-  return workers.some(worker => worker.status === 'running') ? 'working' : 'reviewing'
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  in_progress: 'In progress',
+  completed: 'Completed',
 }
 
 export type RowTone = 'failed' | 'stopped'
 
 export function rowTone(status: TurnStatus): RowTone | null {
   if (status === 'failed') return 'failed'
-  if (status === 'stopped' || status === 'interrupted') return 'stopped'
+  if (status === 'cancelled') return 'stopped'
   return null
 }
 

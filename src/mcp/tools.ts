@@ -2,40 +2,40 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
+import type { Task } from '../contracts/api.js'
 import { ENGINES } from '../contracts/engines.js'
-import { MOXY_MCP_NAME } from '../contracts/mcp.js'
 import type { Engine } from '../contracts/engines.js'
-import { errorText } from '../errors.js'
+import { MOXY_MCP_NAME } from '../contracts/mcp.js'
+import type { Limits } from '../engines/limits/service.js'
+import { checkModelChoice } from '../engines/models.js'
+import type { ModelCatalog } from '../engines/models.js'
+import type { ConversationHistory } from '../memory/history.js'
+import type { Memory } from '../memory/memory.js'
+import type { ProjectNotes } from '../memory/notes.js'
+import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
+import type { FollowUps } from '../orchestrator/follow-ups.js'
+import type { Orchestrator } from '../orchestrator/service.js'
+import { errorText } from '../shared/errors.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
-import type { Task } from '../contracts/api.js'
-import type { ConversationStore } from '../moxy/store.js'
-import { checkModelChoice } from '../providers/models.js'
-import type { ModelCatalog } from '../providers/models.js'
-import type { Quota } from '../providers/quota.js'
-import { FOLLOW_UP_PROMPT_LIMIT } from '../moxy/follow-ups.js'
-import type { FollowUps } from '../moxy/follow-ups.js'
-import type { Memory } from '../moxy/memory.js'
-import type { ProjectNotes } from '../moxy/notes.js'
-import type { ConversationHistory } from '../moxy/history.js'
+import { registerMemoryTools } from './memory-tools.js'
 import { clipped } from './tool-result.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
-import { registerMemoryTools } from './memory-tools.js'
 
-export type LeaderToolsDeps = {
+export type OrchestratorToolsDeps = {
   workers: Workers
   tasks: Tasks
   models: Pick<ModelCatalog, 'get'>
-  quota: Pick<Quota, 'snapshot'>
+  limits: Pick<Limits, 'snapshot'>
   followUps: FollowUps
   memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
-  conversation: Pick<ConversationStore, 'runningTurn' | 'recordToolTraffic'>
+  orchestrator: Pick<Orchestrator, 'runningTurn' | 'recordToolTraffic'>
 }
 
-const workerId = z.string().describe('A worker id from delegate or workers')
-const taskId = z.string().describe('A task id from task_create or tasks')
+const workerId = z.string().describe('A worker id from worker_start or worker_list')
+const taskId = z.string().describe('A task id from task_create or task_list')
 const readOnly = { annotations: { readOnlyHint: true } }
 
 async function serializeToolResult(work: () => unknown): Promise<CallToolResult> {
@@ -50,49 +50,59 @@ function acknowledge(task: Task, changed: string[]) {
   return { id: task.id, title: task.title, status: task.status, changed, revision: task.revision }
 }
 
-export function createLeaderMcpServer(
-  { workers, tasks, models, quota, followUps, memory, notes, history, conversation }: LeaderToolsDeps,
+export function createOrchestratorMcpServer(
+  { workers, tasks, models, limits, followUps, memory, notes, history, orchestrator }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
   const asToolResult = async (work: () => unknown): Promise<CallToolResult> => {
-    const turn = conversation.runningTurn()
+    const turn = orchestrator.runningTurn()
     const result = await serializeToolResult(work)
-    if (turn) conversation.recordToolTraffic(turn.id, JSON.stringify(result).length)
+    if (turn) orchestrator.recordToolTraffic(turn.id, JSON.stringify(result).length)
     return result
   }
 
   registerMemoryTools(server, { memory, notes, history }, asToolResult)
   registerWorkerReadTools(server, workers, asToolResult)
+
   server.registerTool(
-    'follow_up',
+    'follow_up_create',
     {
       title: 'Schedule a follow-up',
       description:
-        'Schedule a future inbox message, such as checking a task when quota resets, cancel a pending timer, or list pending timers. A follow-up is not a new user message and cannot accept tasks.',
+        'Schedule a future inbox message, such as checking a task when limits reset. A follow-up is not a new user message and cannot accept tasks.',
       inputSchema: {
-        action: z.enum(['schedule', 'cancel', 'list']),
-        due_at: z.string().optional(),
-        prompt: z.string().max(FOLLOW_UP_PROMPT_LIMIT).optional(),
-        id: z.string().optional(),
+        due_at: z.string(),
+        prompt: z.string().max(FOLLOW_UP_PROMPT_LIMIT),
       },
     },
-    args =>
-      asToolResult(() => {
-        if (args.action === 'list') return followUps.list().filter(timer => timer.status === 'pending')
-        if (args.action === 'cancel') {
-          if (!args.id) throw new Error('id is required to cancel a follow-up')
-          return followUps.cancel(args.id)
-        }
-        if (!args.due_at || !args.prompt) throw new Error('due_at and prompt are required to schedule a follow-up')
-        return followUps.schedule({ dueAt: args.due_at, prompt: args.prompt })
-      }),
+    args => asToolResult(() => followUps.schedule({ dueAt: args.due_at, prompt: args.prompt })),
   )
 
   server.registerTool(
-    'models',
+    'follow_up_cancel',
     {
-      title: 'List provider models',
+      title: 'Cancel a follow-up',
+      description: 'Cancel a pending follow-up timer.',
+      inputSchema: { id: z.string() },
+    },
+    args => asToolResult(() => followUps.cancel(args.id)),
+  )
+
+  server.registerTool(
+    'follow_up_list',
+    {
+      title: 'List pending follow-ups',
+      description: 'List pending follow-up timers.',
+      ...readOnly,
+    },
+    () => asToolResult(() => followUps.list().filter(timer => timer.status === 'pending')),
+  )
+
+  server.registerTool(
+    'model_list',
+    {
+      title: 'List engine models',
       description: 'Discover the models and effort levels reported by this engine. Opening an ACP session sends no prompt.',
       inputSchema: { engine: z.enum(ENGINES as [Engine, ...Engine[]]) },
       ...readOnly,
@@ -101,20 +111,20 @@ export function createLeaderMcpServer(
   )
 
   server.registerTool(
-    'quota',
+    'limit_list',
     {
-      title: 'Read provider quota',
-      description: 'Cached provider quota windows with observation time, staleness and errors. Does not spend a Claude probe turn.',
+      title: 'Read engine limits',
+      description: 'Cached engine limits with observation time, staleness and errors. Does not spend a Claude probe turn.',
       ...readOnly,
     },
-    () => asToolResult(() => quota.snapshot()),
+    () => asToolResult(() => limits.snapshot()),
   )
 
   server.registerTool(
     'task_create',
     {
       title: 'Create a task',
-      description: 'Record a piece of work the user asked for, with its repo, agreed plan and how it is tested. Tasks start working.',
+      description: 'Record a piece of work the user asked for, with its repo, agreed plan and how it is tested. Tasks start in_progress.',
       inputSchema: {
         title: z.string(),
         folder: z.string().optional().describe('A folder in the repo the task changes; omit for work outside any repo'),
@@ -134,24 +144,41 @@ export function createLeaderMcpServer(
   server.registerTool(
     'task_update',
     {
-      title: 'Update task notes',
-      description: 'Replace any of the title, plan, notes (decisions, rejected approaches) or testing notes.',
+      title: 'Update a task',
+      description:
+        'Update task fields (title, plan, notes, testing) or transition status. Set status="completed" with how_to_try (and revision for repo tasks) to deliver and notify the user; set status="in_progress" with feedback to reopen.',
       inputSchema: {
         task_id: taskId,
         title: z.string().optional(),
         plan: z.string().optional(),
         notes: z.string().optional(),
         testing: z.string().optional(),
+        status: z.enum(['in_progress', 'completed']).optional(),
+        revision: z.string().optional().describe('The merged commit the user tries when completing a repo task'),
+        how_to_try: z.string().optional().describe("What to open or run when completing, following the repo's usual testing workflow"),
+        feedback: z.string().optional().describe("The user's feedback, appended to notes when reopening"),
       },
     },
-    ({ task_id, ...notes }) => asToolResult(() => acknowledge(tasks.update(task_id, notes), Object.keys(notes))),
+    ({ task_id, how_to_try, ...rest }) =>
+      asToolResult(async () => {
+        const updated = await tasks.update(task_id, {
+          ...rest,
+          ...(how_to_try !== undefined ? { howToTry: how_to_try } : {}),
+        })
+        const changed = [
+          ...Object.keys(rest).map(key => (key === 'feedback' ? 'notes' : key)),
+          ...(how_to_try !== undefined ? ['howToTry'] : []),
+          ...(rest.status === 'completed' ? ['supersededBy'] : []),
+        ]
+        return acknowledge(updated, [...new Set(changed)])
+      }),
   )
 
   server.registerTool(
     'task_get',
     {
       title: 'Read a task',
-      description: "A task's notes, workers and integrations. Long text is capped at 2,000 characters per field; full=true reads all text.",
+      description: "A task's notes, workers and merges. Long text is capped at 2,000 characters per field; full=true reads all text.",
       inputSchema: { task_id: taskId, full: z.boolean().optional() },
       ...readOnly,
     },
@@ -169,7 +196,7 @@ export function createLeaderMcpServer(
       }),
   )
 
-  server.registerTool('tasks', { title: 'List tasks', description: 'Every task, most recently changed first.', ...readOnly }, () =>
+  server.registerTool('task_list', { title: 'List tasks', description: 'Every task, most recently changed first.', ...readOnly }, () =>
     asToolResult(() =>
       tasks
         .list()
@@ -178,7 +205,7 @@ export function createLeaderMcpServer(
   )
 
   server.registerTool(
-    'delegate',
+    'worker_start',
     {
       title: 'Start a worker',
       description:
@@ -188,30 +215,27 @@ export function createLeaderMcpServer(
       inputSchema: {
         task_id: taskId.optional(),
         folder: z.string().optional().describe("Absolute path to work in; defaults to the task's repo"),
-        engine: z.enum(ENGINES as [Engine, ...Engine[]]).describe('Which agent does the work'),
+        engine: z.enum(ENGINES as [Engine, ...Engine[]]).describe('Which engine does the work'),
         prompt: z.string().describe('The task, written out in full'),
         title: z.string().optional().describe("Short name for the worker and its branch; defaults to the prompt's first line"),
-        model: z
-          .string()
-          .optional()
-          .describe('Required when the models tool lists models for this engine. Pick one; never rely on a default'),
+        model: z.string().optional().describe('Required when model_list lists models for this engine. Pick one; never rely on a default'),
         effort: z
           .string()
           .optional()
-          .describe('Required when the model offers effort levels. Higher effort spends much more quota; use it only for hard work'),
+          .describe('Required when the model offers effort levels. Higher effort spends much more limit; use it only for hard work'),
       },
     },
     ({ task_id, folder, ...rest }) =>
       asToolResult(async () => {
         checkModelChoice(await models.get(rest.engine), rest.model, rest.effort)
-        if (task_id) return summarizeWorker(await tasks.delegate(task_id, { ...rest, folder }))
+        if (task_id) return summarizeWorker(await tasks.startWorker(task_id, { ...rest, folder }))
         if (!folder) throw new Error('give a folder or a task_id')
-        return summarizeWorker(await workers.delegate({ ...rest, folder }))
+        return summarizeWorker(await workers.start({ ...rest, folder }))
       }),
   )
 
   server.registerTool(
-    'message',
+    'worker_message',
     {
       title: 'Send a worker a follow-up',
       description:
@@ -222,7 +246,7 @@ export function createLeaderMcpServer(
   )
 
   server.registerTool(
-    'stop',
+    'worker_stop',
     {
       title: 'Stop a worker',
       description: "Stop a worker's current turn. Its worktree and history stay, and it can be messaged again.",
@@ -232,50 +256,16 @@ export function createLeaderMcpServer(
   )
 
   server.registerTool(
-    'integrate',
+    'worker_merge',
     {
       title: "Merge a worker's branch",
       description:
-        "Commit the worker's remaining changes and merge its branch into the repo's main checkout, one integration per repo at a time. " +
-        'Refused, and left untouched, when the checkout has uncommitted changes, is on another branch, or conflicts; resolve that with ' +
-        'a worker or a question, then integrate again. Verify the combined result before calling ready.',
+        "Commit the worker's remaining changes and merge its branch into the repo's main checkout, one merge per repo at a time. " +
+        'Fails, and leaves the checkout untouched, when it has uncommitted changes, is on another branch, or conflicts; resolve that with ' +
+        'a worker or a question, then merge again. Verify the combined result before completing the task.',
       inputSchema: { task_id: taskId, worker_id: workerId },
     },
-    args => asToolResult(() => tasks.integrate(args.task_id, args.worker_id)),
-  )
-
-  server.registerTool(
-    'ready',
-    {
-      title: 'Finish a task',
-      description:
-        'Mark a reviewed and verified task as done, with the revision to try (for repo tasks) and how to try it. The user gets a ' +
-        'notification; tell them in your reply too.',
-      inputSchema: {
-        task_id: taskId,
-        revision: z.string().optional().describe('The integrated commit the user tries'),
-        how_to_try: z.string().describe("What to open or run, following the repo's usual testing workflow"),
-      },
-    },
-    args =>
-      asToolResult(async () =>
-        acknowledge(await tasks.ready(args.task_id, { howToTry: args.how_to_try, revision: args.revision }), [
-          'status',
-          'revision',
-          'howToTry',
-          'supersededBy',
-        ]),
-      ),
-  )
-
-  server.registerTool(
-    'reopen',
-    {
-      title: 'Continue a task after feedback',
-      description: "Set a done task back to working and add the user's feedback to its notes.",
-      inputSchema: { task_id: taskId, feedback: z.string().describe("The user's feedback, in their terms") },
-    },
-    args => asToolResult(() => acknowledge(tasks.reopen(args.task_id, args.feedback), ['status', 'notes'])),
+    args => asToolResult(() => tasks.merge(args.task_id, args.worker_id)),
   )
 
   return server

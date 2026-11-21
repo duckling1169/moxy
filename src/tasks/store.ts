@@ -1,10 +1,18 @@
-import type { Integration, IntegrationStatus, Task, TaskStatus } from '../contracts/api.js'
-import { now } from '../clock.js'
+import type { Merge, MergeStatus, Task, TaskStatus } from '../contracts/api.js'
 import type { Database } from '../db/database.js'
 import { textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
+import { now } from '../shared/clock.js'
 
 export type TaskNotes = Partial<Pick<Task, 'title' | 'plan' | 'notes' | 'testing'>>
+
+export type TaskMutation = TaskNotes & {
+  status?: TaskStatus
+  revision?: string | null
+  howToTry?: string
+  appendNote?: string
+  clearSuperseded?: boolean
+}
 
 const NOTE_COLUMNS = { title: 'title', plan: 'plan', notes: 'notes', testing: 'testing' } as const
 
@@ -15,46 +23,60 @@ export class TaskStore {
     const at = now()
     this.database
       .prepare(
-        `INSERT INTO tasks (id, title, repo_root, plan, testing, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'working', ?, ?)`,
+        `INSERT INTO tasks (id, title, repo_root, plan, testing, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'in_progress', ?, ?)`,
       )
       .run(task.id, task.title, task.repoRoot, task.plan, task.testing, at, at)
     return this.mustGet(task.id)
   }
 
-  update(id: string, notes: TaskNotes): Task {
-    const fields = Object.entries(NOTE_COLUMNS).filter(([key]) => notes[key as keyof TaskNotes] !== undefined)
-    if (fields.length) {
-      const assignments = fields.map(([, column]) => `${column} = ?`).join(', ')
-      const values = fields.map(([key]) => notes[key as keyof TaskNotes] as string)
-      this.changed(this.database.prepare(`UPDATE tasks SET ${assignments}, updated_at = ? WHERE id = ?`).run(...values, now(), id), id)
+  update(id: string, mutation: TaskMutation): Task {
+    const assignments: string[] = []
+    const values: (string | null)[] = []
+    for (const [key, column] of Object.entries(NOTE_COLUMNS)) {
+      const value = mutation[key as keyof TaskNotes]
+      if (value !== undefined) {
+        assignments.push(`${column} = ?`)
+        values.push(value)
+      }
+    }
+    if (mutation.appendNote !== undefined) {
+      if (mutation.notes !== undefined) {
+        const index = assignments.indexOf('notes = ?')
+        values[index] = mutation.notes ? `${mutation.notes}\n\n${mutation.appendNote}` : mutation.appendNote
+      } else {
+        assignments.push(`notes = CASE WHEN notes = '' THEN ? ELSE notes || char(10) || char(10) || ? END`)
+        values.push(mutation.appendNote, mutation.appendNote)
+      }
+    }
+    if (mutation.status !== undefined) {
+      assignments.push('status = ?')
+      values.push(mutation.status)
+    }
+    if (mutation.revision !== undefined) {
+      assignments.push('revision = ?')
+      values.push(mutation.revision)
+    }
+    if (mutation.howToTry !== undefined) {
+      assignments.push('how_to_try = ?')
+      values.push(mutation.howToTry)
+    }
+    if (mutation.clearSuperseded) {
+      assignments.push('superseded_by = NULL')
+    }
+    if (assignments.length) {
+      this.changed(
+        this.database.prepare(`UPDATE tasks SET ${assignments.join(', ')}, updated_at = ? WHERE id = ?`).run(...values, now(), id),
+        id,
+      )
     }
     return this.mustGet(id)
   }
 
-  deliver(id: string, revision: string | null, howToTry: string): Task {
-    const run = this.database
-      .prepare(`UPDATE tasks SET status = 'done', revision = ?, how_to_try = ?, superseded_by = NULL, updated_at = ? WHERE id = ?`)
-      .run(revision, howToTry, now(), id)
-    this.changed(run, id)
-    return this.mustGet(id)
-  }
-
-  reopen(id: string, note: string): Task {
-    const run = this.database
-      .prepare(
-        `UPDATE tasks SET status = 'working', notes = CASE WHEN notes = '' THEN ? ELSE notes || char(10) || char(10) || ? END, updated_at = ?
-         WHERE id = ?`,
-      )
-      .run(note, note, now(), id)
-    this.changed(run, id)
-    return this.mustGet(id)
-  }
-
-  supersedeDone(repoRoot: string, revision: string): string[] {
+  supersedeCompleted(repoRoot: string, revision: string): string[] {
     const rows = this.database
       .prepare(
         `UPDATE tasks SET superseded_by = ?, updated_at = ?
-         WHERE repo_root = ? AND status = 'done' AND superseded_by IS NULL AND revision IS NOT ? RETURNING id`,
+         WHERE repo_root = ? AND status = 'completed' AND superseded_by IS NULL AND revision IS NOT ? RETURNING id`,
       )
       .all(revision, now(), repoRoot, revision) as Row[]
     return rows.map(row => String(row.id))
@@ -75,37 +97,37 @@ export class TaskStore {
     return (this.database.prepare('SELECT * FROM tasks ORDER BY updated_at DESC').all() as Row[]).map(toTask)
   }
 
-  startIntegration(integration: Pick<Integration, 'taskId' | 'workerId' | 'repoRoot' | 'branch'>): number {
+  startMerge(merge: Pick<Merge, 'taskId' | 'workerId' | 'repoRoot' | 'branch'>): number {
     const row = this.database
       .prepare(
-        `INSERT INTO integrations (task_id, worker_id, repo_root, branch, status, started_at) VALUES (?, ?, ?, ?, 'running', ?) RETURNING id`,
+        `INSERT INTO merges (task_id, worker_id, repo_root, branch, status, started_at) VALUES (?, ?, ?, ?, 'in_progress', ?) RETURNING id`,
       )
-      .get(integration.taskId, integration.workerId, integration.repoRoot, integration.branch, now()) as Row
+      .get(merge.taskId, merge.workerId, merge.repoRoot, merge.branch, now()) as Row
     return Number(row.id)
   }
 
-  endIntegration(id: number, ending: { status: 'merged' | 'refused'; revision: string | null; error: string | null }): Integration {
+  endMerge(id: number, ending: { status: 'completed' | 'failed'; revision: string | null; error: string | null }): Merge {
     this.database
-      .prepare(`UPDATE integrations SET status = ?, revision = ?, error = ?, ended_at = ? WHERE id = ? AND status = 'running'`)
+      .prepare(`UPDATE merges SET status = ?, revision = ?, error = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`)
       .run(ending.status, ending.revision, ending.error, now(), id)
-    return this.mustGetIntegration(id)
+    return this.mustGetMerge(id)
   }
 
-  interruptRunningIntegrations(reason: string): Integration[] {
+  interruptRunningMerges(reason: string): Merge[] {
     const rows = this.database
-      .prepare(`UPDATE integrations SET status = 'interrupted', error = ?, ended_at = ? WHERE status = 'running' RETURNING *`)
+      .prepare(`UPDATE merges SET status = 'cancelled', error = ?, ended_at = ? WHERE status = 'in_progress' RETURNING *`)
       .all(reason, now()) as Row[]
-    return rows.map(toIntegration)
+    return rows.map(toMerge)
   }
 
-  integrations(taskId: string): Integration[] {
-    return (this.database.prepare('SELECT * FROM integrations WHERE task_id = ? ORDER BY id').all(taskId) as Row[]).map(toIntegration)
+  merges(taskId: string): Merge[] {
+    return (this.database.prepare('SELECT * FROM merges WHERE task_id = ? ORDER BY id').all(taskId) as Row[]).map(toMerge)
   }
 
-  private mustGetIntegration(id: number): Integration {
-    const row = this.database.prepare('SELECT * FROM integrations WHERE id = ?').get(id) as Row | undefined
-    if (!row) throw new Error(`unknown integration ${id}`)
-    return toIntegration(row)
+  private mustGetMerge(id: number): Merge {
+    const row = this.database.prepare('SELECT * FROM merges WHERE id = ?').get(id) as Row | undefined
+    if (!row) throw new Error(`unknown merge ${id}`)
+    return toMerge(row)
   }
 
   private changed(run: { changes: number | bigint }, id: string): void {
@@ -130,14 +152,14 @@ function toTask(row: Row): Task {
   }
 }
 
-function toIntegration(row: Row): Integration {
+function toMerge(row: Row): Merge {
   return {
     id: Number(row.id),
     taskId: String(row.task_id),
     workerId: String(row.worker_id),
     repoRoot: String(row.repo_root),
     branch: String(row.branch),
-    status: String(row.status) as IntegrationStatus,
+    status: String(row.status) as MergeStatus,
     revision: textOrNull(row, 'revision'),
     error: textOrNull(row, 'error'),
     startedAt: String(row.started_at),

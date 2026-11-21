@@ -1,9 +1,9 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 
-import { errorText } from '../errors.js'
-import { spawnPiped as defaultSpawn } from '../exec.js'
-import type { SpawnPiped } from '../exec.js'
-import type { Log } from '../log.js'
+import { errorText } from '../shared/errors.js'
+import { spawnPiped as defaultSpawn } from '../shared/exec.js'
+import type { SpawnPiped } from '../shared/exec.js'
+import type { Log } from '../shared/log.js'
 
 export type KeepAwakeCommand = { command: string; args: readonly string[] }
 

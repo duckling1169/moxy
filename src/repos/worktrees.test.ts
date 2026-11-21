@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { expect, it } from 'vitest'
 
-import { exec, execOk } from '../exec.js'
+import { exec, execOk } from '../shared/exec.js'
 import { temporaryRepo } from '../testing/harness.js'
 import { Worktrees } from './worktrees.js'
 

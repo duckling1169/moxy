@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
 
-import type { Task, Worker } from '@contracts/api'
-import { modelFamily, sharedFamily } from '@contracts/engines'
+import type { Task, TaskStatus, Worker } from '@contracts/api'
+import { sharedEngine } from '@contracts/engines'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useStoredFlag } from '@/lib/stored'
-import { latestWorker, rowTone, STAGE_LABELS, STATUS_LABELS, taskStage, workersByTask } from '@/lib/status'
-import type { RowTone, TaskStage } from '@/lib/status'
+import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
+import type { RowTone } from '@/lib/status'
 import type { Selection } from '@/lib/selection'
 import { ghost, row, rowLabel, rows } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
-const STAGES: TaskStage[] = ['working', 'reviewing', 'done']
+const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
 
 export function Sidebar({
   tasks,
@@ -27,20 +27,21 @@ export function Sidebar({
   const standaloneWorkers = workers.filter(worker => !worker.taskId)
   return (
     <nav className="flex-1 overflow-auto p-2 max-md:px-2.5" aria-label="Tasks">
-      {STAGES.map(stage => {
-        const stageTasks = tasks.filter(task => taskStage(task, byTask.get(task.id) ?? []) === stage)
+      {TASK_STATUSES.map(status => {
+        const statusTasks = tasks.filter(task => task.status === status)
         return (
-          <Section key={stage} id={stage} label={STAGE_LABELS[stage]} count={stageTasks.length}>
-            {stageTasks.map(task => {
+          <Section key={status} id={status} label={TASK_STATUS_LABELS[status]} count={statusTasks.length}>
+            {statusTasks.map(task => {
               const taskWorkers = byTask.get(task.id) ?? []
               const latest = latestWorker(taskWorkers)
+              const hasActiveWorker = taskWorkers.some(worker => worker.status === 'in_progress')
               return (
                 <Row
                   key={task.id}
                   label={task.title}
-                  tip={`${task.title} · ${STAGE_LABELS[stage]}`}
-                  icon={<WorkerIcon family={sharedFamily(taskWorkers)} running={stage !== 'done'} />}
-                  tone={stage === 'reviewing' && latest ? rowTone(latest.status) : null}
+                  tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
+                  icon={<WorkerIcon engine={sharedEngine(taskWorkers)} running={status === 'in_progress'} />}
+                  tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
                   selected={selection?.kind === 'task' && selection.id === task.id}
                   onOpen={() => onSelect({ kind: 'task', id: task.id })}
                 />
@@ -56,7 +57,7 @@ export function Sidebar({
               key={worker.id}
               label={worker.title}
               tip={`${worker.title} · ${STATUS_LABELS[worker.status]}`}
-              icon={<WorkerIcon family={modelFamily(worker)} running={worker.status === 'running'} />}
+              icon={<WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} />}
               tone={rowTone(worker.status)}
               selected={selection?.kind === 'worker' && selection.id === worker.id}
               onOpen={() => onSelect({ kind: 'worker', id: worker.id })}

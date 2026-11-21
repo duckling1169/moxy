@@ -20,7 +20,7 @@ describe('web notifications', () => {
   it('owns notification devices by login, sends title-only ready notifications once, and does not replay them on restart', async () => {
     const home = await temporaryHome()
     const otherLogin = 'other@example.com'
-    await writeFile(join(home, 'config.json'), JSON.stringify({ allowedLogins: [ALLOWED_LOGIN, otherLogin], quotaRefreshMinutes: 0 }))
+    await writeFile(join(home, 'config.json'), JSON.stringify({ allowedLogins: [ALLOWED_LOGIN, otherLogin], limitsRefreshMinutes: 0 }))
     const sent: { endpoint: string; message: PushMessage }[] = []
     const sender: PushSender = async (subscription, payload) => {
       sent.push({ endpoint: subscription.endpoint, message: JSON.parse(payload) as PushMessage })
@@ -58,13 +58,13 @@ describe('web notifications', () => {
       ).status,
     ).toBe(403)
     const task = await moxy.tasks.create({ title: 'Review the release', plan: 'Private implementation details' })
-    await moxy.tasks.ready(task.id, { howToTry: 'Private output and paths' })
+    await moxy.tasks.update(task.id, { status: 'completed', howToTry: 'Private output and paths' })
     await expect.poll(() => sent.length).toBe(3)
     expect(sent.slice(1).map(message => message.message)).toEqual([
       { title: task.title, taskId: task.id, path: `/?task=${task.id}` },
       { title: task.title, taskId: task.id, path: `/?task=${task.id}` },
     ])
-    await moxy.tasks.ready(task.id, { howToTry: 'Private output and paths' })
+    await moxy.tasks.update(task.id, { status: 'completed', howToTry: 'Private output and paths' })
     await moxy.stop()
     const restarted = await startTestMoxy({ home, pushSender: sender })
     expect(sent).toHaveLength(3)
@@ -88,6 +88,6 @@ describe('web notifications', () => {
       errors: ['Push service unavailable'],
     })
     const task = await moxy.tasks.create({ title: 'Still ready' })
-    expect(await moxy.tasks.ready(task.id, { howToTry: 'Read it' })).toMatchObject({ status: 'done' })
+    expect(await moxy.tasks.update(task.id, { status: 'completed', howToTry: 'Read it' })).toMatchObject({ status: 'completed' })
   })
 })

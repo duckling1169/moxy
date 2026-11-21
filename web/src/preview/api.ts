@@ -44,14 +44,14 @@ export const api = {
     models: [{ id: 'preview', label: 'Sample model', efforts: ['low', 'medium', 'high'], isDefault: true }],
     error: null,
   }),
-  refreshQuota: async () => snapshot.quota,
+  refreshLimits: async () => snapshot.limits,
   settings: async settings => {
     update({ settings })
     return settings
   },
-  configure: async leader => {
-    update({ leader })
-    return leader
+  configure: async orchestrator => {
+    update({ orchestrator })
+    return orchestrator
   },
   upload: async file => {
     const id = crypto.randomUUID()
@@ -72,13 +72,13 @@ export const api = {
       conversation: [
         ...snapshot.conversation,
         {
-          type: 'user',
+          role: 'user',
           inboxId: snapshot.revision + 1,
           source: id,
           text,
           attachments: attached,
           at,
-          leaderTurnId: null,
+          orchestratorTurnId: null,
         },
       ],
     })
@@ -94,7 +94,7 @@ export const api = {
   task: async id => {
     const task = snapshot.tasks.find(item => item.id === id)
     if (!task) throw new Error('Sample task not found.')
-    return { task, workers: snapshot.workers.filter(item => item.taskId === id), integrations: [] }
+    return { task, workers: snapshot.workers.filter(item => item.taskId === id), merges: [] }
   },
   worker: async id => ({
     worker: worker(id),

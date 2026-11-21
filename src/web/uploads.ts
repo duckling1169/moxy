@@ -7,8 +7,8 @@ import { pipeline } from 'node:stream/promises'
 
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS } from '../contracts/attachments.js'
 import type { MessageAttachment } from '../contracts/attachments.js'
-import { isMissing } from '../files.js'
-import { HttpError } from '../http.js'
+import { isMissing } from '../shared/files.js'
+import { HttpError } from '../shared/http.js'
 
 export const UPLOAD_TYPE = 'application/octet-stream'
 export const UPLOAD_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/

@@ -2,7 +2,7 @@
   "name": "moxy",
   "version": "0.0.0",
   "private": true,
-  "description": "One persistent conversation that coordinates coding agents across repositories and providers, from any device on your tailnet.",
+  "description": "One persistent conversation that orchestrates coding workers across repositories and engines, from any device on your tailnet.",
   "license": "MIT",
   "type": "module",
   "files": [

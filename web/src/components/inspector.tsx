@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 
-import type { Integration, Task, Worker } from '@contracts/api'
-import { modelFamily, sharedFamily } from '@contracts/engines'
+import type { Merge, Task, Worker } from '@contracts/api'
+import { sharedEngine } from '@contracts/engines'
 import { Markdown } from '@/components/markdown'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { clockTime, folderName } from '@/lib/format'
-import { rowTone, STAGE_LABELS, STATUS_LABELS, taskStage } from '@/lib/status'
+import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
 import { fieldLabel, meta, mono, row, rowAside, rowLabel, rows, stack } from '@/lib/styles'
 import { useFetched } from '@/lib/use-fetched'
 import { cn } from '@/lib/utils'
@@ -18,14 +18,13 @@ export { WorkerInspector } from './inspector-worker'
 export function TaskInspector({ id, ...props }: InspectorProps & { id: string }) {
   const { data, error } = useFetched(signal => api.task(id, signal), [id, props.revision])
   if (!data || data.task.id !== id) return <Placeholder error={error} {...props} />
-  const { task, workers, integrations } = data
-  const stage = taskStage(task, workers)
+  const { task, workers, merges } = data
   return (
     <>
       <Head title={task.title} {...props}>
         <div className={SUBTITLE}>
-          <WorkerIcon family={sharedFamily(workers)} running={stage !== 'done'} small />
-          <span>{STAGE_LABELS[stage]}</span>
+          <WorkerIcon engine={sharedEngine(workers)} running={task.status === 'in_progress'} small />
+          <span>{TASK_STATUS_LABELS[task.status]}</span>
           {task.repoRoot && (
             <>
               <span aria-hidden="true">·</span>
@@ -53,7 +52,7 @@ export function TaskInspector({ id, ...props }: InspectorProps & { id: string })
             <div className="text-faint">No workers.</div>
           )}
         </div>
-        {integrations.length > 0 && <Integrations integrations={integrations} />}
+        {merges.length > 0 && <Merges merges={merges} />}
       </div>
     </>
   )
@@ -69,7 +68,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
       onClick={onOpen}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <WorkerIcon family={modelFamily(worker)} running={worker.status === 'running'} />
+        <WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} />
         <span className={rowLabel}>{worker.title}</span>
         <span className={rowAside}>{STATUS_LABELS[worker.status]}</span>
       </span>
@@ -99,16 +98,16 @@ function Delivery({ task }: { task: Task }) {
   )
 }
 
-function Integrations({ integrations }: { integrations: Integration[] }) {
+function Merges({ merges }: { merges: Merge[] }) {
   return (
     <div>
-      <div className={fieldLabel}>Integrations</div>
+      <div className={fieldLabel}>Merges</div>
       <div className={cn(stack, 'text-xs')}>
-        {[...integrations].reverse().map(integration => (
-          <div key={integration.id} className="flex items-baseline gap-2">
-            <span className="flex-none text-faint tabular-nums">{clockTime(integration.startedAt)}</span>
-            <span className={cn((integration.status === 'refused' || integration.status === 'interrupted') && 'text-destructive')}>
-              {integrationText(integration)}
+        {[...merges].reverse().map(merge => (
+          <div key={merge.id} className="flex items-baseline gap-2">
+            <span className="flex-none text-faint tabular-nums">{clockTime(merge.startedAt)}</span>
+            <span className={cn((merge.status === 'failed' || merge.status === 'cancelled') && 'text-destructive')}>
+              {mergeText(merge)}
             </span>
           </div>
         ))}
@@ -117,16 +116,16 @@ function Integrations({ integrations }: { integrations: Integration[] }) {
   )
 }
 
-function integrationText(integration: Integration): ReactNode {
-  const into = folderName(integration.repoRoot)
-  if (integration.status === 'merged')
+function mergeText(merge: Merge): ReactNode {
+  const into = folderName(merge.repoRoot)
+  if (merge.status === 'completed')
     return (
       <>
-        Merged {integration.branch} into {into} at <span className={mono}>{integration.revision?.slice(0, 7)}</span>
+        Merged {merge.branch} into {into} at <span className={mono}>{merge.revision?.slice(0, 7)}</span>
       </>
     )
-  if (integration.status === 'running') return `Merging ${integration.branch} into ${into}`
-  return `${integration.status === 'refused' ? 'Refused' : 'Interrupted'}: ${integration.error ?? 'no reason given'}`
+  if (merge.status === 'in_progress') return `Merging ${merge.branch} into ${into}`
+  return `${merge.status === 'failed' ? 'Failed' : 'Cancelled'}: ${merge.error ?? 'no reason given'}`
 }
 
 function Field({ label, text }: { label: string; text: string }) {

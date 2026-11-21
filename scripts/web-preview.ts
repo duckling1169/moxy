@@ -6,14 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
-import type { EngineUsage } from '../src/contracts/api.js'
-import { inboxPart } from '../src/moxy/prompt.js'
-import { freePort } from '../src/ports.js'
+import type { Limit } from '../src/contracts/api.js'
+import type { Adapter, AdapterSession, EngineAdapters, SessionOptions, TurnResult } from '../src/engines/adapters/adapter.js'
+import { inboxPart } from '../src/orchestrator/inbox.js'
+import { userMessage } from '../src/orchestrator/store.js'
 import { KeepAwake } from '../src/platform/keep-awake.js'
-import { userMessage } from '../src/moxy/store.js'
-import type { LeaderReply, LeaderRunner, LeaderTurnRequest } from '../src/runtime/leaders/leader.js'
+import { freePort } from '../src/shared/ports.js'
 import { TaskStore } from '../src/tasks/store.js'
-import { FAKE_CLAW_CLI } from '../src/testing/fixtures.js'
 import { WorkerStore } from '../src/workers/store.js'
 import type { NewWorker } from '../src/workers/store.js'
 
@@ -21,9 +20,8 @@ const PREVIEW_PORT = 18799
 const LOGIN = 'preview@example.com'
 const REPLY_DELAY_MS = 4000
 
-class PreviewLeader implements LeaderRunner {
+class PreviewAdapter implements Adapter, EngineAdapters {
   delayMs = 0
-  // Realistic replies for the README screenshots only; normal preview use gets the canned reply.
   seedReplies =
     process.env.MOXY_PREVIEW_SCREENSHOTS === '1'
       ? [
@@ -31,28 +29,57 @@ class PreviewLeader implements LeaderRunner {
           "Yes. It's merged at 4f2a9c1. Refresh localhost:5173/settings and set Appearance to Dark. The setting is saved in localStorage, and the existing CSS variables handle the colours.",
         ]
       : []
-  private cancel: (() => void) | null = null
 
-  run(request: LeaderTurnRequest): Promise<LeaderReply> {
-    const message = inboxPart(request.message)
-    return new Promise(resolve => {
-      const reply = (output: string, error: string | null = null) => {
-        this.cancel = null
-        resolve({ output, error, nativeSessionId: 'preview' })
-      }
-      const timer = setTimeout(() => {
-        if (request.engine === 'claude' && /\bfail\b/i.test(message)) reply('', 'Claude usage limit reached; it resets at 16:00')
-        else reply(this.seedReplies.shift() ?? previewReply(message))
-      }, this.delayMs)
-      this.cancel = () => {
-        clearTimeout(timer)
-        reply('', 'Stopped')
-      }
-    })
+  forEngine(): Adapter {
+    return this
   }
 
-  async stop(): Promise<void> {
-    this.cancel?.()
+  async newSession(options: SessionOptions): Promise<AdapterSession> {
+    return this.session(options, false)
+  }
+
+  async loadSession(_nativeSessionId: string, options: SessionOptions): Promise<AdapterSession> {
+    return this.session(options, true)
+  }
+
+  async latestStep() {
+    return { text: 'Run the pager tests', at: new Date().toISOString() }
+  }
+
+  async reconcileSessions(): Promise<string[]> {
+    return []
+  }
+
+  async stop(): Promise<void> {}
+
+  private session(options: SessionOptions, loaded: boolean): AdapterSession {
+    let cancelTurn: (() => void) | null = null
+    return {
+      id: 'preview',
+      loaded,
+      prompt: text => {
+        const message = inboxPart(text)
+        return new Promise<TurnResult>(resolve => {
+          const finish = (output: string, error: string | null = null, stopReason: TurnResult['stopReason'] = 'end_turn') => {
+            cancelTurn = null
+            resolve({ stopReason, output, error, nativeSessionId: 'preview' })
+          }
+          const timer = setTimeout(() => {
+            if (options.engine === 'claude' && /\bfail\b/i.test(message)) finish('', 'Claude usage limit reached; it resets at 16:00')
+            else finish(this.seedReplies.shift() ?? previewReply(message))
+          }, this.delayMs)
+          cancelTurn = () => {
+            clearTimeout(timer)
+            finish('', 'Stopped', 'cancelled')
+          }
+        })
+      },
+      cancel: async () => {
+        cancelTurn?.()
+      },
+      latestStep: () => this.latestStep(),
+      close: async () => {},
+    }
   }
 }
 
@@ -65,37 +92,32 @@ const home = await mkdtemp(join(tmpdir(), 'moxy-web-preview-'))
 const staticDir = join(home, 'static')
 await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { recursive: true })
 await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
-const leader = new PreviewLeader()
+const previewAdapter = new PreviewAdapter()
 let claudeReads = 0
-const usage = (engine: EngineUsage['engine'], usedPercent: number, stale = false): EngineUsage => ({
-  engine,
-  windows: [
-    { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
-    {
-      name: 'week',
-      usedPercent: 72,
-      resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
-      stale,
-      observedAt: new Date().toISOString(),
-    },
-  ],
-})
+const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
+  { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
+  {
+    name: 'week',
+    usedPercent: 72,
+    resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    stale,
+    observedAt: new Date().toISOString(),
+  },
+]
 const moxy = await startMoxy({
   staticDir,
   home,
-  clawPort: await freePort(),
   mcpPort: await freePort(),
   webPort: await freePort(),
-  clawCli: FAKE_CLAW_CLI,
-  leaders: () => leader,
-  leaderAvailable: () => true,
+  adapters: previewAdapter,
+  orchestratorAvailable: () => true,
   keepAwake: new KeepAwake({ command: null }),
   pushSender: async () => ({ ok: true }),
-  quotaReaders: {
-    claude: async () => usage('claude', ++claudeReads === 1 ? 35 : 42, true),
-    codex: async () => usage('codex', 22),
+  limitReaders: {
+    claude: async () => sampleLimits(++claudeReads === 1 ? 35 : 42, true),
+    codex: async () => sampleLimits(22),
     agy: async () => {
-      throw new Error('Antigravity quota temporarily unavailable')
+      throw new Error('Antigravity limits temporarily unavailable')
     },
   },
   models: {
@@ -113,7 +135,7 @@ const moxy = await startMoxy({
   log: () => {},
 })
 
-await moxy.quota.refresh(['claude', 'codex', 'agy'])
+await moxy.limits.refresh(['claude', 'codex', 'agy'])
 
 const tasks = new TaskStore(moxy.database)
 const workers = new WorkerStore(moxy.database)
@@ -123,7 +145,7 @@ function worker(id: string, fields: Partial<NewWorker> & Pick<NewWorker, 'title'
   return workers.create({ id, taskId: null, model: null, effort: null, folder: repoRoot, cwd: repoRoot, repo: null, ...fields }, input)
 }
 
-function finish(id: string, status: 'finished' | 'failed' | 'interrupted', output: string | null, error: string | null = null) {
+function finish(id: string, status: 'completed' | 'failed' | 'cancelled', output: string | null, error: string | null = null) {
   workers.endTurn({ workerId: id, number: 1 }, { status, output, error })
 }
 
@@ -140,8 +162,13 @@ worker(
   { title: 'Dark mode toggle', engine: 'codex', model: 'gpt-5.5', effort: 'high', taskId: 'dark-mode' },
   'Add an Appearance setting with System, Light and Dark under Settings.',
 )
-finish('codex-dark-mode', 'finished', 'Added an Appearance section to Settings. The choice is saved in localStorage. `npm test` passes.')
-tasks.deliver('dark-mode', '4f2a9c1e', 'Refresh `localhost:5173/settings`, then set Appearance to Dark.')
+finish('codex-dark-mode', 'completed', 'Added an Appearance section to Settings. The choice is saved in localStorage. `npm test` passes.')
+tasks.update('dark-mode', {
+  status: 'completed',
+  revision: '4f2a9c1e',
+  howToTry: 'Refresh `localhost:5173/settings`, then set Appearance to Dark.',
+  clearSuperseded: true,
+})
 
 tasks.create({
   id: 'pagination',
@@ -170,20 +197,20 @@ tasks.create({
   testing: 'npm run build && npm test',
 })
 worker('codex-vite', { title: 'Upgrade Vite', engine: 'codex', taskId: 'vite' }, 'Upgrade Vite and its plugins.')
-finish('codex-vite', 'finished', 'Upgraded Vite and both plugins. The build and tests pass.')
+finish('codex-vite', 'completed', 'Upgraded Vite and both plugins. The build and tests pass.')
 worker(
   'agy-vite-review',
   { title: 'Review the Vite upgrade', engine: 'agy', model: 'claude-sonnet-5-5', effort: 'high', taskId: 'vite' },
   'Review the Vite upgrade for breaking plugin changes.',
 )
-finish('agy-vite-review', 'finished', 'No breaking plugin changes found.')
+finish('agy-vite-review', 'completed', 'No breaking plugin changes found.')
 
 worker(
   'agy-cold-start',
   { title: 'Profile cold start', engine: 'agy', model: 'gemini-3-flash', effort: 'low' },
   'Profile the app cold start and list the three slowest steps.',
 )
-finish('agy-cold-start', 'interrupted', null, 'Moxy restarted during this turn')
+finish('agy-cold-start', 'cancelled', null, 'Moxy restarted during this turn')
 
 for (const [index, text] of [
   'The departures board needs pagination: 20 rows a page, and keep the page in the URL.',
@@ -193,7 +220,7 @@ for (const [index, text] of [
   moxy.loop.wake()
   await moxy.loop.idle()
 }
-leader.delayMs = REPLY_DELAY_MS
+previewAdapter.delayMs = REPLY_DELAY_MS
 
 const proxy = createServer((incoming, outgoing) => {
   const upstream = request(

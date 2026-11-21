@@ -1,0 +1,59 @@
+import type { StopReason, WorkerStep } from '../../contracts/api.js'
+import type { Engine } from '../../contracts/engines.js'
+
+export type McpEndpoint = { url: string; token: string }
+
+export type ContextUsage = { used: number; limit: number }
+
+export type SessionUpdate =
+  | { kind: 'text'; text: string }
+  | { kind: 'step'; step: WorkerStep }
+  | { kind: 'usage'; usage: ContextUsage }
+  | { kind: 'tool_chars'; chars: number }
+
+export type SessionOptions = {
+  engine: Engine
+  cwd: string
+  model?: string | null
+  effort?: string | null
+  systemPrompt: string
+  mcp?: McpEndpoint
+  allowedTools?: readonly string[]
+  disallowedTools?: readonly string[]
+  sessionKey?: string
+  timeoutMs: number
+}
+
+export type TurnResult = {
+  stopReason: StopReason
+  output: string
+  error: string | null
+  nativeSessionId: string | null
+  context?: ContextUsage
+  toolChars?: number
+}
+
+export interface AdapterSession {
+  readonly id: string | null
+  readonly loaded: boolean
+  prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult>
+  cancel(): Promise<void>
+  latestStep?(): Promise<WorkerStep | null>
+  close(): Promise<void>
+}
+
+export interface Adapter {
+  newSession(options: SessionOptions): Promise<AdapterSession>
+  loadSession(nativeSessionId: string, options: SessionOptions): Promise<AdapterSession>
+  latestStep?(sessionKey: string, cwd: string): Promise<WorkerStep | null>
+  reconcileSessions?(prefix: string): Promise<string[]>
+  close?(): Promise<void>
+}
+
+export interface EngineAdapters {
+  forEngine(engine: Engine): Adapter
+  reconcileSessions(prefix: string): Promise<string[]>
+  stop(): Promise<void>
+}
+
+export const ORCHESTRATOR_DISALLOWED_TOOLS = ['Agent', 'Task']

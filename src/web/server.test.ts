@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Moxy } from '../app.js'
 import type { Snapshot } from '../contracts/api.js'
-import * as commands from '../exec.js'
-import type { LeaderReply, LeaderRunner } from '../runtime/leaders/leader.js'
+import * as commands from '../shared/exec.js'
+import { FakeAdapter } from '../testing/fake-adapter.js'
+import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 
@@ -42,21 +43,18 @@ async function until(stream: AsyncGenerator<Snapshot>, done: (snapshot: Snapshot
 }
 
 const answered = (text: string) => (snapshot: Snapshot) =>
-  snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'finished' && entry.turn.output === text)
+  snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'completed' && entry.turn.output === text)
 
 describe('web server', () => {
-  it('serves provider models, persists settings, and streams quota refreshes with protected writes', async () => {
+  it('serves engine models, persists settings, and streams limit refreshes with protected writes', async () => {
     let reads = 0
     const moxy = await startTestMoxy({
-      quotaReaders: {
+      limitReaders: {
         codex: async () => {
           reads++
-          return {
-            engine: 'codex',
-            windows: [{ name: '5-hour', usedPercent: 42, resetsAt: null, stale: false, observedAt: new Date().toISOString() }],
-          }
+          return [{ name: '5-hour', usedPercent: 42, resetsAt: null, stale: false, observedAt: new Date().toISOString() }]
         },
-        agy: async () => ({ engine: 'agy', windows: [] }),
+        agy: async () => [],
         claude: async () => {
           throw new Error('Claude must only be explicitly refreshed in this test')
         },
@@ -72,29 +70,29 @@ describe('web server', () => {
     expect(await json(call(moxy, '/api/models/codex'))).toMatchObject({ engine: 'codex', models: [{ id: 'test-model' }] })
     expect((await call(moxy, '/api/models/unknown')).status).toBe(400)
     const stream = snapshots(moxy)
-    expect((await until(stream, () => true)).settings).toEqual({ quotaRefreshMinutes: 5 })
+    expect((await until(stream, () => true)).settings).toEqual({ limitsRefreshMinutes: 5 })
     expect(
-      (await call(moxy, '/api/quota/codex/refresh', { method: 'POST', body: {}, headers: { Origin: 'https://evil.example' } })).status,
+      (await call(moxy, '/api/limits/codex/refresh', { method: 'POST', body: {}, headers: { Origin: 'https://evil.example' } })).status,
     ).toBe(403)
     expect(reads).toBe(0)
-    await call(moxy, '/api/quota/codex/refresh', { method: 'POST', body: {} })
-    const refreshed = await until(stream, snapshot => snapshot.quota.some(quota => quota.engine === 'codex' && quota.windows.length > 0))
-    expect(refreshed.quota.find(quota => quota.engine === 'codex')).toMatchObject({
-      windows: [{ usedPercent: 42 }],
+    await call(moxy, '/api/limits/codex/refresh', { method: 'POST', body: {} })
+    const refreshed = await until(stream, snapshot => snapshot.limits.some(entry => entry.engine === 'codex' && entry.limits.length > 0))
+    expect(refreshed.limits.find(entry => entry.engine === 'codex')).toMatchObject({
+      limits: [{ usedPercent: 42 }],
       error: null,
       busy: false,
     })
     expect(reads).toBe(1)
-    expect(await json(call(moxy, '/api/settings', { method: 'POST', body: { quotaRefreshMinutes: 0 } }))).toEqual({
-      quotaRefreshMinutes: 0,
+    expect(await json(call(moxy, '/api/settings', { method: 'POST', body: { limitsRefreshMinutes: 0 } }))).toEqual({
+      limitsRefreshMinutes: 0,
     })
-    expect((await until(stream, snapshot => snapshot.settings.quotaRefreshMinutes === 0)).revision).toBeGreaterThan(refreshed.revision)
+    expect((await until(stream, snapshot => snapshot.settings.limitsRefreshMinutes === 0)).revision).toBeGreaterThan(refreshed.revision)
     expect(JSON.parse(await (await import('node:fs/promises')).readFile(moxy.paths.config, 'utf8'))).toMatchObject({
       allowedLogins: [ALLOWED_LOGIN],
-      quotaRefreshMinutes: 0,
+      limitsRefreshMinutes: 0,
     })
-    expect((await call(moxy, '/api/settings', { method: 'POST', body: { quotaRefreshMinutes: -1 } })).status).toBe(400)
-    expect((await call(moxy, '/api/quota/kimi/refresh', { method: 'POST', body: {} })).status).toBe(400)
+    expect((await call(moxy, '/api/settings', { method: 'POST', body: { limitsRefreshMinutes: -1 } })).status).toBe(400)
+    expect((await call(moxy, '/api/limits/kimi/refresh', { method: 'POST', body: {} })).status).toBe(400)
     await stream.return(undefined)
   })
 
@@ -105,7 +103,7 @@ describe('web server', () => {
     expect((await call(moxy, '/api/state', { headers: { 'Tailscale-User-Login': 'someone@else.com' } })).status).toBe(403)
     expect(await json(call(moxy, '/api/state'))).toMatchObject({
       login: ALLOWED_LOGIN,
-      leader: { engine: 'claude' },
+      orchestrator: { engine: 'claude' },
       tasks: [],
       workers: [],
     })
@@ -203,33 +201,33 @@ describe('web server', () => {
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello', id: 'a' } })
     const later = await until(stream, answered('You said: Hello'))
     expect(later.revision).toBeGreaterThan(first.revision)
-    expect(later.conversation[0]).toMatchObject({ type: 'user', text: 'Hello', source: 'user:a' })
+    expect(later.conversation[0]).toMatchObject({ role: 'user', text: 'Hello', source: 'user:a' })
     await stream.return(undefined)
   })
 
   it('retries a failed Moxy turn and sets the next turn model and effort', async () => {
-    const replies: LeaderReply[] = [
+    const replies: FakeTurnAnswer[] = [
       { output: '', error: 'usage limit reached', nativeSessionId: null },
       { output: 'Hi!', error: null, nativeSessionId: 'native-1' },
     ]
-    const leader: LeaderRunner = { run: async () => replies.shift()!, stop: async () => {} }
-    const moxy = await startTestMoxy({ leaders: () => leader })
+    const adapter = new FakeAdapter({ reply: () => replies.shift()! })
+    const moxy = await startTestMoxy({ adapters: adapter })
     const stream = snapshots(moxy)
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello' } })
     const failed = await until(stream, snapshot =>
-      snapshot.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'failed'),
+      snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'failed'),
     )
-    const turn = failed.conversation.find(entry => entry.type === 'moxy')
+    const turn = failed.conversation.find(entry => entry.role === 'orchestrator')
     expect(turn).toMatchObject({ turn: { error: 'usage limit reached', retried: false } })
 
     const settings = await json(
-      call(moxy, '/api/leader/settings', { method: 'POST', body: { engine: 'claude', model: 'claude-opus-5-5', effort: 'high' } }),
+      call(moxy, '/api/orchestrator/settings', { method: 'POST', body: { engine: 'claude', model: 'claude-opus-5-5', effort: 'high' } }),
     )
     expect(settings).toMatchObject({ engine: 'claude', model: 'claude-opus-5-5', effort: 'high' })
-    await call(moxy, '/api/leader/retry', { method: 'POST', body: { turnId: turn?.type === 'moxy' ? turn.turn.id : -1 } })
+    await call(moxy, '/api/orchestrator/retry', { method: 'POST', body: { turnId: turn?.role === 'orchestrator' ? turn.turn.id : -1 } })
     const retried = await until(stream, answered('Hi!'))
     expect(retried.conversation.at(-1)).toMatchObject({ turn: { model: 'claude-opus-5-5', effort: 'high' } })
-    expect(retried.leader).toEqual({ engine: 'claude', model: 'claude-opus-5-5', effort: 'high' })
+    expect(retried.orchestrator).toEqual({ engine: 'claude', model: 'claude-opus-5-5', effort: 'high' })
     await stream.return(undefined)
   })
 
@@ -240,7 +238,7 @@ describe('web server', () => {
       expect(response.status).toBe(404)
       expect(await response.json()).toMatchObject({ error: expect.stringContaining('nope') as unknown })
     }
-    expect((await call(moxy, '/api/leader/retry', { method: 'POST', body: { turnId: 999 } })).status).toBe(404)
+    expect((await call(moxy, '/api/orchestrator/retry', { method: 'POST', body: { turnId: 999 } })).status).toBe(404)
     expect((await call(moxy, '/api/nothing')).status).toBe(404)
   })
 

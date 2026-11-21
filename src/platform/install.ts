@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import type { Snapshot } from '../contracts/api.js'
-import { loadConfig } from '../config.js'
-import { exec as defaultExec } from '../exec.js'
-import type { Exec } from '../exec.js'
-import { loadOrCreateToken } from '../files.js'
-import { moxyPaths } from '../paths.js'
-import { CLAW_RANGE, installClaw, installedClawVersion, isSupportedClaw } from '../runtime/claw/install.js'
+import { CLAW_RANGE, installClaw, installedClawVersion, isSupportedClaw } from '../engines/adapters/claw/install.js'
+import { loadConfig } from '../shared/config.js'
+import { exec as defaultExec } from '../shared/exec.js'
+import type { Exec } from '../shared/exec.js'
+import { loadOrCreateToken } from '../shared/files.js'
+import { moxyPaths } from '../shared/paths.js'
 import { MoxyClient } from '../web/client.js'
 import { DEFAULT_WEB_PORT } from '../web/server.js'
 import { DEFAULT_STATIC_DIR } from '../web/static.js'
@@ -167,10 +167,10 @@ export async function status(context: CommandContext): Promise<void> {
 }
 
 export function workingText(state: Pick<Snapshot, 'workers' | 'conversation'>): string {
-  const workers = state.workers.filter(worker => worker.status === 'running').length
-  const leader = state.conversation.some(entry => entry.type === 'moxy' && entry.turn.status === 'running')
+  const workers = state.workers.filter(worker => worker.status === 'in_progress').length
+  const orchestrating = state.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
   const parts = [
-    ...(leader ? ['Moxy is replying'] : []),
+    ...(orchestrating ? ['Moxy is replying'] : []),
     ...(workers ? [`${workers} worker${workers === 1 ? ' is' : 's are'} working`] : []),
   ]
   return parts.join(' and ')

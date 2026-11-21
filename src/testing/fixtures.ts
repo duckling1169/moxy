@@ -1,11 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 
-import { exec, execOk } from '../exec.js'
-
-export const FAKE_CLAW_CLI = fileURLToPath(new URL('./fake-clawo.mjs', import.meta.url))
+import { exec, execOk } from '../shared/exec.js'
 
 export async function waitUntil(done: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 400 && !done(); attempt++) await sleep(5)

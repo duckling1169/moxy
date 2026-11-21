@@ -66,7 +66,7 @@ test('files can be picked, removed, and sent as an attachment-only message', asy
   await expect(activeTurn(page)).toHaveCount(0, { timeout: 15000 })
 })
 
-test('engine changes apply to the next turn and can switch and retry a quota failure', async ({ page }) => {
+test('engine changes apply to the next turn and can switch and retry a limit failure', async ({ page }) => {
   await openIdle(page)
   await page.getByRole('button', { name: /^Orchestrator:/ }).click()
   const codex = page.getByRole('menuitemradio', { name: 'Codex', exact: true })
@@ -100,16 +100,17 @@ test('an interrupted worker keeps its status tint on hover and selection', async
   expect(await background()).toBe(resting)
 })
 
-test('tasks sit under Working while a worker runs, Reviewing while Moxy checks them, then Done', async ({ page }) => {
+test('tasks sit under In progress until the orchestrator completes them', async ({ page }) => {
   await openIdle(page)
   await showTasks(page)
   const sections = page.getByRole('navigation', { name: 'Tasks' })
   const section = (label: string) =>
     sections.locator(':scope > div').filter({ has: page.getByRole('button', { name: new RegExp(`^${label}\\s*\\d+$`) }) })
-  await expect(section('Working').getByRole('button', { name: 'Departures board pagination' })).toBeVisible()
-  await expect(section('Reviewing').getByRole('button', { name: 'Upgrade Vite to 8' })).toBeVisible()
-  await expect(section('Done').getByRole('button', { name: 'Dark mode toggle in settings' })).toBeVisible()
+  await expect(section('In progress').getByRole('button', { name: 'Departures board pagination' })).toBeVisible()
+  await expect(section('In progress').getByRole('button', { name: 'Upgrade Vite to 8' })).toBeVisible()
+  await expect(section('Completed').getByRole('button', { name: 'Dark mode toggle in settings' })).toBeVisible()
   await expect(section('Standalone workers').getByRole('button', { name: 'Profile cold start' })).toBeVisible()
+  await expect(page.getByText('Reviewing')).toHaveCount(0)
   await expect(page.getByText('Waiting on you')).toHaveCount(0)
   await page.screenshot({ path: `test-results/task-stages-${isMobile(page) ? 'mobile' : 'desktop'}.png` })
 })
@@ -184,7 +185,7 @@ test('the running worker ring is static and muted offline or with reduced motion
   await page.goto('/')
   await showTasks(page)
   const task = page.getByRole('button', { name: /Departures board pagination/ }).first()
-  const icon = task.getByRole('img', { name: 'Mixed models', exact: true })
+  const icon = task.getByRole('img', { name: 'Mixed engines', exact: true })
   const ring = () =>
     icon.evaluate(element => {
       const style = getComputedStyle(element.parentElement!, '::after')
@@ -212,7 +213,7 @@ test('a task opens in the inspector and leads to its workers', async ({ page }) 
     .click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByText('20 rows a page')).toBeVisible()
-  const running = inspector.getByRole('button', { name: /Departures board pagination Working/ })
+  const running = inspector.getByRole('button', { name: /Departures board pagination In progress/ })
   await expect(running.getByText('Claude · opus · high')).toBeVisible()
   await expect(running.getByText(/^Started .* · running \d+ (s|min)$/)).toBeVisible()
   await expect(running.getByText('Run the pager tests')).toBeVisible()
@@ -226,17 +227,17 @@ test('a task opens in the inspector and leads to its workers', async ({ page }) 
   }
 })
 
-test('icons follow the model family, and a task with mixed families shows a neutral icon', async ({ page }) => {
+test('icons follow the engine, and a task with mixed engines shows a neutral icon', async ({ page }) => {
   await page.goto('/')
   await showTasks(page)
   const tasks = page.getByRole('navigation', { name: 'Tasks' })
   const darkMode = tasks.getByRole('button', { name: 'Dark mode toggle in settings' })
-  await expect(darkMode.getByRole('img', { name: 'GPT', exact: true }).first()).toBeVisible()
+  await expect(darkMode.getByRole('img', { name: 'Codex', exact: true }).first()).toBeVisible()
   const vite = tasks.getByRole('button', { name: 'Upgrade Vite to 8' })
-  await expect(vite.getByRole('img', { name: 'Mixed models', exact: true })).toBeVisible()
+  await expect(vite.getByRole('img', { name: 'Mixed engines', exact: true })).toBeVisible()
   await vite.click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   const review = inspector.getByRole('button', { name: /Review the Vite upgrade/ })
   await expect(review.getByText('Antigravity · claude-sonnet-5-5 · high')).toBeVisible()
-  await expect(review.getByRole('img', { name: 'Claude', exact: true }).first()).toBeVisible()
+  await expect(review.getByRole('img', { name: 'Antigravity', exact: true }).first()).toBeVisible()
 })

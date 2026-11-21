@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Snapshot } from '../contracts/api.js'
-import type { Exec } from '../exec.js'
-import { CLAW_PACKAGE } from '../runtime/claw/install.js'
+import { CLAW_PACKAGE } from '../engines/adapters/claw/install.js'
+import type { Exec } from '../shared/exec.js'
 import { temporaryHome } from '../testing/harness.js'
 import { install, restart, status, stop, uninstall, upgradeClaw, workingText } from './install.js'
 import type { CommandContext, LocalMoxy } from './install.js'
@@ -16,8 +16,8 @@ const PORT = 18798
 const serveJson = (proxy: string) => JSON.stringify({ Web: { 'pc.tail.ts.net:443': { Handlers: { '/': { Proxy: proxy } } } } })
 const idle = { workers: [], conversation: [] } as unknown as Snapshot
 const busy = {
-  workers: [{ status: 'running' }, { status: 'finished' }],
-  conversation: [{ type: 'moxy', turn: { status: 'running' } }],
+  workers: [{ status: 'in_progress' }, { status: 'completed' }],
+  conversation: [{ role: 'orchestrator', turn: { status: 'in_progress' } }],
 } as unknown as Snapshot
 
 type MachineOptions = {

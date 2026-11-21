@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 
-import { exec } from '../exec.js'
-import { hasBearer, isLoopbackHost } from '../http.js'
+import { exec } from '../shared/exec.js'
+import { hasBearer, isLoopbackHost } from '../shared/http.js'
 
 export type Identity = { ok: true; login: string; local: boolean } | { ok: false; status: 401 | 403; error: string }
 

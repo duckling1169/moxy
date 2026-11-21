@@ -212,12 +212,12 @@ test('mobile conversation activates at newest messages and preserves manual hist
   test.skip(testInfo.project.name !== 'mobile')
   const snapshot = (await (await page.request.get('/api/state')).json()) as Snapshot
   snapshot.conversation = Array.from({ length: 45 }, (_, index) => ({
-    type: 'user',
+    role: 'user',
     inboxId: index,
     source: `history-${index}`,
     text: `History message ${index}: enough conversation to overflow the phone.`,
     at: new Date().toISOString(),
-    leaderTurnId: null,
+    orchestratorTurnId: null,
   }))
   await page.addInitScript(initial => {
     class PreviewEvents extends EventTarget {
@@ -242,12 +242,12 @@ test('mobile conversation activates at newest messages and preserves manual hist
     snapshot.revision++
     const index = snapshot.conversation.length
     snapshot.conversation.push({
-      type: 'user',
+      role: 'user',
       inboxId: index,
       source: `update-${index}`,
       text: `New message ${index} received during navigation.`,
       at: new Date().toISOString(),
-      leaderTurnId: null,
+      orchestratorTurnId: null,
     })
     await page.evaluate(state => window.dispatchEvent(new CustomEvent('preview-state', { detail: JSON.stringify(state) })), snapshot)
   }

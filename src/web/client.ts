@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import type { ConversationEntry, LeaderTurn, PostedMessage, Snapshot } from '../contracts/api.js'
+import type { Message, OrchestratorTurn, PostedMessage, Snapshot } from '../contracts/api.js'
 
 export class MoxyClient {
   constructor(
@@ -38,17 +38,17 @@ export class MoxyClient {
     return this.request<PostedMessage>('POST', '/api/messages', { text, ...(id ? { id } : {}) })
   }
 
-  async conversation(): Promise<ConversationEntry[]> {
+  async conversation(): Promise<Message[]> {
     return (await this.state()).conversation
   }
 
-  async reply(source: string, pollMs = 1000): Promise<LeaderTurn> {
+  async reply(source: string, pollMs = 1000): Promise<OrchestratorTurn> {
     for (;;) {
       const entries = await this.conversation()
-      const message = entries.find(entry => entry.type === 'user' && entry.source === source)
-      const turnId = message?.type === 'user' ? message.leaderTurnId : null
-      const answer = entries.find(entry => entry.type === 'moxy' && entry.turn.id === turnId)
-      if (answer?.type === 'moxy' && answer.turn.status !== 'running') return answer.turn
+      const message = entries.find(entry => entry.role === 'user' && entry.source === source)
+      const turnId = message?.role === 'user' ? message.orchestratorTurnId : null
+      const answer = entries.find(entry => entry.role === 'orchestrator' && entry.turn.id === turnId)
+      if (answer?.role === 'orchestrator' && answer.turn.status !== 'in_progress') return answer.turn
       await sleep(pollMs)
     }
   }

@@ -36,7 +36,7 @@ export function Settings({
     setSaving(true)
     setError(null)
     try {
-      await api.settings({ quotaRefreshMinutes: Number(minutes ?? snapshot.settings.quotaRefreshMinutes) })
+      await api.settings({ limitsRefreshMinutes: Number(minutes ?? snapshot.settings.limitsRefreshMinutes) })
       setMinutes(null)
     } catch (error) {
       setError(errorMessage(error))
@@ -49,22 +49,22 @@ export function Settings({
       <div className="mx-auto flex w-full max-w-140 flex-col gap-4.5">
         <NotificationSettings offline={offline} />
         <div>
-          <h2 className={settingHeading}>Quota refresh</h2>
+          <h2 className={settingHeading}>Limits refresh</h2>
           <div className={settingRow}>
-            <label className="flex-1" htmlFor="quota-minutes">
+            <label className="flex-1" htmlFor="limits-minutes">
               Every (minutes)
             </label>
             <input
-              id="quota-minutes"
+              id="limits-minutes"
               className={cn(field, 'w-17.5 px-1.5 py-1')}
               type="number"
               min="0"
               step="1"
               max="1440"
-              value={minutes ?? snapshot.settings.quotaRefreshMinutes}
+              value={minutes ?? snapshot.settings.limitsRefreshMinutes}
               disabled={offline || saving}
               onChange={event => setMinutes(event.target.value)}
-              aria-label="Quota refresh minutes"
+              aria-label="Limits refresh minutes"
             />
             <button
               className={outlineButton}
@@ -74,13 +74,13 @@ export function Settings({
               }
               onClick={() => void save()}
             >
-              Save quota timer
+              Save limits timer
             </button>
           </div>
           <p className={note}>
-            {snapshot.settings.quotaRefreshMinutes === 0
+            {snapshot.settings.limitsRefreshMinutes === 0
               ? 'Automatic refresh is off.'
-              : `Refreshes every ${snapshot.settings.quotaRefreshMinutes} minutes.`}{' '}
+              : `Refreshes every ${snapshot.settings.limitsRefreshMinutes} minutes.`}{' '}
             Each Claude refresh uses one small Haiku turn. Set 0 to turn automatic refresh off.
           </p>
           {error && (

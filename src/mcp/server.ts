@@ -3,14 +3,14 @@
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 
-import { HttpError, listenOnLoopback, readJsonBody, refuseUnlessLocal, sendJson } from '../http.js'
-import type { LoopbackServer } from '../http.js'
-import { createLeaderMcpServer } from './tools.js'
-import type { LeaderToolsDeps } from './tools.js'
+import { HttpError, listenOnLoopback, readJsonBody, refuseUnlessLocal, sendJson } from '../shared/http.js'
+import type { LoopbackServer } from '../shared/http.js'
+import { createOrchestratorMcpServer } from './tools.js'
+import type { OrchestratorToolsDeps } from './tools.js'
 
 export const DEFAULT_MCP_PORT = 18797
 
-export type McpServerOptions = { tools: LeaderToolsDeps; token: string; port: number; version: string }
+export type McpServerOptions = { tools: OrchestratorToolsDeps; token: string; port: number; version: string }
 
 export function startMcpServer(options: McpServerOptions): Promise<LoopbackServer> {
   return listenOnLoopback(options.port, async (req, res) => {
@@ -29,7 +29,7 @@ export function startMcpServer(options: McpServerOptions): Promise<LoopbackServe
       req.resume()
       return sendJson(res, error.status, { error: error.message })
     }
-    const server = createLeaderMcpServer(options.tools, options.version)
+    const server = createOrchestratorMcpServer(options.tools, options.version)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {
       void transport.close()

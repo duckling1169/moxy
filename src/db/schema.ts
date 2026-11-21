@@ -1,29 +1,21 @@
 import type { Schema } from './database.js'
 
-const CREATE_PROJECT_NOTES = `CREATE TABLE project_notes (
-      repo_root TEXT PRIMARY KEY,
-      body TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    ) STRICT`
-
-export const MOXY_SCHEMA: Schema = {
-  version: 3,
-  statements: [
-    `CREATE TABLE tasks (
+const CREATE_TASKS = `CREATE TABLE tasks (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       repo_root TEXT,
       plan TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
       testing TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL CHECK (status IN ('working', 'done')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed')),
       revision TEXT,
       how_to_try TEXT,
       superseded_by TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    ) STRICT`,
-    `CREATE TABLE workers (
+    ) STRICT`
+
+const CREATE_WORKERS = `CREATE TABLE workers (
       id TEXT PRIMARY KEY,
       task_id TEXT REFERENCES tasks (id),
       title TEXT NOT NULL,
@@ -38,34 +30,38 @@ export const MOXY_SCHEMA: Schema = {
       base_commit TEXT,
       native_session_id TEXT,
       created_at TEXT NOT NULL
-    ) STRICT`,
-    `CREATE TABLE worker_turns (
+    ) STRICT`
+
+const CREATE_WORKER_TURNS = `CREATE TABLE worker_turns (
       worker_id TEXT NOT NULL REFERENCES workers (id),
       number INTEGER NOT NULL,
       model TEXT,
       effort TEXT,
       input TEXT NOT NULL,
       output TEXT,
-      status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
       error TEXT,
       started_at TEXT NOT NULL,
       ended_at TEXT,
       PRIMARY KEY (worker_id, number)
-    ) STRICT`,
-    `CREATE TABLE integrations (
+    ) STRICT`
+
+const CREATE_WORKER_TURNS_IN_PROGRESS = `CREATE INDEX worker_turns_in_progress ON worker_turns (status) WHERE status = 'in_progress'`
+
+const CREATE_MERGES = `CREATE TABLE merges (
       id INTEGER PRIMARY KEY,
       task_id TEXT NOT NULL REFERENCES tasks (id),
       worker_id TEXT NOT NULL REFERENCES workers (id),
       repo_root TEXT NOT NULL,
       branch TEXT NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('running', 'merged', 'refused', 'interrupted')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
       revision TEXT,
       error TEXT,
       started_at TEXT NOT NULL,
       ended_at TEXT
-    ) STRICT`,
-    `CREATE INDEX worker_turns_running ON worker_turns (status) WHERE status = 'running'`,
-    `CREATE TABLE leader (
+    ) STRICT`
+
+const CREATE_ORCHESTRATOR = `CREATE TABLE orchestrator (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       engine TEXT NOT NULL,
       model TEXT,
@@ -76,14 +72,14 @@ export const MOXY_SCHEMA: Schema = {
       session_turns INTEGER NOT NULL DEFAULT 0,
       context_used INTEGER,
       context_limit INTEGER
-    ) STRICT`,
-    `INSERT INTO leader (id, engine) VALUES (1, 'claude')`,
-    `CREATE TABLE leader_turns (
+    ) STRICT`
+
+const CREATE_ORCHESTRATOR_TURNS = `CREATE TABLE orchestrator_turns (
       id INTEGER PRIMARY KEY,
       engine TEXT NOT NULL,
       model TEXT,
       effort TEXT,
-      status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
       output TEXT,
       error TEXT,
       started_at TEXT NOT NULL,
@@ -91,27 +87,131 @@ export const MOXY_SCHEMA: Schema = {
       retried_at TEXT,
       session_epoch INTEGER NOT NULL DEFAULT 0,
       recovery TEXT
-    ) STRICT`,
-    `CREATE TABLE inbox (
+    ) STRICT`
+
+const CREATE_INBOX = `CREATE TABLE inbox (
       id INTEGER PRIMARY KEY,
       source TEXT NOT NULL UNIQUE,
       kind TEXT NOT NULL CHECK (kind IN ('user_message', 'worker_turn_ended', 'follow_up')),
       body TEXT NOT NULL,
       received_at TEXT NOT NULL,
-      leader_turn_id INTEGER REFERENCES leader_turns (id),
+      orchestrator_turn_id INTEGER REFERENCES orchestrator_turns (id),
       interrupted_deliveries INTEGER NOT NULL DEFAULT 0
-    ) STRICT`,
-    `CREATE INDEX inbox_pending ON inbox (id) WHERE leader_turn_id IS NULL`,
-    `CREATE TABLE follow_ups (
+    ) STRICT`
+
+const CREATE_INBOX_PENDING = `CREATE INDEX inbox_pending ON inbox (id) WHERE orchestrator_turn_id IS NULL`
+
+const CREATE_FOLLOW_UPS = `CREATE TABLE follow_ups (
       id TEXT PRIMARY KEY,
       source TEXT NOT NULL UNIQUE,
       prompt TEXT NOT NULL,
       due_at TEXT NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled')),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'cancelled')),
       created_at TEXT NOT NULL,
       ended_at TEXT
-    ) STRICT`,
-    `CREATE INDEX follow_ups_due ON follow_ups (due_at) WHERE status = 'pending'`,
+    ) STRICT`
+
+const CREATE_FOLLOW_UPS_DUE = `CREATE INDEX follow_ups_due ON follow_ups (due_at) WHERE status = 'pending'`
+
+const CREATE_PROJECT_NOTES = `CREATE TABLE project_notes (
+      repo_root TEXT PRIMARY KEY,
+      body TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT`
+
+const TURN_STATUS_SQL = `CASE status
+        WHEN 'running' THEN 'in_progress'
+        WHEN 'finished' THEN 'completed'
+        WHEN 'failed' THEN 'failed'
+        ELSE 'cancelled'
+      END`
+
+const UPGRADE_V3_TO_V4: readonly string[] = [
+  `ALTER TABLE tasks RENAME TO tasks_v3`,
+  CREATE_TASKS,
+  `INSERT INTO tasks (id, title, repo_root, plan, notes, testing, status, revision, how_to_try, superseded_by, created_at, updated_at)
+   SELECT id, title, repo_root, plan, notes, testing,
+     CASE status WHEN 'done' THEN 'completed' ELSE 'in_progress' END,
+     revision, how_to_try, superseded_by, created_at, updated_at
+   FROM tasks_v3`,
+  `DROP TABLE tasks_v3`,
+
+  `DROP INDEX IF EXISTS worker_turns_running`,
+  `ALTER TABLE worker_turns RENAME TO worker_turns_v3`,
+  CREATE_WORKER_TURNS,
+  `INSERT INTO worker_turns (worker_id, number, model, effort, input, output, status, error, started_at, ended_at)
+   SELECT worker_id, number, model, effort, input, output, ${TURN_STATUS_SQL}, error, started_at, ended_at
+   FROM worker_turns_v3`,
+  `DROP TABLE worker_turns_v3`,
+  CREATE_WORKER_TURNS_IN_PROGRESS,
+
+  CREATE_MERGES,
+  `INSERT INTO merges (id, task_id, worker_id, repo_root, branch, status, revision, error, started_at, ended_at)
+   SELECT id, task_id, worker_id, repo_root, branch,
+     CASE status
+       WHEN 'running' THEN 'in_progress'
+       WHEN 'merged' THEN 'completed'
+       WHEN 'refused' THEN 'failed'
+       ELSE 'cancelled'
+     END,
+     revision, error, started_at, ended_at
+   FROM integrations`,
+  `DROP TABLE integrations`,
+
+  CREATE_ORCHESTRATOR,
+  `INSERT INTO orchestrator (id, engine, model, effort, native_session_id, session_epoch, session_chars, session_turns, context_used, context_limit)
+   SELECT id, engine, model, effort, native_session_id, session_epoch, session_chars, session_turns, context_used, context_limit
+   FROM leader`,
+  `DROP TABLE leader`,
+
+  CREATE_ORCHESTRATOR_TURNS,
+  `INSERT INTO orchestrator_turns (id, engine, model, effort, status, output, error, started_at, ended_at, retried_at, session_epoch, recovery)
+   SELECT id, engine, model, effort, ${TURN_STATUS_SQL}, output, error, started_at, ended_at, retried_at, session_epoch,
+     CASE
+       WHEN recovery IS NULL THEN NULL
+       WHEN json_extract(recovery, '$.provider') IS NOT NULL
+         THEN json_remove(json_set(recovery, '$.engine', json_extract(recovery, '$.provider')), '$.provider')
+       ELSE recovery
+     END
+   FROM leader_turns`,
+  `DROP TABLE leader_turns`,
+
+  `DROP INDEX IF EXISTS inbox_pending`,
+  `ALTER TABLE inbox RENAME TO inbox_v3`,
+  CREATE_INBOX,
+  `INSERT INTO inbox (id, source, kind, body, received_at, orchestrator_turn_id, interrupted_deliveries)
+   SELECT id, source, kind, body, received_at, leader_turn_id, interrupted_deliveries
+   FROM inbox_v3`,
+  `DROP TABLE inbox_v3`,
+  CREATE_INBOX_PENDING,
+
+  `DROP INDEX IF EXISTS follow_ups_due`,
+  `ALTER TABLE follow_ups RENAME TO follow_ups_v3`,
+  CREATE_FOLLOW_UPS,
+  `INSERT INTO follow_ups (id, source, prompt, due_at, status, created_at, ended_at)
+   SELECT id, source, prompt, due_at,
+     CASE status WHEN 'done' THEN 'completed' ELSE status END,
+     created_at, ended_at
+   FROM follow_ups_v3`,
+  `DROP TABLE follow_ups_v3`,
+  CREATE_FOLLOW_UPS_DUE,
+]
+
+export const MOXY_SCHEMA: Schema = {
+  version: 4,
+  statements: [
+    CREATE_TASKS,
+    CREATE_WORKERS,
+    CREATE_WORKER_TURNS,
+    CREATE_MERGES,
+    CREATE_WORKER_TURNS_IN_PROGRESS,
+    CREATE_ORCHESTRATOR,
+    `INSERT INTO orchestrator (id, engine) VALUES (1, 'claude')`,
+    CREATE_ORCHESTRATOR_TURNS,
+    CREATE_INBOX,
+    CREATE_INBOX_PENDING,
+    CREATE_FOLLOW_UPS,
+    CREATE_FOLLOW_UPS_DUE,
     `CREATE TABLE memory (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       instructions TEXT NOT NULL DEFAULT '',
@@ -123,5 +223,6 @@ export const MOXY_SCHEMA: Schema = {
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
+    4: UPGRADE_V3_TO_V4,
   },
 }

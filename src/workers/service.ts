@@ -2,22 +2,20 @@ import { randomBytes } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { engineSpec, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
-import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
-import type { Engine } from '../contracts/engines.js'
-import { now } from '../clock.js'
-import { errorText } from '../errors.js'
-import type { Log } from '../log.js'
-import { protectedFolderOf } from '../repos/folders.js'
 import type { Turn, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorktreeDiff } from '../contracts/api.js'
+import { PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
+import type { Engine } from '../contracts/engines.js'
+import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
+import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
+import { engineUnavailable } from '../engines/specs.js'
+import { protectedFolderOf } from '../repos/folders.js'
 import type { WorktreeFacts, Worktrees } from '../repos/worktrees.js'
-import { replyText } from '../runtime/claw/client.js'
-import type { ClawSessions } from '../runtime/claw/client.js'
-import { engineUnavailable } from '../runtime/engines.js'
-import { latestStep } from './activity.js'
+import { now } from '../shared/clock.js'
+import { errorText } from '../shared/errors.js'
+import type { Log } from '../shared/log.js'
 import type { TurnEnding, TurnRef, WorkerStore } from './store.js'
 
-export type DelegateInput = {
+export type StartWorkerInput = {
   taskId?: string
   folder: string
   engine: Engine
@@ -38,7 +36,7 @@ export type Reconciliation = { interruptedTurns: TurnRef[]; orphanedSessions: st
 
 export type WorkersOptions = {
   store: WorkerStore
-  claw: ClawSessions
+  adapters: Pick<EngineAdapters, 'forEngine' | 'reconcileSessions'>
   worktrees: Worktrees
   protectedFolders: readonly string[]
   isInstalled: (engine: Engine) => boolean
@@ -63,14 +61,11 @@ export const WORKER_PROMPT =
   'before you reply. Do not leave subagents or background jobs running when your turn ends: they stop with it, and ' +
   `nobody sees their results. ${FOREGROUND_COMMANDS_RULE} ${PLAIN_COMMANDS_RULE}`
 
-/**
- * Every engine gets the same rules and the same limits. Claw delivers `appendSystemPrompt` as a system prompt or
- * developer instructions where the CLI has one, and otherwise at the top of a new conversation's first message.
- */
-export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], appendSystemPrompt: WORKER_PROMPT }
+export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], systemPrompt: WORKER_PROMPT }
 
 export class Workers {
   private readonly inFlight = new Map<string, Promise<void>>()
+  private readonly sessions = new Map<string, AdapterSession>()
 
   constructor(private readonly options: WorkersOptions) {}
 
@@ -78,7 +73,7 @@ export class Workers {
     return this.options.store
   }
 
-  async delegate(input: DelegateInput): Promise<Worker> {
+  async start(input: StartWorkerInput): Promise<Worker> {
     const prompt = input.prompt.trim()
     if (!prompt) throw new Error('a prompt is required')
     if (!this.options.isInstalled(input.engine)) throw new Error(engineUnavailable(input.engine))
@@ -129,7 +124,10 @@ export class Workers {
     const stopped = this.store.stopRunningTurn(id)
     if (stopped) {
       this.announce(stopped)
-      await this.options.claw.stopSession(sessionName(id)).catch(() => undefined)
+      await this.sessions
+        .get(id)
+        ?.cancel()
+        .catch(() => undefined)
     }
     return this.store.mustGet(id)
   }
@@ -154,12 +152,14 @@ export class Workers {
 
   async activity(id: string): Promise<WorkerActivity> {
     const worker = this.store.mustGet(id)
+    const activeSession = this.sessions.get(id)
     const [step, changedFiles] = await Promise.all([
-      worker.status === 'running'
-        ? this.options.claw.history(sessionName(id)).then(
-            events => latestStep(events, worker.cwd),
-            () => null,
-          )
+      worker.status === 'in_progress'
+        ? (
+            activeSession?.latestStep?.() ??
+            this.options.adapters.forEngine(worker.engine).latestStep?.(sessionName(id), worker.cwd) ??
+            Promise.resolve(null)
+          ).catch(() => null)
         : null,
       worker.repo
         ? this.options.worktrees.facts(worker.cwd, worker.repo.baseCommit).then(
@@ -187,13 +187,14 @@ export class Workers {
     const interruptedTurns = this.store.interruptRunningTurns('Moxy restarted during this turn')
     for (const turn of interruptedTurns) this.announce(turn)
     const interruptedWorkers = new Set(interruptedTurns.map(turn => turn.workerId))
-    const leftover = (await this.options.claw.listSessions()).map(session => session.name).filter(name => name.startsWith(SESSION_PREFIX))
-    await Promise.all(leftover.map(name => this.options.claw.stopSession(name).catch(() => undefined)))
+    const leftover = await this.options.adapters.reconcileSessions(SESSION_PREFIX)
     return { interruptedTurns, orphanedSessions: leftover.filter(name => !interruptedWorkers.has(name.slice(SESSION_PREFIX.length))) }
   }
 
   interruptAll(): TurnRef[] {
-    return this.store.interruptRunningTurns('Moxy stopped during this turn')
+    const interrupted = this.store.interruptRunningTurns('Moxy stopped during this turn')
+    for (const session of this.sessions.values()) void session.cancel().catch(() => undefined)
+    return interrupted
   }
 
   async settled(id: string): Promise<void> {
@@ -222,42 +223,40 @@ export class Workers {
   }
 
   private async runTurn(worker: Worker, turn: TurnRef, input: string): Promise<void> {
-    const claw = this.options.claw
-    const name = sessionName(worker.id)
-    const spec = engineSpec(worker.engine)
+    const adapter = this.options.adapters.forEngine(worker.engine)
+    const sessionOptions: SessionOptions = {
+      engine: worker.engine,
+      cwd: worker.cwd,
+      model: worker.model,
+      effort: worker.effort,
+      sessionKey: sessionName(worker.id),
+      timeoutMs: this.options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS,
+      ...WORKER_SESSION_OPTIONS,
+    }
+    let session: AdapterSession | null = null
     let ending: TurnEnding
     try {
-      if (this.store.turnStatus(turn) !== 'running') throw new Error('stopped before the turn began')
-      await claw.startSession({
-        name,
-        cwd: worker.cwd,
-        engine: spec.claw,
-        ...(spec.acpAgent ? { acpAgent: spec.acpAgent } : {}),
-        ...(spec.permissionMode ? { permissionMode: spec.permissionMode } : {}),
-        ...(spec.sandboxMode ? { sandboxMode: spec.sandboxMode } : {}),
-        ...(worker.model ? { model: worker.model } : {}),
-        ...(worker.effort ? { effort: worker.effort } : {}),
-        ...(worker.nativeSessionId ? { resumeSessionId: worker.nativeSessionId } : {}),
-        ...WORKER_SESSION_OPTIONS,
-      })
-      if (this.store.turnStatus(turn) !== 'running') throw new Error('stopped before the turn began')
-      const sent = await claw.sendMessage(name, input, {
-        timeoutMs: this.options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS,
-        ...(worker.effort ? { effort: worker.effort } : {}),
-      })
+      if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
+      session = worker.nativeSessionId
+        ? await adapter.loadSession(worker.nativeSessionId, sessionOptions)
+        : await adapter.newSession(sessionOptions)
+      this.sessions.set(worker.id, session)
+      if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
+      const reply = await session.prompt(input)
       ending = {
-        status: sent.error ? 'failed' : 'finished',
-        output: replyText(sent),
-        error: sent.error ?? null,
-        nativeSessionId: sent.sessionId ?? null,
+        status: reply.error ? 'failed' : 'completed',
+        output: reply.output,
+        error: reply.error,
+        nativeSessionId: reply.nativeSessionId,
       }
     } catch (error) {
       ending = { status: 'failed', output: null, error: errorText(error) }
     } finally {
-      await claw.stopSession(name).catch(() => undefined)
+      this.sessions.delete(worker.id)
+      await session?.close().catch(() => undefined)
     }
     const ended = this.store.endTurn(turn, ending)
-    if (ended.status === 'failed' || ended.status === 'finished') this.announce(turn)
+    if (ended.status === 'failed' || ended.status === 'completed') this.announce(turn)
   }
 
   private announce(turn: TurnRef): void {

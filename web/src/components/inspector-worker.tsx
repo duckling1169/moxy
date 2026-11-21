@@ -2,7 +2,6 @@ import { Square } from 'lucide-react'
 import { useState } from 'react'
 
 import type { FileChange, Turn, Worker } from '@contracts/api'
-import { modelFamily } from '@contracts/engines'
 import { Markdown } from '@/components/markdown'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
@@ -29,7 +28,7 @@ export function WorkerInspector({ id, ...props }: InspectorProps & { id: string 
     <>
       <Head title={worker.title} {...props}>
         <div className={SUBTITLE}>
-          <WorkerIcon family={modelFamily(worker)} running={worker.status === 'running'} small />
+          <WorkerIcon engine={worker.engine} running={worker.status === 'in_progress'} small />
           <span>{modelLine(worker)}</span>
         </div>
         <WorkerActivityLines worker={worker} />
@@ -89,20 +88,20 @@ function TurnView({ turn, worker }: { turn: Turn; worker: Worker }) {
       <div className="border-l-2 py-0.5 pl-2.5 whitespace-pre-wrap wrap-anywhere text-muted-foreground">{turn.input}</div>
       <div className={fieldLabel}>Worker said</div>
       {turn.output && <Markdown text={turn.output} />}
-      {turn.status === 'running' && (
+      {turn.status === 'in_progress' && (
         <div className={working}>
-          <WorkerIcon family={modelFamily(worker)} running small />
+          <WorkerIcon engine={worker.engine} running small />
           <span>Still working</span>
         </div>
       )}
       {turn.error && <div className={cn(errorText, turn.status !== 'failed' && 'text-faint')}>{turn.error}</div>}
-      {!turn.output && !turn.error && turn.status !== 'running' && <div className="text-faint">{STATUS_LABELS[turn.status]}</div>}
+      {!turn.output && !turn.error && turn.status !== 'in_progress' && <div className="text-faint">{STATUS_LABELS[turn.status]}</div>}
     </div>
   )
 }
 
 function Changes({ worker, offline }: { worker: Worker; offline: boolean }) {
-  const running = worker.status === 'running'
+  const running = worker.status === 'in_progress'
   const { data, error, reload } = useFetched(
     signal => api.changes(worker.id, signal),
     [worker.id, worker.status],
@@ -179,7 +178,7 @@ const ACTIONS = 'flex items-center gap-2 border-t px-4 py-2.5'
 function WorkerActions({ worker, offline, onError }: { worker: Worker; offline: boolean; onError: (message: string) => void }) {
   const [text, setText] = useState('')
   const act = reportingTo(onError)
-  if (worker.status === 'running')
+  if (worker.status === 'in_progress')
     return (
       <div className={ACTIONS}>
         <button className={outlineButton} type="button" disabled={offline} onClick={() => void act(() => api.stopWorker(worker.id))}>

@@ -25,7 +25,7 @@ export type InspectorProps = {
 
 export function ActivityLines({ worker, activity, className }: { worker: Worker; activity: WorkerActivity | null; className?: string }) {
   if (!activity) return null
-  const step = worker.status === 'running' ? activity.step : null
+  const step = worker.status === 'in_progress' ? activity.step : null
   const count = activity.changedFiles.length
   if (!step && !count) return null
   return (
@@ -45,7 +45,7 @@ export function ActivityLines({ worker, activity, className }: { worker: Worker;
 }
 
 export function useActivity(worker: Worker): WorkerActivity | null {
-  const running = worker.status === 'running'
+  const running = worker.status === 'in_progress'
   const { data } = useFetched(
     signal => api.activity(worker.id, signal),
     [worker.id, worker.status, worker.turnCount],
@@ -60,7 +60,7 @@ export function modelLine(worker: Worker): string {
 
 export function timing(worker: Worker): string {
   const started = `Started ${clockTime(worker.createdAt)}`
-  if (worker.status !== 'running') return started
+  if (worker.status !== 'in_progress') return started
   const turn = worker.turnCount > 1 ? `turn ${worker.turnCount} running` : 'running'
   return `${started} · ${turn} ${elapsed(worker.turnStartedAt, null)}`
 }
