@@ -13,17 +13,12 @@ export const ENGINE_SPECS = {
   claude: { name: 'Claude', bin: 'claude', adapter: { kind: 'claw', id: 'claude' }, permissions: 'auto' },
   codex: { name: 'Codex', bin: 'codex', adapter: { kind: 'acp', id: 'codex' }, permissions: 'full' },
   agy: { name: 'Antigravity', bin: 'agy', adapter: { kind: 'acp', id: 'agy' }, permissions: 'full' },
-  cursor: { name: 'Cursor', bin: 'cursor-agent', adapter: { kind: 'claw', id: 'cursor' }, permissions: 'full' },
-  grok: { name: 'Grok', bin: 'grok', adapter: { kind: 'claw', id: 'grok' }, permissions: 'auto' },
-  opencode: { name: 'OpenCode', bin: 'opencode', adapter: { kind: 'claw', id: 'opencode' }, permissions: 'full' },
-  kimi: { name: 'Kimi', bin: 'kimi', adapter: { kind: 'acp', id: 'kimi' }, permissions: 'full' },
-  deepseek: { name: 'DeepSeek', bin: 'dsh', adapter: { kind: 'acp', id: 'deepseek' }, permissions: 'full' },
 } as const satisfies Record<string, EngineSpec>
 
 export type Engine = keyof typeof ENGINE_SPECS
 export const ENGINES = Object.keys(ENGINE_SPECS) as Engine[]
 
-export const ORCHESTRATOR_ENGINES = ['claude', 'codex', 'agy', 'kimi', 'deepseek'] as const satisfies readonly Engine[]
+export const ORCHESTRATOR_ENGINES = ['claude', 'codex', 'agy'] as const satisfies readonly Engine[]
 
 export type ModelChoice = { engine: Engine; model: string | null; effort: string | null }
 

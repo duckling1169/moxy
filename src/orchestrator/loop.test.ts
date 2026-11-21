@@ -196,7 +196,7 @@ describe('OrchestratorLoop', () => {
       conversation,
       adapters: {
         forEngine: () => {
-          throw new Error('Cursor cannot orchestrate Moxy')
+          throw new Error('No adapter for orchestrator')
         },
       },
       mcp: { url: '', token: '' },
@@ -209,7 +209,7 @@ describe('OrchestratorLoop', () => {
     conversation.receive(userMessage('Hello', 'a'))
     loop.wake()
     await loop.idle()
-    expect(ended).toMatchObject([{ status: 'failed', error: 'Cursor cannot orchestrate Moxy' }])
+    expect(ended).toMatchObject([{ status: 'failed', error: 'No adapter for orchestrator' }])
   })
 
   it('interrupts the running turn on close and leaves its messages for the next start', async () => {

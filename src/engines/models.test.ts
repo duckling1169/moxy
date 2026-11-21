@@ -37,7 +37,7 @@ describe('model catalog', () => {
     expect(await catalog.get('codex')).toEqual({ engine: 'codex', models: [], error: null })
   })
 
-  it('does not probe missing or non-ACP engines and provides Claude CLI aliases', async () => {
+  it('does not probe missing engines and provides Claude CLI aliases', async () => {
     const catalog = new ModelCatalog({
       installed: engine => engine !== 'codex',
       probe: async () => {
@@ -45,7 +45,6 @@ describe('model catalog', () => {
       },
     })
     expect((await catalog.get('codex')).error).toMatch(/not installed/)
-    expect(await catalog.get('cursor')).toEqual({ engine: 'cursor', models: [], error: null })
     expect((await catalog.get('claude')).models.map(model => [model.id, model.efforts])).toEqual([
       ['opus', ['low', 'medium', 'high', 'xhigh', 'max']],
       ['sonnet', ['low', 'medium', 'high', 'xhigh', 'max']],
@@ -69,6 +68,6 @@ describe('model choice', () => {
     const models = await claude()
     expect(() => checkModelChoice(models, 'haiku')).not.toThrow()
     expect(() => checkModelChoice(models, 'haiku', 'low')).toThrow('Claude haiku has no effort levels')
-    expect(() => checkModelChoice({ engine: 'grok', models: [], error: null })).not.toThrow()
+    expect(() => checkModelChoice({ engine: 'codex', models: [], error: null })).not.toThrow()
   })
 })

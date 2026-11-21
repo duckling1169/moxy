@@ -205,8 +205,8 @@ describe('AcpAdapter', () => {
     ])
 
     const refused = adapterWith({ configOptions: [model] })
-    await expect(refused.adapter.newSession(sessionOptions({ engine: 'kimi', model: 'c' }))).rejects.toThrow(
-      'kimi has no model "c"; it offers a, b',
+    await expect(refused.adapter.newSession(sessionOptions({ engine: 'agy', model: 'c' }))).rejects.toThrow(
+      'agy has no model "c"; it offers a, b',
     )
     expect(refused.log.killed).toBe(1)
   })

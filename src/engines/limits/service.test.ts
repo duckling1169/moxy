@@ -85,7 +85,7 @@ describe('Limits', () => {
       await vi.advanceTimersByTimeAsync(300_000)
       expect(calls).toHaveLength(3)
       limits.afterTurn('claude')
-      limits.afterTurn('cursor')
+      limits.afterTurn('unknown')
       limits.afterTurn('codex')
       await limits.idle()
       limits.afterTurn('codex')

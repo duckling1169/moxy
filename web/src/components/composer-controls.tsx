@@ -54,7 +54,7 @@ export function ComposerControls({
           choices={ORCHESTRATOR_ENGINES.map(engine => ({ value: engine, label: engineName(engine) }))}
           value={orchestrator.engine}
           disabled={offline}
-          icon={value => value && <EngineIcon engine={value as ModelChoice['engine']} className="size-3.5" />}
+          icon={value => value && <EngineIcon engine={value} className="size-3.5" />}
           onChange={engine => {
             if (engine) onConfigure({ engine: engine as ModelChoice['engine'], model: null, effort: null })
           }}

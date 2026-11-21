@@ -1,4 +1,4 @@
-import { engineSpec, isOrchestratorEngine } from '../../contracts/engines.js'
+import { engineSpec, isEngine, isOrchestratorEngine } from '../../contracts/engines.js'
 import type { Engine } from '../../contracts/engines.js'
 import type { Log } from '../../shared/log.js'
 import { canSpawnDirectly, isEngineInstalled } from '../specs.js'
@@ -33,7 +33,10 @@ export function createEngineAdapters(
   const byKind = { acp: adapters.acp, claw: adapters.claw }
   const all = [adapters.acp, adapters.claw]
   return {
-    forEngine: engine => byKind[engineSpec(engine).adapter.kind],
+    forEngine: engine => {
+      if (!isEngine(engine)) throw new Error(`engine "${String(engine)}" is no longer supported`)
+      return byKind[engineSpec(engine).adapter.kind]
+    },
     reconcileSessions: async prefix => {
       const results = await Promise.all(all.map(adapter => adapter.reconcileSessions?.(prefix) ?? Promise.resolve([])))
       return results.flat()

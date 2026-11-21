@@ -101,7 +101,7 @@ describe('web server', () => {
       limitsRefreshMinutes: 0,
     })
     expect((await call(moxy, '/api/settings', { method: 'POST', body: { limitsRefreshMinutes: -1 } })).status).toBe(400)
-    expect((await call(moxy, '/api/limits/kimi/refresh', { method: 'POST', body: {} })).status).toBe(400)
+    expect((await call(moxy, '/api/limits/unknown/refresh', { method: 'POST', body: {} })).status).toBe(400)
     await stream.return(undefined)
   })
 

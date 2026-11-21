@@ -20,8 +20,8 @@ Moxy drives the coding CLIs you already have signed in, using their own sign-ins
 
 - Windows 10 or 11, Node.js 24.11.0 or later, and Git with `user.name` and `user.email` configured.
 - Tailscale signed in on the PC and phone, with HTTPS enabled for Tailscale Serve.
-- At least one supported coding CLI installed, signed in and on PATH. Claude leads by default. Claude, Codex, Antigravity (`agy`), Kimi and DeepSeek can lead; Cursor, Grok and OpenCode are workers only.
-- For direct leader launches, `agy`, `kimi` and `dsh` need a real `.exe` or `.com` on PATH. Workers launched through Claw can also use npm `.cmd` shims.
+- At least one supported coding CLI installed, signed in and on PATH: Claude, Codex or Antigravity (`agy`). Claude leads by default.
+- For direct leader launches, `agy` needs a real `.exe` or `.com` on PATH. Workers launched through Claw can also use npm `.cmd` shims.
 
 ## Install and first run
 

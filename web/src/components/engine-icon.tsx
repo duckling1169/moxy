@@ -1,24 +1,29 @@
+import { Bot } from 'lucide-react'
+import { useId } from 'react'
+
+import { ENGINE_SPECS, isEngine } from '@contracts/engines'
 import type { Engine } from '@contracts/engines'
-import { ENGINE_SPECS } from '@contracts/engines'
 import claude from '@/icons/claude-color.svg?raw'
 import codex from '@/icons/codex-color.svg?raw'
-import cursor from '@/icons/cursor.svg?raw'
-import deepseek from '@/icons/deepseek-color.svg?raw'
 import gemini from '@/icons/gemini-color.svg?raw'
-import grok from '@/icons/grok.svg?raw'
-import kimi from '@/icons/kimi-color.svg?raw'
-import opencode from '@/icons/opencode.svg?raw'
-import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-const ICONS: Record<Engine, string> = { claude, codex, agy: gemini, cursor, grok, opencode, kimi, deepseek }
+const ICONS: Record<Engine, string> = { claude, codex, agy: gemini }
 
-export function engineName(engine: Engine): string {
-  return ENGINE_SPECS[engine].name
+export function engineName(engine: string): string {
+  return isEngine(engine) ? ENGINE_SPECS[engine].name : engine
 }
 
-export function EngineIcon({ engine, className }: { engine: Engine; className?: string }) {
-  return <Icon svg={ICONS[engine]} label={engineName(engine)} className={className} />
+export function EngineIcon({ engine, className }: { engine: string; className?: string }) {
+  const label = engineName(engine)
+  if (!isEngine(engine)) {
+    return (
+      <span role="img" aria-label={label} className={cn('inline-flex size-4 shrink-0 text-muted-foreground', className)}>
+        <Bot className="size-full" aria-hidden="true" />
+      </span>
+    )
+  }
+  return <Icon svg={ICONS[engine]} label={label} className={className} />
 }
 
 function Icon({ svg, label, className }: { svg: string; label: string; className?: string }) {

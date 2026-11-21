@@ -26,7 +26,7 @@ Limit checks cover Codex, Antigravity and Claude. Claude checks spend a small Ha
 
 Services bind to loopback; Tailscale Serve exposes the web app and API. Remote access requires an allowed Tailscale login, and an explicit empty `allowedLogins` list allows nobody. Writes check Host and Origin. A local process that can reach loopback is trusted, including to supply identity headers. The CLI uses a local bearer token, and shutdown is local-only.
 
-Workers run as the Windows user and have network access. Claude and Grok run in auto permission mode; other engines run with full access. Worktrees separate changes, not permissions. Keep Claw and MCP credentials private; workers do not receive orchestrator tools. Install preserves existing Serve mappings, and uninstall preserves data, Claw and Serve configuration.
+Workers run as the Windows user and have network access. Claude runs in auto permission mode; other engines run with full access. Worktrees separate changes, not permissions. Keep Claw and MCP credentials private; workers do not receive orchestrator tools. Install preserves existing Serve mappings, and uninstall preserves data, Claw and Serve configuration.
 
 ## Not built yet
 

@@ -76,7 +76,7 @@ describe('engine limit recovery', () => {
       recoveryFor({
         engine: 'codex',
         error: 'rate limited',
-        limits: [current, claude, stale, reading('cursor', 10)],
+        limits: [current, claude, stale],
         available: () => true,
       })?.suggested,
     ).toEqual({

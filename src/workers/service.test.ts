@@ -38,6 +38,7 @@ async function setup(options: { isInstalled?: WorkersOptions['isInstalled']; wor
     adapter,
     protectedFolder,
     workers: workersOn(database),
+    database: () => database,
     conversation: () => new ConversationStore(database),
     store: () => new WorkerStore(database),
     restart: () => {
@@ -235,9 +236,29 @@ describe('Workers', () => {
 
     const isInstalled = vi.fn(() => false)
     const { workers: withoutEngines, adapter } = await setup({ isInstalled })
-    await expect(withoutEngines.start({ folder: home, engine: 'grok', prompt: 'x' })).rejects.toThrow('Grok is not installed')
-    expect(isInstalled).toHaveBeenCalledExactlyOnceWith('grok')
+    await expect(withoutEngines.start({ folder: home, engine: 'agy', prompt: 'x' })).rejects.toThrow('Antigravity is not installed')
+    expect(isInstalled).toHaveBeenCalledExactlyOnceWith('agy')
     expect(adapter.records).toEqual([])
+  })
+
+  it('loads historical workers from removed engines and refuses new turns on them', async () => {
+    const { workers, database, home } = await setup()
+    database()
+      .prepare(
+        `INSERT INTO workers (id, task_id, title, engine, model, effort, folder, cwd, repo_root, branch, base, base_commit, created_at)
+         VALUES (?, NULL, ?, ?, NULL, NULL, ?, ?, NULL, NULL, NULL, NULL, ?)`,
+      )
+      .run('legacy01', 'Old worker', 'cursor', home, home, '2026-01-01T00:00:00.000Z')
+    database()
+      .prepare(
+        `INSERT INTO worker_turns (worker_id, number, model, effort, input, output, status, error, started_at, ended_at)
+         VALUES (?, 1, NULL, NULL, ?, ?, 'completed', NULL, ?, ?)`,
+      )
+      .run('legacy01', 'Hello', 'Done', '2026-01-01T00:00:00.000Z', '2026-01-01T00:01:00.000Z')
+
+    expect(workers.list().map(worker => [worker.id, worker.engine])).toEqual([['legacy01', 'cursor']])
+    expect((await workers.result('legacy01')).turns[0]?.output).toBe('Done')
+    expect(() => workers.message('legacy01', 'Again')).toThrow('engine "cursor" is no longer supported')
   })
 })
 

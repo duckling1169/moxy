@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http'
 
 import { elapsedText, errorText } from '../../../shared/errors.js'
 
-export type ClawEngine = 'claude' | 'codex-app' | 'agy' | 'cursor' | 'grok' | 'opencode' | 'acp'
+export type ClawEngine = 'claude'
 type ClawPermissionMode = 'auto' | 'bypassPermissions'
 type ClawSandboxMode = 'danger-full-access'
 

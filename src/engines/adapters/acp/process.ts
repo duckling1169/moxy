@@ -20,8 +20,6 @@ export const ACP_COMMANDS = {
     env: { NO_BROWSER: '1' },
   }),
   agy: (): AcpCommand => ({ command: requireDirectBinary('agy'), args: ['acp'] }),
-  kimi: (): AcpCommand => ({ command: requireDirectBinary('kimi'), args: ['acp'] }),
-  deepseek: (): AcpCommand => ({ command: requireDirectBinary('deepseek'), args: ['--profile', 'acp'] }),
 } satisfies Partial<Record<Engine, () => AcpCommand>>
 
 export type AcpEngine = keyof typeof ACP_COMMANDS
