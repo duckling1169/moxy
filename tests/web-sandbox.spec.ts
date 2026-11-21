@@ -4,7 +4,6 @@ import { isMobile } from './viewport.js'
 test('remote preview starts in Learn and keeps all actions local', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('moxy:theme', 'light')
-    localStorage.setItem('moxy:task-list-side', 'right')
     localStorage.setItem('moxy:accent', 'rose')
   })
   const requests: string[] = []
@@ -38,16 +37,12 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.getByRole('button', { name: 'Save limits timer' }).click()
   await expect(page.getByText('Automatic refresh is off.')).toBeVisible()
   await page.getByRole('radio', { name: 'Dark', exact: true }).click()
-  await page.getByRole('radio', { name: 'Left', exact: true }).click()
   const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
   await expect(accents.getByRole('radio', { name: 'Green', exact: true })).toBeChecked()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('rose')
   expect(await page.evaluate(() => localStorage.getItem('moxy:preview:accent'))).toBe('teal')
-  expect(await page.evaluate(() => [localStorage.getItem('moxy:theme'), localStorage.getItem('moxy:task-list-side')])).toEqual([
-    'light',
-    'right',
-  ])
+  expect(await page.evaluate(() => localStorage.getItem('moxy:theme'))).toBe('light')
   await page.getByRole('button', { name: 'Refresh notification status' }).click()
   await expect(page.getByText('Notifications are unavailable in Preview.')).toBeVisible()
   if (isMobile(page)) await page.getByRole('button', { name: 'Tasks', exact: true }).click()

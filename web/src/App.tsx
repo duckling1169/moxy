@@ -6,7 +6,6 @@ import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { TaskDetails } from '@/components/details'
 import { Header } from '@/components/header'
-import type { Side } from '@/components/header'
 import { Learn } from '@/components/learn'
 import type { HiddenLearnPane } from '@/components/learn'
 import { LimitsPanel } from '@/components/limits'
@@ -39,7 +38,6 @@ export function App() {
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',
   )
-  const [side, setSide] = useStoredState<Side>('task-list-side', stored => (stored === 'right' ? 'right' : 'left'))
   const [taskListOpen, setTaskListOpen] = useStoredFlag('task-list-open', true)
   const [mobileTaskListOpen, setMobileTaskListOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,30 +102,20 @@ export function App() {
         learnHidden={learnHidden}
         onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
         onNavigate={openRoute}
-        side={side}
         taskListOpen={taskListOpen}
         onToggleTaskList={() => setTaskListOpen(!taskListOpen)}
         detailsOpen={showingDetails}
         onToggleDetails={() => setDetailsOpen(!detailsOpen)}
       />
-      <div className={cn('flex min-h-0 flex-1', side === 'right' && 'flex-row-reverse')}>
-        <Column
-          className={cn(side === 'left' ? 'border-r' : 'border-l', shown(taskListOpen, mobileTaskListOpen))}
-          width={taskListWidth}
-          label="Tasks and workers"
-        >
+      <div className="flex min-h-0 flex-1">
+        <Column className={cn('border-r', shown(taskListOpen, mobileTaskListOpen))} width={taskListWidth} label="Tasks and workers">
           <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
           {route.kind !== 'quota' && (
             <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
               <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} />
             </div>
           )}
-          <ResizeHandle
-            column={taskListWidth}
-            edge={side === 'left' ? 'right' : 'left'}
-            label="Resize tasks"
-            onCollapse={() => setTaskListOpen(false)}
-          />
+          <ResizeHandle column={taskListWidth} edge="right" label="Resize tasks" onCollapse={() => setTaskListOpen(false)} />
         </Column>
         <main
           className={cn(
@@ -162,7 +150,6 @@ export function App() {
           offline={offline}
           theme={theme}
           accent={accent}
-          side={[side, setSide]}
         />
         {learnPreview && (
           <section
@@ -173,17 +160,8 @@ export function App() {
           </section>
         )}
         {hasDetails && (
-          <Column
-            className={cn(side === 'left' ? 'border-l' : 'border-r', shown(detailsOpen, !mobileTaskListOpen))}
-            width={detailsWidth}
-            label="Details"
-          >
-            <ResizeHandle
-              column={detailsWidth}
-              edge={side === 'left' ? 'left' : 'right'}
-              label="Resize details"
-              onCollapse={() => setDetailsOpen(false)}
-            />
+          <Column className={cn('border-l', shown(detailsOpen, !mobileTaskListOpen))} width={detailsWidth} label="Details">
+            <ResizeHandle column={detailsWidth} edge="left" label="Resize details" onCollapse={() => setDetailsOpen(false)} />
             {route.kind === 'task' ? <TaskDetails id={route.id} {...detailsProps} /> : <WorkerDetails id={route.id} {...detailsProps} />}
           </Column>
         )}

@@ -8,8 +8,6 @@ import type { Connection } from '@/hooks/use-live-state'
 import type { Route } from '@/lib/route'
 import { cn } from '@/lib/utils'
 
-export type Side = 'left' | 'right'
-
 export function Header({
   host,
   connection,
@@ -18,7 +16,6 @@ export function Header({
   learnHidden,
   onToggleLearn,
   onNavigate,
-  side,
   taskListOpen,
   onToggleTaskList,
   detailsOpen,
@@ -31,7 +28,6 @@ export function Header({
   learnHidden: HiddenLearnPane
   onToggleLearn: (pane: 'map' | 'chat') => void
   onNavigate: (route: Route) => void
-  side: Side
   taskListOpen: boolean
   onToggleTaskList: () => void
   detailsOpen: boolean
@@ -44,22 +40,6 @@ export function Header({
   let hostTip = host
   if (offline) hostTip = `${host} is offline`
   else if (reconnecting) hostTip = `Reconnecting to ${host}`
-  const taskListToggle = (
-    <PanelToggle className="max-md:hidden" label={taskListOpen ? 'Hide tasks' : 'Show tasks'} on={taskListOpen} onClick={onToggleTaskList}>
-      {side === 'left' ? <PanelLeft /> : <PanelRight />}
-    </PanelToggle>
-  )
-  const detailsToggle = (
-    <PanelToggle
-      className="max-md:hidden"
-      label={detailsOpen ? 'Hide details' : 'Show details'}
-      on={detailsOpen}
-      disabled={!canShowDetails}
-      onClick={onToggleDetails}
-    >
-      {side === 'left' ? <PanelRight /> : <PanelLeft />}
-    </PanelToggle>
-  )
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
       <Button
@@ -93,7 +73,14 @@ export function Header({
       </Text>
       <span className="flex-1" />
       <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
-        {side === 'left' ? taskListToggle : detailsToggle}
+        <PanelToggle
+          className="max-md:hidden"
+          label={taskListOpen ? 'Hide tasks' : 'Show tasks'}
+          on={taskListOpen}
+          onClick={onToggleTaskList}
+        >
+          <PanelLeft />
+        </PanelToggle>
         {learning &&
           (['map', 'chat'] as const).map(pane => (
             <PanelToggle
@@ -116,7 +103,15 @@ export function Header({
               </PanelBottom>
             </PanelToggle>
           ))}
-        {side === 'left' ? detailsToggle : taskListToggle}
+        <PanelToggle
+          className="max-md:hidden"
+          label={detailsOpen ? 'Hide details' : 'Show details'}
+          on={detailsOpen}
+          disabled={!canShowDetails}
+          onClick={onToggleDetails}
+        >
+          <PanelRight />
+        </PanelToggle>
       </div>
       <PanelToggle
         className="max-md:hidden"

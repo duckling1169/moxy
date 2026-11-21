@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import type { Snapshot } from '@contracts/api'
-import type { Side } from '@/components/header'
 import { NotificationSettings } from '@/components/notifications'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
@@ -15,7 +14,6 @@ import type { Accent, Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
-const SIDE_LABELS: Record<Side, string> = { left: 'Left', right: 'Right' }
 
 export function Settings({
   className,
@@ -23,14 +21,12 @@ export function Settings({
   offline,
   theme: [theme, setTheme],
   accent: [accent, setAccent],
-  side: [side, setSide],
 }: {
   className: string
   snapshot: Snapshot
   offline: boolean
   theme: readonly [Theme, (theme: Theme) => void]
   accent: readonly [Accent, (accent: Accent) => void]
-  side: readonly [Side, (side: Side) => void]
 }) {
   const [minutes, setMinutes] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -119,10 +115,6 @@ export function Settings({
                 ) as Record<Accent, ReactNode>
               }
             />
-          </div>
-          <div className={settingRow}>
-            <span className="flex-1">Tasks column</span>
-            <Segmented label="Tasks column" options={['left', 'right'] as const} labels={SIDE_LABELS} value={side} onChange={setSide} />
           </div>
         </div>
         <div>
