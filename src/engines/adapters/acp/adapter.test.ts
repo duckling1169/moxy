@@ -32,6 +32,55 @@ function adapterWith(options: FakeAcpOptions = {}) {
 }
 
 describe('AcpAdapter', () => {
+  const modes = {
+    currentModeId: 'agent',
+    availableModes: [
+      { id: 'agent', name: 'Auto review' },
+      { id: 'agent-full-access', name: 'Full access' },
+    ],
+  }
+
+  it.each(['new', 'load'] as const)('selects full access for a %s session', async kind => {
+    const { adapter, log } = adapterWith({ modes, loadSession: true })
+    const session = kind === 'new' ? await adapter.newSession(sessionOptions()) : await adapter.loadSession('native-7', sessionOptions())
+    expect(log.modes).toEqual([{ sessionId: session.id, modeId: 'agent-full-access' }])
+    await session.close()
+  })
+
+  it('leaves the default mode for auto permissions', async () => {
+    const { adapter, log } = adapterWith({ modes })
+    const session = await adapter.newSession(sessionOptions({ engine: 'claude' }))
+    expect(log.modes).toEqual([])
+    await session.close()
+  })
+
+  it('selects a full-access config option when modes are only advertised as configuration', async () => {
+    const { adapter, log } = adapterWith({
+      configOptions: [
+        {
+          id: 'mode',
+          name: 'Mode',
+          category: 'mode',
+          type: 'select',
+          currentValue: 'agent',
+          options: [
+            { value: 'agent', name: 'Agent' },
+            { value: 'full_access', name: 'Full access' },
+          ],
+        },
+      ],
+    })
+    const session = await adapter.newSession(sessionOptions())
+    expect(log.configs).toEqual([{ configId: 'mode', value: 'full_access' }])
+    await session.close()
+  })
+
+  it('rejects a full access session when advertised modes lack full access', async () => {
+    const { adapter, log } = adapterWith({ modes: { ...modes, availableModes: [modes.availableModes[0]!] } })
+    await expect(adapter.newSession(sessionOptions())).rejects.toThrow('codex has no full-access session mode')
+    expect(log.killed).toBe(1)
+  })
+
   it('starts a new session, prepends system prompt when unsupported, bridges MCP over stdio and closes the process', async () => {
     const { adapter, log } = adapterWith({ reply: 'All good.' })
     const session = await adapter.newSession(sessionOptions({ engine: 'agy' }))

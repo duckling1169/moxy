@@ -3,9 +3,18 @@
 import { createRequire } from 'node:module'
 
 import { client, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import type { ClientConnection, ClientContext, McpServer, SessionConfigOption, StopReason, SystemPrompt } from '@agentclientprotocol/sdk'
+import type {
+  ClientConnection,
+  ClientContext,
+  McpServer,
+  SessionConfigOption,
+  SessionModeState,
+  StopReason,
+  SystemPrompt,
+} from '@agentclientprotocol/sdk'
 
 import type { WorkerStep } from '../../../contracts/api.js'
+import { engineSpec } from '../../../contracts/engines.js'
 import type { Engine } from '../../../contracts/engines.js'
 import { MOXY_MCP_NAME } from '../../../contracts/mcp.js'
 import { settlesWithin, withTimeout } from '../../../shared/deadline.js'
@@ -119,6 +128,7 @@ export class AcpAdapter implements Adapter {
       load: init.agentCapabilities?.loadSession === true,
       systemPrompt: takesSystemPrompt,
     })
+    await configureMode(peer, opened, options.engine)
     await configure(peer, opened.sessionId, opened.configOptions, options)
     return { ...opened, takesSystemPrompt }
   }
@@ -230,7 +240,7 @@ function moxyServer(mcp: McpEndpoint, takesHttp: boolean): McpServer {
   return mcpRemoteBridge(mcp)
 }
 
-type OpenedSession = { sessionId: string; configOptions: SessionConfigOption[]; loaded: boolean }
+type OpenedSession = { sessionId: string; configOptions: SessionConfigOption[]; modes?: SessionModeState | null; loaded: boolean }
 
 async function openSession(
   peer: ClientContext,
@@ -245,10 +255,36 @@ async function openSession(
     const loaded = await peer
       .request('session/load', { sessionId: nativeSessionId, cwd: options.cwd, mcpServers, systemPrompt })
       .catch(() => null)
-    if (loaded) return { sessionId: nativeSessionId, configOptions: loaded.configOptions ?? [], loaded: true }
+    if (loaded) return { sessionId: nativeSessionId, configOptions: loaded.configOptions ?? [], modes: loaded.modes, loaded: true }
   }
   const created = await peer.request('session/new', { cwd: options.cwd, mcpServers, systemPrompt })
-  return { sessionId: created.sessionId, configOptions: created.configOptions ?? [], loaded: false }
+  return { sessionId: created.sessionId, configOptions: created.configOptions ?? [], modes: created.modes, loaded: false }
+}
+
+async function configureMode(peer: ClientContext, opened: OpenedSession, engine: Engine): Promise<void> {
+  if (engineSpec(engine).permissions !== 'full') return
+  const modes = opened.modes?.availableModes ?? []
+  if (modes.length) {
+    const mode = modes.find(candidate => fullAccessMode(candidate.id))
+    if (!mode) throw new Error(`${engine} has no full-access session mode; it offers ${modes.map(item => item.id).join(', ')}`)
+    if (opened.modes?.currentModeId !== mode.id) await peer.request('session/set_mode', { sessionId: opened.sessionId, modeId: mode.id })
+    return
+  }
+  const option = opened.configOptions.find(candidate => candidate.category === 'mode' && candidate.type === 'select')
+  if (!option || option.type !== 'select') return
+  const values = option.options.flatMap(choice => ('options' in choice ? choice.options : [choice])).map(choice => choice.value)
+  if (!values.length) return
+  const value = values.find(fullAccessMode)
+  if (!value) throw new Error(`${engine} has no full-access session mode; it offers ${values.join(', ')}`)
+  if (option.currentValue !== value) {
+    opened.configOptions = (
+      await peer.request('session/set_config_option', { sessionId: opened.sessionId, configId: option.id, value })
+    ).configOptions
+  }
+}
+
+function fullAccessMode(id: string): boolean {
+  return ['agentfullaccess', 'fullaccess', 'dangerfullaccess', 'bypasspermissions'].includes(id.toLowerCase().replace(/[^a-z0-9]/g, ''))
 }
 
 async function configure(peer: ClientContext, sessionId: string, options: SessionConfigOption[], request: SessionOptions): Promise<void> {

@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk'
+import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
 
 import type { SpawnPiped } from '../../../shared/exec.js'
 
@@ -13,6 +13,7 @@ export type FakeAcpOptions = {
   failLoadSession?: boolean
   systemPrompt?: boolean
   configOptions?: SessionConfigOption[]
+  modes?: SessionModeState
   configOptionsByModel?: Record<string, SessionConfigOption[]>
   permissionOnOpen?: boolean
   hangOnOpen?: boolean
@@ -30,13 +31,24 @@ export type FakeAcpLog = {
   loads: { sessionId: string; mcpServers: McpServer[]; systemPrompt?: string }[]
   prompts: { sessionId: string; text: string }[]
   configs: { configId: string; value: unknown }[]
+  modes: { sessionId: string; modeId: string }[]
   permission: RequestPermissionOutcome | null
   cancelled: number
   killed: number
 }
 
 export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped; log: FakeAcpLog } {
-  const log: FakeAcpLog = { spawned: [], newSessions: [], loads: [], prompts: [], configs: [], permission: null, cancelled: 0, killed: 0 }
+  const log: FakeAcpLog = {
+    spawned: [],
+    newSessions: [],
+    loads: [],
+    prompts: [],
+    configs: [],
+    modes: [],
+    permission: null,
+    cancelled: 0,
+    killed: 0,
+  }
   let sessions = 0
 
   const spawn: SpawnPiped = (command, args, spawnOptions = {}) => {
@@ -81,7 +93,7 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
           log.permission = answer.outcome
         }
         if (options.hangOnOpen) await new Promise<void>(resolve => cancels.add(resolve))
-        return { sessionId: `fake-${++sessions}`, configOptions: options.configOptions ?? [] }
+        return { sessionId: `fake-${++sessions}`, configOptions: options.configOptions ?? [], modes: options.modes }
       })
       .onRequest('session/load', async ({ params, client }) => {
         log.loads.push({ sessionId: params.sessionId, mcpServers: params.mcpServers, ...promptOf(params.systemPrompt) })
@@ -90,7 +102,11 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
           sessionId: params.sessionId,
           update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Earlier reply. ' } },
         })
-        return { configOptions: options.configOptions ?? [] }
+        return { configOptions: options.configOptions ?? [], modes: options.modes }
+      })
+      .onRequest('session/set_mode', ({ params }) => {
+        log.modes.push({ sessionId: params.sessionId, modeId: params.modeId })
+        return {}
       })
       .onRequest('session/set_config_option', ({ params }) => {
         log.configs.push({ configId: params.configId, value: params.value })
