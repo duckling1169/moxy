@@ -5,10 +5,10 @@ import { canSpawnDirectly, isEngineInstalled } from '../specs.js'
 import type { Adapter, EngineAdapters } from './adapter.js'
 import { AcpAdapter } from './acp/adapter.js'
 import type { AcpAdapterOptions } from './acp/adapter.js'
-import { ORCHESTRATOR_SESSION_PREFIX } from './claw/adapter.js'
+import { LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX } from './claw/adapter.js'
 import { startClawRuntime } from './claw/runtime.js'
 
-export { ORCHESTRATOR_SESSION_PREFIX }
+export { LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX }
 
 export type EngineAdaptersOptions = {
   home: string

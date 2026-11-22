@@ -3,18 +3,28 @@
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 
+import type { LearnService } from '../learn/service.js'
 import { HttpError, listenOnLoopback, readJsonBody, refuseUnlessLocal, sendJson } from '../shared/http.js'
 import type { LoopbackServer } from '../shared/http.js'
+import { createLearnMcpServer, parseLearnMcpPath } from './learn-tools.js'
 import { createOrchestratorMcpServer } from './tools.js'
 import type { OrchestratorToolsDeps } from './tools.js'
 
 export const DEFAULT_MCP_PORT = 18797
 
-export type McpServerOptions = { tools: OrchestratorToolsDeps; token: string; port: number; version: string }
+export type McpServerOptions = {
+  tools: OrchestratorToolsDeps
+  learn?: LearnService
+  token: string
+  port: number
+  version: string
+}
 
 export function startMcpServer(options: McpServerOptions): Promise<LoopbackServer> {
   return listenOnLoopback(options.port, async (req, res) => {
-    if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== '/mcp') {
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    const learnScope = options.learn ? parseLearnMcpPath(pathname) : null
+    if (pathname !== '/mcp' && !learnScope) {
       sendJson(res, 404, { error: 'not found' })
       return
     }
@@ -34,7 +44,10 @@ export function startMcpServer(options: McpServerOptions): Promise<LoopbackServe
       sendJson(res, error.status, { error: error.message })
       return
     }
-    const server = createOrchestratorMcpServer(options.tools, options.version)
+    const server =
+      learnScope && options.learn
+        ? createLearnMcpServer(options.learn, learnScope, options.version)
+        : createOrchestratorMcpServer(options.tools, options.version)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {
       void transport.close()

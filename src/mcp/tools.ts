@@ -1,5 +1,4 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import type { Task } from '../contracts/api.js'
@@ -14,11 +13,10 @@ import type { Memory } from '../memory/memory.js'
 import type { ProjectNotes } from '../memory/notes.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
-import { errorText } from '../shared/errors.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import { registerMemoryTools } from './memory-tools.js'
-import { clipped } from './tool-result.js'
+import { asToolResult, clipped } from './tool-result.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
 
 export type OrchestratorToolsDeps = {
@@ -35,14 +33,6 @@ export type OrchestratorToolsDeps = {
 const workerId = z.string().describe('A worker id from worker_start or worker_list')
 const taskId = z.string().describe('A task id from task_create or task_list')
 const readOnly = { annotations: { readOnlyHint: true } }
-
-async function asToolResult(work: () => unknown): Promise<CallToolResult> {
-  try {
-    return { content: [{ type: 'text', text: JSON.stringify(await work(), null, 2) }] }
-  } catch (error) {
-    return { content: [{ type: 'text', text: errorText(error) }], isError: true }
-  }
-}
 
 function acknowledge(task: Task, changed: string[]) {
   return { id: task.id, title: task.title, status: task.status, changed, revision: task.revision }

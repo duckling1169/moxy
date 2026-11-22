@@ -17,5 +17,6 @@ export const moxyPaths = (home = moxyHome()) => ({
   mcpToken: join(home, 'mcp-token'),
   webToken: join(home, 'web-token'),
   orchestratorWorkspace: join(home, 'workspace'),
+  learnWorkspace: join(home, 'learn-workspace'),
   moxyLog: join(home, 'logs', 'moxy.log'),
 })

@@ -228,7 +228,11 @@ Dedicated `LearnService` on `EngineAdapters`: one lightweight native session per
 
 - **Engine/model**: Reads `orchestrator.state()` (`ModelChoice`) at turn start (validated with `canRunOrchestrator` from `src/engines/adapters/registry.ts`). Users pick Claude, Codex, or Antigravity from the shared `ComposerControls`.
 - **Session reuse and handoff**: Each chat scope saves `{ engine, model, effort, native_session_id, session_turns }` in `learn_sessions`. Subsequent turns resume with `adapter.loadSession(nativeSessionId, options)`. If the user switches engine/model/effort, if `session_turns >= 20`, or after a stop/restart, `LearnService` starts a fresh session (`adapter.newSession`) and prepends `learnHandoffContext` (topic neighbors, current objectives, tutor `notes`, recent `learn_objective_events`, and recent turns capped to ~8,000 chars).
-- **Concurrency & isolation**: At most one `in_progress` turn per chat scope. Session `cwd` is `~/.moxy/learn-workspace`. The tutor has web search enabled and cites sources, while coding repository tools remain disallowed. Restart reconciliation in `src/app.ts` calls `learn.reconcile()`, marking `in_progress` `learn_turns` as `cancelled` and calling `adapters.reconcileSessions('moxy-learn-')`.
+- **Concurrency & isolation**: At most one `in_progress` turn per chat scope. Session `cwd` is `~/.moxy/learn-workspace`. The tutor has web search enabled and cites sources, while coding repository tools remain disallowed:
+  - **Claude (`claude` via `ClawAdapter`)**: `LearnService` passes `allowedTools: ['mcp__moxy', 'WebSearch', 'WebFetch', 'Read']` and `disallowedTools: ['Agent', 'Task', 'Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']`, enabling Claude's native `WebSearch` and `WebFetch` tools while blocking shell and file-edit tools.
+  - **Codex (`codex` via `AcpAdapter`)**: Runs in full-access ACP mode where Codex's native `webSearch` tool is enabled. Because the ACP protocol (`session/new`, `session/load`) does not accept per-session `allowedTools`/`disallowedTools` lists, isolation relies on the empty `learn-workspace` `cwd`, the scoped `/mcp/learn` MCP server, and prompt guardrails.
+  - **Antigravity (`agy` via `AcpAdapter`)**: Runs in `auto` ACP mode with native `search_web` enabled; like Codex, ACP does not filter built-in tools via `allowedTools`/`disallowedTools`, so isolation relies on `learn-workspace`, `/mcp/learn`, and prompt guardrails.
+  - Restart reconciliation in `src/app.ts` calls `learn.reconcile()`, marking `in_progress` `learn_turns` as `cancelled` and calling `adapters.reconcileSessions('moxy-learn-')`.
 - **Limit handling**: Before launch and on failure, `LearnService` runs `recoveryFor` (`src/engines/recovery.ts`) and calls `limits.afterTurn(engine)` on completion.
 
 ### Prompts (`src/learn/prompt.ts`)
@@ -255,11 +259,10 @@ Dedicated `LearnService` on `EngineAdapters`: one lightweight native session per
 | `topic_search`      | Home, Topic | Similar-title search against the normalized topic index to check for existing or near-duplicate topics.                      |
 | `topic_get`         | Home, Topic | Full topic details: `objectives`, `notes`, neighbors, `selfAssessed`, and recent `learn_objective_events`.                   |
 | `topic_create`      | Home, Topic | Create a topic (or batch of up to 8 topics) or return the existing topic if the normalized title already matches.            |
-| `topic_update`      | Home, Topic | Update topic metadata (`title`, `tags`, `selfAssessed`, or `notes`).                                                         |
 | `edge_create`       | Home, Topic | Add a `subtopic` (cycle-checked), `related` (canonicalized), or `prerequisite` (cycle-checked) edge between existing topics. |
 | `edge_delete`       | Home, Topic | Remove an existing `subtopic`, `related`, or `prerequisite` edge.                                                            |
 | `topic_note_update` | Topic       | Replace the current topic's short tutor `notes` (max 2,000 chars).                                                           |
-| `objectives_set`    | Topic       | Initialize or update the leaf topic's 3–8 objectives (`label` + one-line `pass_bar`).                                        |
+| `objective_set`     | Topic       | Initialize or update the leaf topic's 3–8 objectives (`label` + one-line `passBar`).                                         |
 | `objective_update`  | Topic       | Update one objective's state (`'untested' \| 'limited' \| 'proficient'`) with `quote`, `rationale`, and `quickCheck?`.       |
 
 ### Objective scoring and anti-inflation rules (`src/learn/scoring.ts`)
