@@ -1,4 +1,4 @@
-import type { OrchestratorTurn, Recovery } from './api.js'
+import type { Message, OrchestratorTurn, Recovery } from './api.js'
 import type { MessageAttachment } from './attachments.js'
 import type { ModelChoice } from './engines.js'
 
@@ -84,6 +84,14 @@ export type LearnTopicIndexEntry = {
 }
 
 export type LearnScope = 'home' | `topic:${string}`
+
+export type LearnChatState = {
+  topic: LearnTopic | null
+  objectives: LearnObjective[]
+  entries: Message[]
+  running: boolean
+  history: LearnObjectiveEvent[]
+}
 
 export type LearnSession = ModelChoice & {
   scope: LearnScope

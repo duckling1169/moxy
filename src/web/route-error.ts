@@ -1,25 +1,29 @@
 import { HttpError } from '../shared/http.js'
 
+const NOT_FOUND_ROUTES: readonly [string, RegExp][] = [
+  ['/api/tasks/', /^unknown task [\w-]+$/],
+  ['/api/workers/', /^unknown worker [\w-]+$/],
+  ['/api/orchestrator/retry', /^unknown orchestrator turn -?\d+$/],
+  ['/api/learn/', /^unknown learn (?:topic [\w-]+|turn -?\d+)$/],
+]
+
+const BAD_REQUEST_PATTERNS: readonly RegExp[] = [
+  /^orchestrator turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/,
+  /^learn turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/,
+  /^A turn is already in progress for this chat; wait for it or stop it first\.$/,
+  /^worker [\w-]+ is still (?:finishing its last turn|working; wait for it or stop it first)$/,
+]
+
+const PUSH_ERRORS = new Set(['Invalid push subscription', 'This push subscription belongs to another login', 'Push device limit reached'])
+
 export function routeError(error: unknown, path: string): HttpError | undefined {
   if (error instanceof HttpError) return error.status < 500 ? error : undefined
   if (!(error instanceof Error)) return
   const message = error.message
-  if (
-    (path.startsWith('/api/tasks/') && /^unknown task [\w-]+$/.test(message)) ||
-    (path.startsWith('/api/workers/') && /^unknown worker [\w-]+$/.test(message)) ||
-    (path === '/api/orchestrator/retry' && /^unknown orchestrator turn -?\d+$/.test(message))
-  )
+  if (NOT_FOUND_ROUTES.some(([prefix, pattern]) => path.startsWith(prefix) && pattern.test(message))) {
     return new HttpError(404, message)
-  if (
-    (path === '/api/orchestrator/retry' &&
-      /^orchestrator turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/.test(
-        message,
-      )) ||
-    (path.startsWith('/api/workers/') &&
-      path.endsWith('/message') &&
-      /^worker [\w-]+ is still (?:finishing its last turn|working; wait for it or stop it first)$/.test(message)) ||
-    (path === '/api/push/subscribe' &&
-      ['Invalid push subscription', 'This push subscription belongs to another login', 'Push device limit reached'].includes(message))
-  )
+  }
+  if (BAD_REQUEST_PATTERNS.some(pattern => pattern.test(message)) || (path === '/api/push/subscribe' && PUSH_ERRORS.has(message))) {
     return new HttpError(400, message)
+  }
 }

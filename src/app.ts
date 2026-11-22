@@ -242,6 +242,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       loop: activeLoop,
       tasks,
       workers,
+      learn,
       changes: database,
       allowedLogins: config.allowedLogins,
       token: await loadOrCreateToken(paths.webToken),
