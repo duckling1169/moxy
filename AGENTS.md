@@ -1,23 +1,38 @@
-# Contributing to Moxy
+# AGENTS.md
 
-Read the relevant code and tests before editing; consult [DESIGN.md](DESIGN.md) for behavior and [IMPLEMENTATION.md](IMPLEMENTATION.md) for architecture.
+Rules for coding agents working in this repository. Moxy is a TypeScript daemon (`src/`) with a React web app (`web/src/`). Read [ARCHITECTURE.md](ARCHITECTURE.md) for the layout, flow and glossary, and [CONTRIBUTING.md](CONTRIBUTING.md) for the full checks and style.
 
-## Changes
+## Verify
 
-- Keep edits focused on the requested behavior. Preserve unrelated work and avoid incidental refactors.
-- No legacy code, deprecated paths, compatibility shims or aliases. Replace code outright and delete what it replaces. The database is the one exception: a schema change updates the full schema, raises its version and adds a forward-only upgrade step from the previous version, so existing installs keep their data.
-- Name things well and keep code DRY. Reuse existing helpers and dependencies. Add abstractions only when they remove demonstrated duplication.
-- Do not write explanatory code comments. Names, types and small functions explain the code. Attribution is not a comment to remove: credit the source of copied or adapted code, ideas and designs early and often.
-- Spawn application commands through `src/exec.ts` without a shell.
-- Preserve authentication, worker ownership and secret-handling boundaries. Keep shadcn primitives unchanged; compose them in application components.
-- Use official interfaces: Claw HTTP, ACP/MCP SDKs, Codex app-server, agy headless commands, Claude stream-json, Tailscale identity, and OS APIs. No process/transcript scraping, PTY tricks, private endpoints, or reading OAuth tokens from credential files.
-- Keep documentation aligned with behavior. Ask before committing or pushing.
+- Focused tests while you work: `npx vitest run <path>`.
+- Before you finish a code change: `npm run check` (format, lint, knip, jscpd, typecheck, unit tests, build, bundle budget).
+- UI changes: `npm run web:preview` and look at desktop and mobile. Then `npm run test:web`.
+- Docs-only changes: `npm run format:check` and check the links.
+- Report what you ran. Never say a check passed if it did not run.
 
-## Tests and verification
+## Boundaries
 
-- For bug fixes and behavior changes, write or update a focused test first. Confirm it fails for the intended reason, implement the smallest fix, then refactor with tests green.
-- Test observable behavior and failure cases, not implementation details. Avoid tests for prose edits or trivial changes that add no useful coverage.
-- Automated tests never call real models. Use `src/testing/`, fixtures and temporary git repos. Live checks must be deliberate, bounded and isolated from normal user data.
-- Run focused tests while iterating. Before finishing code changes, run `npm run check` for formatting, lint, type checking, unit tests and build. Run Playwright separately with `npm run test:web`.
-- For documentation-only changes, check formatting and links. For UI changes, verify desktop and mobile flows with the fake-backed `npm run web:preview`.
-- Report what changed, checks run and any failures or blockers. Never claim a check passed if it did not run.
+- `src/mcp/` and `src/web/` call services only. No SQL, no `db/`, no stores.
+- Other `src/` domain folders never import `mcp/` or `web/`.
+- Only `src/engines/adapters/` imports the ACP SDK or the Claw client.
+- Spawn commands through `src/shared/exec.ts`, with no shell.
+- Do not edit `web/src/components/ui/dropdown-menu.tsx`. Compose shadcn primitives instead.
+
+## Rules
+
+- Do not weaken lint rules (`max-lines` 300, `max-params` 3, `max-depth` 3, sonarjs). Split files and functions instead.
+- No legacy code, shims or aliases. Replace code and delete what it replaces.
+- A schema change raises `MOXY_SCHEMA.version` and adds a forward-only step in `upgrades`. See CONTRIBUTING.md.
+- No explanatory comments. Do credit the source of copied or adapted code and ideas.
+- Tests never call real models. Write the failing test first for bug fixes.
+- Use official interfaces only. No process or transcript scraping, no private endpoints, no reading OAuth tokens from files.
+- Keep authentication, worker ownership and secret handling intact.
+- Keep docs in line with behavior. Ask before you commit or push.
+
+## Names
+
+- Use these terms: orchestrator, worker, engine, model, effort, task, session, prompt turn, stop reason, follow-up, project note, memory, skill.
+- Do not say leader, provider, agent (as a Moxy concept) or family.
+- Tool names are `noun_verb` (`task_create`, `worker_start`).
+- Statuses are `pending`, `in_progress`, `completed`, `failed`, `cancelled`.
+- Web: type scale `2xs`/`xs`/`sm`/`base`, two radii (`rounded-md`, `rounded-xl`), no arbitrary Tailwind values, `cva` `Button` and `Text`.
