@@ -6,10 +6,6 @@ I built it to manage work from a phone. The daemon runs on a PC, Tailscale puts 
 
 Moxy does not hold API keys. Each engine keeps its own login, and Moxy drives the CLI.
 
-![Moxy desktop conversation, tasks and inspector](docs/images/desktop.png)
-
-![Moxy mobile conversation, tasks and inspector](docs/images/mobile.png)
-
 ## Features
 
 - **Task records.** Each task keeps its plan, notes, testing steps, workers and delivery. Tasks and worker results survive a restart.

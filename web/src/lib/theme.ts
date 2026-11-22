@@ -29,11 +29,10 @@ export function useAccent() {
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
-export function useTheme(defaultDark = false) {
-  const fallback: Theme = defaultDark ? 'dark' : 'system'
+export function useTheme() {
   const [theme, setTheme] = useStoredState<Theme>(
     import.meta.env.MODE === 'sandbox' ? 'preview:theme' : 'theme',
-    stored => THEMES.find(value => value === stored) ?? fallback,
+    stored => THEMES.find(value => value === stored) ?? 'dark',
   )
   useLayoutEffect(() => {
     const apply = () => {

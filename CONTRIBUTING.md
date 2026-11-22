@@ -92,7 +92,7 @@ CI runs the format, lint, typecheck and build steps, the unit tests on Windows a
 
 ### Web
 
-- Dark mode first. Design and check the dark theme, then light. The app follows the system theme by default.
+- Dark mode first. Design and check the dark theme, then light. Dark is the default theme.
 - Compose [shadcn/ui](https://ui.shadcn.com) primitives in application components. Do not edit the upstream primitive in `components/ui/dropdown-menu.tsx`.
 - Use the `cva`-based `Button` and `Text` from `components/ui/` instead of styling raw `button` and text elements.
 - Type scale: `2xs`, `xs`, `sm`, `base`. `Text` takes the same sizes.
