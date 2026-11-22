@@ -8,28 +8,38 @@ import { ComposerControls } from '@/components/composer-controls'
 import { Button } from '@/components/ui/button'
 import { ComposerBox } from '@/components/ui/composer-box'
 import { api } from '@/lib/api'
+import type { ChatTransport } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
 import { composerGutter, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export function Composer({
-  orchestrator: actualOrchestrator,
+  orchestrator,
   running,
   offline,
   onError,
-  preview,
+  transport = api,
+  label = 'Message Moxy',
   placeholder = "What's up?",
+  value,
+  onChange,
 }: {
   orchestrator: ModelChoice
   running: boolean
   offline: boolean
   onError: (message: string) => void
-  preview?: { onSend: (text: string, files: File[]) => void }
+  transport?: ChatTransport
+  label?: string
   placeholder?: string
+  value?: string
+  onChange?: (value: string) => void
 }) {
-  const [previewOrchestrator, setPreviewOrchestrator] = useState(actualOrchestrator)
-  const orchestrator = preview ? previewOrchestrator : actualOrchestrator
-  const [text, setText] = useState('')
+  const [internalText, setInternalText] = useState('')
+  const text = value ?? internalText
+  const setText = (next: string) => {
+    setInternalText(next)
+    onChange?.(next)
+  }
   const [files, setFiles] = useState<{ id: number; file: File }[]>([])
   const [sending, setSending] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -40,8 +50,7 @@ export function Composer({
   const act = reportingTo(onError)
 
   const configure = (choice: ModelChoice) => {
-    if (preview) setPreviewOrchestrator(choice)
-    else void act(() => api.configure(choice))
+    void act(() => transport.configure(choice))
   }
 
   const addFiles = (selected: FileList) => {
@@ -61,15 +70,6 @@ export function Composer({
 
   const submit = async () => {
     if (empty || offline || sending) return
-    if (preview) {
-      preview.onSend(
-        text.trim(),
-        files.map(item => item.file),
-      )
-      setText('')
-      setFiles([])
-      return
-    }
     setSending(true)
     await act(async () => {
       const message = text.trim()
@@ -82,7 +82,7 @@ export function Composer({
         uploaded.current.set(file, uploadId)
         attachments.push(uploadId)
       }
-      await api.send(message, id, attachments)
+      await transport.send(message, id, attachments)
       setText('')
       setFiles([])
       lastSubmission.current = null
@@ -125,12 +125,12 @@ export function Composer({
         value={text}
         onChange={setText}
         onSend={() => void submit()}
-        onStop={() => void act(() => api.stop())}
+        onStop={() => void act(() => transport.stop())}
         canSend={!empty}
         running={running}
         sending={sending}
         disabled={offline}
-        label={preview ? 'Message Learn' : 'Message Moxy'}
+        label={label}
         placeholder={running ? 'Queue a follow-up…' : placeholder}
         sendLabel={running ? 'Queue message' : 'Send'}
         stopLabel="Stop Moxy"
@@ -148,7 +148,7 @@ export function Composer({
             <Plus />
           </Button>
         }
-        footer={<ComposerControls orchestrator={orchestrator} offline={offline} preview={Boolean(preview)} onConfigure={configure} />}
+        footer={<ComposerControls orchestrator={orchestrator} offline={offline} onConfigure={configure} />}
         onDragOver={event => {
           if (event.dataTransfer.types.includes('Files')) event.preventDefault()
         }}

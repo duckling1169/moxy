@@ -3,11 +3,15 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
 import type { Limit } from '../src/contracts/api.js'
-import type { Adapter, AdapterSession, EngineAdapters, SessionOptions, TurnResult } from '../src/engines/adapters/adapter.js'
+import { LEARN_AREAS } from '../src/contracts/learn.js'
+import type { LearnObjective, LearnTopic } from '../src/contracts/learn.js'
+import type { Adapter, AdapterSession, EngineAdapters, McpEndpoint, SessionOptions, TurnResult } from '../src/engines/adapters/adapter.js'
 import { inboxPart } from '../src/orchestrator/inbox.js'
 import { userMessage } from '../src/orchestrator/store.js'
 import { KeepAwake } from '../src/platform/keep-awake.js'
@@ -19,6 +23,71 @@ import type { NewWorker } from '../src/workers/store.js'
 const PREVIEW_PORT = 18799
 const LOGIN = 'preview@example.com'
 const REPLY_DELAY_MS = 4000
+
+const objectivesFor = (title: string) => [
+  { label: `Explain ${title} core concepts`, passBar: `Describes the main model and invariants of ${title} in own words.` },
+  { label: `Apply ${title} to a small example`, passBar: `Traces an example and predicts the outcome accurately.` },
+  { label: `Diagnose common ${title} pitfalls`, passBar: `Identifies the root cause of a typical mistake and fixes it.` },
+]
+
+async function callMcp<T>(client: Client, name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const reply = await client.callTool({ name, arguments: args })
+  const text = (reply.content as { text: string }[])[0]?.text ?? '{}'
+  if (reply.isError) throw new Error(text)
+  return JSON.parse(text) as T
+}
+
+function areaForTitle(title: string) {
+  let id = 'computing-information'
+  if (/math|algebra|calculus|vaccine|biology|physics|quantum/i.test(title)) id = 'science'
+  else if (/history|geography/i.test(title)) id = 'history-geography'
+  return LEARN_AREAS.find(area => area.id === id) ?? LEARN_AREAS[0]
+}
+
+async function runLearnPreviewTurn(mcp: McpEndpoint, message: string): Promise<string> {
+  const client = new Client({ name: 'moxy-preview-tutor', version: '1' })
+  const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
+    requestInit: { headers: { Authorization: `Bearer ${mcp.token}` } },
+  })
+  await client.connect(transport)
+  try {
+    if (mcp.url.endsWith('/home')) {
+      const title = /(?:learn|study|explore|understand)\s+(.+?)[.!?]*$/i.exec(message)?.[1]?.trim().slice(0, 80)
+      if (!title) return "What topic would you like to learn? Try 'I want to learn Rust'."
+      const area = areaForTitle(title)
+      const prereq = await callMcp<{ topic: LearnTopic }>(client, 'topic_create', {
+        title: `${title} Foundations`,
+        parents: [area.id],
+        tags: ['fundamentals'],
+      })
+      await callMcp(client, 'objective_set', { topicId: prereq.topic.id, objectives: objectivesFor(prereq.topic.title) })
+      const created = await callMcp<{ topic: LearnTopic }>(client, 'topic_create', {
+        title,
+        parents: [area.id],
+        prerequisites: [prereq.topic.id],
+        tags: ['core'],
+      })
+      await callMcp(client, 'objective_set', { topicId: created.topic.id, objectives: objectivesFor(created.topic.title) })
+      return `Added ${created.topic.title} under ${area.title}, with prerequisite ${prereq.topic.title}. Open ${created.topic.title} on the map to begin.`
+    }
+    const detail = await callMcp<{ topic: LearnTopic; objectives: LearnObjective[] }>(client, 'topic_get', {})
+    if (detail.topic.subtopics.length === 0) {
+      const target = detail.objectives.find(item => item.state !== 'proficient') ?? detail.objectives[0]
+      if (target) {
+        const state = target.state === 'untested' ? 'limited' : 'proficient'
+        await callMcp(client, 'objective_update', {
+          objectiveId: target.id,
+          state,
+          quote: message.trim(),
+          rationale: 'Explained accurately in chat.',
+        })
+      }
+    }
+    return `Nice work on ${detail.topic.title}. What would you predict in a follow-up example?`
+  } finally {
+    await client.close()
+  }
+}
 
 class PreviewAdapter implements Adapter, EngineAdapters {
   delayMs = 0
@@ -52,15 +121,27 @@ class PreviewAdapter implements Adapter, EngineAdapters {
       loaded,
       prompt: text => {
         const message = inboxPart(text)
+        const isLearn = Boolean(options.mcp?.url.includes('/mcp/learn'))
+        const waitMs = isLearn && !/\bslow\b/i.test(message) ? 40 : this.delayMs
         return new Promise<TurnResult>(resolve => {
           const finish = (output: string, error: string | null = null, stopReason: TurnResult['stopReason'] = 'end_turn') => {
             cancelTurn = null
             resolve({ stopReason, output, error, nativeSessionId: 'preview' })
           }
           const timer = setTimeout(() => {
-            if (options.engine === 'claude' && /\bfail\b/i.test(message)) finish('', 'Claude usage limit reached; it resets at 16:00')
-            else finish(previewReply(message))
-          }, this.delayMs)
+            if (options.engine === 'claude' && /\bfail\b/i.test(message)) {
+              finish('', 'Claude usage limit reached; it resets at 16:00')
+              return
+            }
+            if (isLearn && options.mcp) {
+              void runLearnPreviewTurn(options.mcp, message).then(
+                reply => finish(reply),
+                (error: unknown) => finish('', error instanceof Error ? error.message : String(error)),
+              )
+              return
+            }
+            finish(previewReply(message))
+          }, waitMs)
           cancelTurn = () => {
             clearTimeout(timer)
             finish('', 'Stopped', 'cancelled')
@@ -87,16 +168,13 @@ await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { re
 await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
 const previewAdapter = new PreviewAdapter()
 let claudeReads = 0
-const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
-  { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
-  {
-    name: 'week',
-    usedPercent: 72,
-    resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
-    stale,
-    observedAt: new Date().toISOString(),
-  },
-]
+const sampleLimits = (usedPercent: number, stale = false): Limit[] => {
+  const observedAt = new Date().toISOString()
+  return [
+    { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt },
+    { name: 'week', usedPercent: 72, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), stale, observedAt },
+  ]
+}
 const moxy = await startMoxy({
   staticDir,
   home,
@@ -153,11 +231,9 @@ tasks.update('dark-mode', { notes: 'Reuse the existing CSS variables; no theme l
 worker(
   'codex-dark-mode',
   { title: 'Dark mode toggle', engine: 'codex', model: 'gpt-5.5', effort: 'high', taskId: 'dark-mode' },
-  'Add an Appearance setting with System, Light and Dark under Settings.',
+  'Add Dark.',
 )
-finish('codex-dark-mode', 'completed', {
-  output: 'Added an Appearance section to Settings. The choice is saved in localStorage. `npm test` passes.',
-})
+finish('codex-dark-mode', 'completed', { output: 'Added an Appearance section to Settings. `npm test` passes.' })
 tasks.update('dark-mode', {
   status: 'completed',
   revision: '4f2a9c1e',
@@ -172,18 +248,12 @@ tasks.create({
   plan: '20 rows a page; the page number lives in the URL (`?page=2`); keyboard navigation keeps working.',
   testing: 'npm test, then localhost:5173/departures?page=2.',
 })
-worker(
-  'codex-pagination',
-  { title: 'Pagination URL state', engine: 'codex', taskId: 'pagination' },
-  'Keep the departures page number in the URL as ?page=N.',
-)
-finish('codex-pagination', 'failed', {
-  error: 'tsc: Type "string | null" is not assignable to type "number" (src/board/pager.ts:41)',
-})
+worker('codex-pagination', { title: 'Pagination URL state', engine: 'codex', taskId: 'pagination' }, 'Keep page number in URL.')
+finish('codex-pagination', 'failed', { error: 'tsc: Type "string | null" is not assignable to type "number" (src/board/pager.ts:41)' })
 worker(
   'claude-pagination',
   { title: 'Departures board pagination', engine: 'claude', model: 'opus', effort: 'high', taskId: 'pagination' },
-  'Add pagination to the departures board: 20 rows a page, the page in the URL, and keep keyboard navigation working.',
+  'Add pagination to the departures board.',
 )
 
 tasks.create({
@@ -201,12 +271,7 @@ worker(
   'Review the Vite upgrade for breaking plugin changes.',
 )
 finish('agy-vite-review', 'completed', { output: 'No breaking plugin changes found.' })
-
-worker(
-  'agy-cold-start',
-  { title: 'Profile cold start', engine: 'agy', model: 'gemini-3-flash', effort: 'low' },
-  'Profile the app cold start and list the three slowest steps.',
-)
+worker('agy-cold-start', { title: 'Profile cold start', engine: 'agy', model: 'gemini-3-flash', effort: 'low' }, 'Profile cold start.')
 finish('agy-cold-start', 'cancelled', { error: 'Moxy restarted during this turn' })
 
 for (const [index, text] of [

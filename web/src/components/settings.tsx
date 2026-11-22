@@ -13,6 +13,7 @@ import { errorMessage } from '@/lib/errors'
 import { contentColumn, field, settingRow } from '@/lib/styles'
 import { ACCENTS, THEMES } from '@/lib/theme'
 import type { Accent, Theme } from '@/lib/theme'
+import { AREA_CREDIT } from '@/lib/topic-layout'
 import { cn } from '@/lib/utils'
 
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
@@ -155,6 +156,9 @@ export function Settings({
                 <Text tone="muted">{snapshot.host}</Text>
               </div>
             </div>
+            <Text as="p" size="2xs" tone="muted" className="mt-1.5">
+              {AREA_CREDIT}
+            </Text>
           </div>
         </div>
       </div>

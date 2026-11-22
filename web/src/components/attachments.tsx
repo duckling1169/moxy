@@ -89,23 +89,3 @@ export function MessageAttachments({ files }: { files: MessageAttachment[] }) {
     </div>
   )
 }
-
-export function LocalMessageAttachment({ file }: { file: File }) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    const next = URL.createObjectURL(file)
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- The effect owns the lifetime of the object URL.
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [file])
-  if (!url) return null
-  return file.type.startsWith('image/') ? (
-    <a href={url} target="_blank" rel="noopener" title={`Open ${file.name}`}>
-      <img className="max-h-40 min-h-12 max-w-48 min-w-12 rounded-md object-cover" src={url} alt={file.name} />
-    </a>
-  ) : (
-    <a className={cn(chip, 'min-h-10 w-fit')} href={url} download={file.name}>
-      <FileDetails name={file.name} size={file.size} />
-    </a>
-  )
-}

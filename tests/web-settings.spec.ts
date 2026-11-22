@@ -14,7 +14,7 @@ test('the theme setting switches to light', async ({ page }) => {
 })
 
 test('accent presets apply across Moxy and Learn and persist per device', async ({ page }) => {
-  await page.goto('/?preview=learn')
+  await page.goto('/')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const accents = page.getByRole('radiogroup', { name: 'Accent colour' })
   await expect(accents.getByRole('radio')).toHaveCount(7)
@@ -28,16 +28,16 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await page.reload()
   await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
-  const node = page
-    .getByRole('region', { name: 'Topic graph' })
-    .getByRole('button', { name: 'Python', exact: true })
+  const circle = page
+    .getByRole('region', { name: 'Topic map' })
+    .getByRole('button', { name: 'Science', exact: true })
     .locator('circle')
     .last()
-  const fill = await node.evaluate(element => getComputedStyle(element).fill)
+  const fill = await circle.evaluate(element => getComputedStyle(element).fill)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
-  expect(await node.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
+  expect(await circle.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
   await page.evaluate(() => localStorage.setItem('moxy:accent', 'default'))
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -176,13 +176,17 @@ test('limits color-code low quota, retain readings offline, and show refresh err
   expect(lowColor).not.toBe(warnColor)
 })
 
-test('settings save validates limits refresh, avoids mobile zoom, and lets theme toggle in Learn preview', async ({ page }) => {
-  await page.goto('/?preview=learn')
+test('settings save validates limits refresh, avoids mobile zoom, and lets theme toggle', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
   await expect(page.locator('html')).toHaveClass(/dark/)
   const nav = isMobile(page) ? page.getByRole('navigation', { name: 'Sections' }) : page.getByRole('banner')
   await nav.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Settings', exact: true })
   await expect(settings.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(
+    settings.getByText('Areas follow the ten main classes of the Dewey Decimal Classification. DDC is a trademark of OCLC.'),
+  ).toBeVisible()
 
   await settings.getByRole('radio', { name: 'Light', exact: true }).click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)

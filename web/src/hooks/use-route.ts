@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatRoute, parseRoute, sameRoute } from '@/lib/route'
 import type { Route } from '@/lib/route'
 
-export function useRoute(defaultKind: 'moxy' | 'learn', learnEnabled: boolean, onHistoryChange?: (route: Route) => void) {
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location, defaultKind, learnEnabled))
+export function useRoute(defaultKind: 'moxy' | 'learn', onHistoryChange?: (route: Route) => void) {
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location, defaultKind))
   const listener = useRef(onHistoryChange)
   useEffect(() => {
     listener.current = onHistoryChange
@@ -12,7 +12,7 @@ export function useRoute(defaultKind: 'moxy' | 'learn', learnEnabled: boolean, o
 
   useEffect(() => {
     const sync = () => {
-      const next = parseRoute(window.location, defaultKind, learnEnabled)
+      const next = parseRoute(window.location, defaultKind)
       setRoute(current => (sameRoute(current, next) ? current : next))
       listener.current?.(next)
     }
@@ -22,7 +22,7 @@ export function useRoute(defaultKind: 'moxy' | 'learn', learnEnabled: boolean, o
       window.removeEventListener('hashchange', sync)
       window.removeEventListener('popstate', sync)
     }
-  }, [defaultKind, learnEnabled])
+  }, [defaultKind])
 
   const navigate = useCallback((next: Route) => {
     const target = formatRoute(next)

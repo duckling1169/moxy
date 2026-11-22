@@ -13,7 +13,7 @@ export function useColumnWidth(
   { initial, min, max, availableMax }: { initial: number; min: number; max: number; availableMax?: number },
 ): ColumnWidth {
   const effectiveMax = availableMax === undefined ? max : Math.max(min, Math.min(max, Math.floor(availableMax)))
-  const [storedWidth, setStoredWidth] = useStoredState(key.startsWith('preview:') ? key : `width:${key}`, stored =>
+  const [storedWidth, setStoredWidth] = useStoredState(key.includes(':') ? key : `width:${key}`, stored =>
     Number(stored) ? clampPaneSize(Number(stored), { min, max }) : initial,
   )
   const width = clampPaneSize(storedWidth, { min, max: effectiveMax })
