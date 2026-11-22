@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { ModelChoice } from '@contracts/api'
@@ -17,6 +18,10 @@ import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 
 type Choice = { value: string | null; label: string }
+
+function formatEffort(effort: string): string {
+  return effort.slice(0, 1).toUpperCase() + effort.slice(1)
+}
 
 export function ComposerControls({
   orchestrator,
@@ -38,10 +43,11 @@ export function ComposerControls({
     models.find(model => model.id === orchestrator.model) ??
     (orchestrator.model === null ? models.find(model => model.isDefault) : undefined)
   const modelLabel = selectedModel?.label ?? orchestrator.model ?? 'Default model'
+  const effortLabel = orchestrator.effort ? formatEffort(orchestrator.effort) : 'Default effort'
 
   return (
     <>
-      <div className="mt-1.5 flex items-center justify-end gap-0.5 text-xs">
+      <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs">
         {preview && (
           <Text size="xs" tone="muted" className="mr-auto">
             Scripted preview
@@ -61,7 +67,7 @@ export function ComposerControls({
         />
         <Picker
           label="Next-turn model"
-          trigger={modelLabel}
+          trigger={<span className="max-w-40 truncate">{modelLabel}</span>}
           triggerLabel={`Next-turn model: ${modelLabel}`}
           choices={withCurrent(
             [{ value: null, label: 'Default' }, ...models.map(model => ({ value: model.id, label: model.label }))],
@@ -73,11 +79,15 @@ export function ComposerControls({
         />
         <Picker
           label="Next-turn effort"
-          trigger={orchestrator.effort ?? 'Default effort'}
-          triggerLabel={`Next-turn effort: ${orchestrator.effort ?? 'default'}`}
+          trigger={effortLabel}
+          triggerLabel={`Next-turn effort: ${orchestrator.effort ? formatEffort(orchestrator.effort) : 'Default'}`}
           choices={withCurrent(
-            [{ value: null, label: 'Default' }, ...(selectedModel?.efforts ?? []).map(effort => ({ value: effort, label: effort }))],
+            [
+              { value: null, label: 'Default' },
+              ...(selectedModel?.efforts ?? []).map(effort => ({ value: effort, label: formatEffort(effort) })),
+            ],
             orchestrator.effort,
+            formatEffort,
           )}
           value={orchestrator.effort}
           disabled={offline}
@@ -96,8 +106,10 @@ export function ComposerControls({
   )
 }
 
-function withCurrent(choices: Choice[], current: string | null): Choice[] {
-  return current === null || choices.some(choice => choice.value === current) ? choices : [...choices, { value: current, label: current }]
+function withCurrent(choices: Choice[], current: string | null, format: (value: string) => string = value => value): Choice[] {
+  return current === null || choices.some(choice => choice.value === current)
+    ? choices
+    : [...choices, { value: current, label: format(current) }]
 }
 
 type PickerProps = {
@@ -116,8 +128,15 @@ function Picker({ label, trigger, triggerLabel, choices, value, disabled, icon, 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <Button variant="ghost" size="xs" className="text-muted-foreground" aria-label={triggerLabel} title={label}>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground max-md:min-h-9 max-md:px-2"
+          aria-label={triggerLabel}
+          title={label}
+        >
           {trigger}
+          <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="min-w-52">
@@ -130,7 +149,7 @@ function Picker({ label, trigger, triggerLabel, choices, value, disabled, icon, 
           }}
         >
           {choices.map(choice => (
-            <DropdownMenuRadioItem key={key(choice.value)} value={key(choice.value)} className="gap-2">
+            <DropdownMenuRadioItem key={key(choice.value)} value={key(choice.value)} className="gap-2 max-md:py-2.5">
               {icon && <span aria-hidden="true">{icon(choice.value)}</span>}
               {choice.label}
             </DropdownMenuRadioItem>

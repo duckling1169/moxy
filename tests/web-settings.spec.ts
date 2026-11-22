@@ -57,8 +57,8 @@ test('the ACP catalog supplies next-turn models and effort choices', async ({ pa
   await page.getByRole('menuitemradio', { name: 'Claude Sonnet preview' }).click()
   await expect(page.getByRole('button', { name: 'Next-turn model: Claude Sonnet preview' })).toBeVisible()
   await page.getByRole('button', { name: /^Next-turn effort:/ }).click()
-  await page.getByRole('menuitemradio', { name: 'high', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Next-turn effort: high' })).toBeVisible()
+  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Next-turn effort: High' })).toBeVisible()
 })
 
 test('flat limits rows show remaining limits and engine rechecks without expansion', async ({ page }) => {
