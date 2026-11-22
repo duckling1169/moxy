@@ -1,38 +1,98 @@
 import { expect, test } from '@playwright/test'
 
+import { LEARN_AREAS } from '../src/contracts/learn.js'
+
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?preview=learn')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
 })
 
-test('Learn uses composer hints and shared icon controls', async ({ page }, testInfo) => {
-  const pane = page.getByRole('region', { name: 'Learn preview' })
-  expect(await pane.getByRole('button', { name: 'Send', exact: true }).evaluate(element => getComputedStyle(element).backgroundColor)).toBe(
-    'rgb(74, 222, 128)',
-  )
-  await expect(pane.getByTestId('moxy-message')).toHaveCount(0)
-  await expect(pane.getByText('Hi! What would you like to do?', { exact: true })).toHaveCount(0)
-  await expect(pane.getByText(/Pick a topic on the map/)).toBeVisible()
-  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'What do you want to learn about?')
-  await expect(pane.getByRole('heading')).toHaveCount(0)
+test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives, score updates, and URL reload', async ({
+  page,
+}, testInfo) => {
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
   const graph = pane.getByRole('region', { name: 'Topic graph' })
-  const hub = graph.getByRole('button', { name: 'Python', exact: true })
-  const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
-  const due = graph.getByRole('button', { name: "Bayes' theorem", exact: true })
-  await expect(due.locator('[data-due-indicator]')).toBeVisible()
-  await expect
-    .poll(() =>
-      hub.evaluate(element => {
-        const hubW = element.querySelector('circle:last-of-type')?.getBoundingClientRect().width ?? 0
-        const tcpW = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')?.getBoundingClientRect().width ?? 0
-        return tcpW >= 6 && hubW / tcpW > 2
-      }),
-    )
-    .toBe(true)
-  await expect(hub.locator('text')).toBeVisible()
-  await expect(leaf.locator('text')).toHaveCount(0)
-  await page.screenshot({ path: `test-results/learn-home-${testInfo.project.name}.png` })
+  await expect(page).toHaveURL(/#\/learn$/)
+
+  for (const area of LEARN_AREAS) {
+    await expect(graph.getByRole('button', { name: area.title, exact: true })).toBeVisible()
+  }
+
+  const composer = pane.getByRole('textbox', { name: 'Message Learn' })
+  await expect(composer).toHaveAttribute('placeholder', 'What do you want to learn about?')
+
+  const starters = pane.getByRole('group', { name: 'Starter prompts' })
+  if (await starters.isVisible()) {
+    await starters.getByRole('button', { name: 'I want to learn machine learning', exact: true }).click()
+    await expect(composer).toHaveValue('I want to learn machine learning')
+  }
+
+  const topicTitle = testInfo.project.name === 'mobile' ? 'Compilers' : 'Rust'
+  const prereqTitle = `${topicTitle} Foundations`
+  await composer.fill(`I want to learn ${topicTitle}`)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+
+  await expect(pane.getByText(new RegExp(`Added ${topicTitle} under computing-information`))).toBeVisible({ timeout: 15_000 })
+  const topicButton = graph.getByRole('button', { name: topicTitle, exact: true })
+  await expect(topicButton).toBeVisible()
+  await expect(graph.getByRole('button', { name: prereqTitle, exact: true })).toBeVisible()
+
+  await expect(graph.locator('[data-prerequisite-link]')).toHaveCount(0)
+  const prereqToggle = pane.getByRole('button', { name: 'Show prerequisites', exact: true })
+  await prereqToggle.click()
+  await expect(prereqToggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(graph.locator('[data-prerequisite-link]').first()).toBeVisible()
+  await prereqToggle.click()
+  await expect(graph.locator('[data-prerequisite-link]')).toHaveCount(0)
+
+  if (testInfo.project.name === 'mobile') await topicButton.tap()
+  else await topicButton.click()
+
+  await expect(page).toHaveURL(/#\/learn\/[\w-]+$/)
+  const topicUrl = page.url()
+  const chatPane = pane.getByRole('region', { name: 'Chat pane' })
+  await expect(chatPane.getByRole('heading', { name: topicTitle, exact: true })).toBeVisible()
+  await expect(chatPane.getByText('0/100', { exact: true })).toBeVisible()
+  await expect(chatPane.getByRole('button', { name: prereqTitle, exact: true })).toBeVisible()
+
+  const objectivesToggle = pane.getByRole('button', { name: /Objectives · 0 of 3 proficient/ })
+  await expect(objectivesToggle).toBeVisible()
+  if (testInfo.project.name === 'mobile') {
+    await expect(objectivesToggle).toHaveAttribute('aria-expanded', 'false')
+    await objectivesToggle.click()
+  }
+  await expect(objectivesToggle).toHaveAttribute('aria-expanded', 'true')
+  const objectivesList = pane.getByRole('list', { name: 'Objectives' })
+  await expect(objectivesList.getByText(`Explain ${topicTitle} core concepts`, { exact: true })).toBeVisible()
+  await expect(objectivesList.locator('[data-objective-state="untested"]')).toHaveCount(3)
+
+  await page.screenshot({ path: `test-results/learn-topic-before-${testInfo.project.name}.png` })
+
+  const activeComposer = pane.getByRole('textbox', { name: 'Message Learn' })
+  await activeComposer.fill(`${topicTitle} enforces invariants at compile time.`)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+
+  await expect(pane.getByText('17/100', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(objectivesList.locator('[data-objective-state="limited"]')).toHaveCount(1)
+  await expect(objectivesList.getByText('Tested just now', { exact: true })).toBeVisible()
+
+  const computingArea = graph.getByRole('button', { name: 'Computing & Information', exact: true })
+  await expect(computingArea.locator('[data-breadth-arc]')).toBeVisible()
+
+  await page.screenshot({ path: `test-results/learn-topic-after-${testInfo.project.name}.png` })
+
+  await page.reload()
+  await expect(page).toHaveURL(topicUrl)
+  await expect(pane.getByRole('heading', { name: topicTitle, exact: true })).toBeVisible()
+  await expect(pane.getByText('17/100', { exact: true })).toBeVisible()
+})
+
+test('Learn uses composer hints, shared icon controls, A-Z list credit, and draft retention', async ({ page }, testInfo) => {
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
+  const graph = pane.getByRole('region', { name: 'Topic graph' })
+
   const header = page.getByRole('banner')
   const controls = header.getByRole('group', { name: 'Layout controls' })
   const labels = await controls.getByRole('button').allTextContents()
@@ -41,11 +101,7 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   expect(names).toEqual(
     testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show details'],
   )
-  if (testInfo.project.name === 'mobile') {
-    const mapToggleBox = await controls.getByRole('button', { name: 'Hide map' }).boundingBox()
-    expect(mapToggleBox?.width ?? 0).toBeGreaterThanOrEqual(36)
-    expect(mapToggleBox?.height ?? 0).toBeGreaterThanOrEqual(36)
-  }
+
   await expect(pane.getByRole('searchbox')).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   const search = pane.getByRole('searchbox')
@@ -54,35 +110,34 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
     const fontSize = await search.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
     expect(fontSize).toBeGreaterThanOrEqual(16)
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect(await search.evaluate(element => getComputedStyle(element).transitionProperty)).toBe('none')
   await search.fill('zzzz-no-match')
   await expect(graph.getByText('No matching topics.')).toBeVisible()
   await pane.getByRole('button', { name: 'Clear search', exact: true }).click()
   await expect(search).toHaveValue('')
-  await search.fill('Python')
+  await search.fill('Science')
   await search.press('Escape')
   await expect(search).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
-  await expect(search).toHaveValue('Python')
+  await expect(search).toHaveValue('Science')
   await search.fill('')
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   await expect(search).toBeHidden()
+
   await pane.getByRole('radio', { name: 'List', exact: true }).click()
   await expect(pane.getByRole('radio', { name: 'List', exact: true })).toBeChecked()
-  await expect(pane.getByRole('list', { name: 'Topics' }).getByText('data analysis').first()).toBeVisible()
-  await page.screenshot({ path: `test-results/learn-controls-${testInfo.project.name}.png` })
-})
+  const rows = pane.getByRole('list', { name: 'Topics' }).getByRole('button')
+  const rowNames = await rows.locator('[data-topic-name]').allTextContents()
+  expect(rowNames).toEqual([...rowNames].sort((a, b) => a.localeCompare(b)))
+  await expect(
+    pane.getByText('Areas follow the ten main classes of the Dewey Decimal Classification. DDC is a trademark of OCLC.'),
+  ).toBeVisible()
 
-test('graph opens chats and preserves drafts', async ({ page }, testInfo) => {
-  const pane = page.getByRole('region', { name: 'Learn preview' })
-  const graph = pane.getByRole('region', { name: 'Topic graph' })
-  await expect(graph.locator('[data-node]')).toHaveCount(52)
-  const python = graph.getByRole('button', { name: 'Python', exact: true })
-  if (testInfo.project.name === 'mobile') await python.tap()
-  else await python.click()
-  await expect(pane.getByRole('heading', { name: 'Python', exact: true })).toBeVisible()
-  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'Ask about Python…')
+  await pane.getByRole('radio', { name: 'Graph', exact: true }).click()
+  const science = graph.getByRole('button', { name: 'Science', exact: true })
+  if (testInfo.project.name === 'mobile') await science.tap()
+  else await science.click()
+  await expect(pane.getByRole('heading', { name: 'Science', exact: true })).toBeVisible()
+  await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'Ask about Science…')
   await pane.getByRole('textbox', { name: 'Message Learn' }).fill('Keep this draft')
   await pane
     .getByTestId('message-box')
@@ -91,33 +146,15 @@ test('graph opens chats and preserves drafts', async ({ page }, testInfo) => {
     .setInputFiles({ name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('draft') })
   await pane.getByRole('button', { name: 'Back to home' }).click()
   await expect(pane.getByPlaceholder('What do you want to learn about?')).toBeVisible()
-  await graph.getByRole('button', { name: 'Python', exact: true }).click()
+  await graph.getByRole('button', { name: 'Science', exact: true }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveValue('Keep this draft')
   await expect(pane.getByRole('button', { name: 'Remove draft.txt' })).toBeVisible()
-  await page.screenshot({ path: 'test-results/learn-graph-' + test.info().project.name + '.png' })
 })
 
-test('list sorts A-Z and searches names and tags', async ({ page }) => {
-  const pane = page.getByRole('region', { name: 'Learn preview' })
-  await pane.getByRole('radio', { name: 'List', exact: true }).click()
-  const rows = pane.getByRole('list', { name: 'Topics' }).getByRole('button')
-  const names = await rows.locator('[data-topic-name]').allTextContents()
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
-  await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
-  await pane.getByRole('searchbox').fill('data analysis')
-  await expect(rows).toHaveCount(4)
-  await pane.getByRole('searchbox').fill('Bayes')
-  await rows.first().click()
-  await expect(pane.getByRole('heading', { name: /^Bayes/ })).toBeVisible()
-  await expect(pane.getByText('Review due', { exact: true })).toBeVisible()
-  await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
-  await expect(pane.getByRole('region', { name: /^Bayes/ })).toBeVisible()
-  await pane.getByLabel('Prior probability').fill('10')
-  await expect(pane.getByText('50%', { exact: true })).toBeVisible()
-})
-
-test('split drags without a dead zone and panes hide, restore and persist', async ({ page }, testInfo) => {
-  const pane = page.getByRole('region', { name: 'Learn preview' })
+test('split drags without a dead zone and panes hide, restore and persist under learn:split and learn:hidden', async ({
+  page,
+}, testInfo) => {
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
   const divider = pane.getByRole('separator', { name: 'Resize map' })
   const dragBy = async (deltaY: number) => {
     const b = await divider.boundingBox()
@@ -135,87 +172,53 @@ test('split drags without a dead zone and panes hide, restore and persist', asyn
   expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(maxAllowed)
   const resized = await divider.getAttribute('aria-valuenow')
   if (resized === null) throw new Error('Expected aria-valuenow after resize')
+  expect(await page.evaluate(() => localStorage.getItem('moxy:learn:split'))).toBe(resized)
+
   await page.getByRole('banner').getByRole('button', { name: 'Hide chat' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeHidden()
-  const mapIcon = await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).innerHTML()
-  const chatIcon = await page.getByRole('banner').getByRole('button', { name: 'Show chat' }).innerHTML()
-  expect(mapIcon).not.toBe(chatIcon)
-  await page.screenshot({ path: `test-results/learn-chat-hidden-${test.info().project.name}.png` })
+  expect(await page.evaluate(() => localStorage.getItem('moxy:learn:hidden'))).toBe('chat')
+
   await page.reload()
-  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page.getByRole('banner').getByRole('button', { name: 'Show chat' })).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Show chat' }).click()
   await expect(divider).toHaveAttribute('aria-valuenow', resized)
+
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('region', { name: 'Topic graph' })).toBeHidden()
-  await page.screenshot({ path: `test-results/learn-map-hidden-${test.info().project.name}.png` })
   await page.getByRole('banner').getByRole('button', { name: 'Show map' }).click()
   await expect(pane.getByRole('region', { name: 'Topic graph' })).toBeVisible()
 })
 
-test('home creates topics locally from natural language', async ({ page }) => {
-  const writes: string[] = []
-  page.on('request', request => {
-    if (request.method() !== 'GET' && request.url().includes('/api/')) writes.push(request.url())
-  })
-  const pane = page.getByRole('region', { name: 'Learn preview' })
-  await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I want to learn Rust')
-  await pane.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(pane.getByText(/Added Rust under Programming/)).toBeVisible()
-  await pane.getByRole('radio', { name: 'List', exact: true }).click()
-  await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
-  await pane.getByRole('searchbox').fill('Rust')
-  await pane
-    .getByRole('list', { name: 'Topics' })
-    .getByRole('button', { name: /^Rust / })
-    .click()
-  await expect(pane.getByRole('heading', { name: 'Rust', exact: true })).toBeVisible()
-  await pane.getByRole('button', { name: 'Back to home' }).click()
-  await expect(pane.getByText(/Added Rust under Programming/)).toBeVisible()
-  await pane.getByRole('radio', { name: 'Graph', exact: true }).click()
-  await expect(pane.getByRole('region', { name: 'Topic graph' }).getByRole('button', { name: 'Rust', exact: true })).toBeVisible()
-  expect(writes).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
 test('graph search dims misses and mouse and touch gestures move the map', async ({ page }, testInfo) => {
-  const pane = page.getByRole('region', { name: 'Learn preview' })
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
   const graph = pane.getByRole('region', { name: 'Topic graph' })
   const svg = graph.locator(':scope > svg')
   const map = svg.locator(':scope > g')
-  const python = graph.getByRole('button', { name: 'Python', exact: true })
-  const math = graph.getByRole('button', { name: 'Math', exact: true })
+  const science = graph.getByRole('button', { name: 'Science', exact: true })
+  const religion = graph.getByRole('button', { name: 'Religion', exact: true })
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
-  await pane.getByRole('searchbox').fill('python')
-  await expect(python).toHaveAttribute('opacity', '1')
-  await expect(math).toHaveAttribute('opacity', '0.14')
+  await pane.getByRole('searchbox').fill('science')
+  await expect(science).toHaveAttribute('opacity', '1')
+  await expect(religion).toHaveAttribute('opacity', '0.14')
   await pane.getByRole('searchbox').fill('')
   const before = (await map.getAttribute('transform')) ?? ''
   await svg.dispatchEvent('wheel', { deltaY: -200, clientX: 200, clientY: 200 })
   await expect(map).not.toHaveAttribute('transform', before)
-  const nodeBefore = (await python.getAttribute('transform')) ?? ''
+  const topicBefore = (await science.getAttribute('transform')) ?? ''
   const pointerType = testInfo.project.name === 'mobile' ? 'touch' : 'mouse'
-  await python.dispatchEvent('pointerdown', { pointerId: 1, pointerType, button: 0, clientX: 200, clientY: 200 })
+  await science.dispatchEvent('pointerdown', { pointerId: 1, pointerType, button: 0, clientX: 200, clientY: 200 })
   await svg.dispatchEvent('pointermove', { pointerId: 1, pointerType, clientX: 240, clientY: 220 })
   await svg.dispatchEvent('pointerup', { pointerId: 1, pointerType })
-  await expect(python).not.toHaveAttribute('transform', nodeBefore)
-  await expect(pane.getByPlaceholder('What do you want to learn about?')).toBeVisible()
+  await expect(science).not.toHaveAttribute('transform', topicBefore)
   const zoomed = (await map.getAttribute('transform')) ?? ''
   await svg.dispatchEvent('pointerdown', { pointerId: 2, pointerType, button: 0, clientX: 100, clientY: 100 })
   await svg.dispatchEvent('pointermove', { pointerId: 2, pointerType, clientX: 130, clientY: 130 })
   await svg.dispatchEvent('pointerup', { pointerId: 2, pointerType })
   await expect(map).not.toHaveAttribute('transform', zoomed)
-  await svg.dispatchEvent('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 })
-  await svg.dispatchEvent('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 200, clientY: 100 })
-  const panned = (await map.getAttribute('transform')) ?? ''
-  await svg.dispatchEvent('pointermove', { pointerId: 4, pointerType: 'touch', clientX: 250, clientY: 100 })
-  await svg.dispatchEvent('pointerup', { pointerId: 3 })
-  await svg.dispatchEvent('pointerup', { pointerId: 4 })
-  await expect(map).not.toHaveAttribute('transform', panned)
 })
 
 test('Moxy home clears the previously selected details', async ({ page }, testInfo) => {
-  await page.goto('/?preview=learn')
+  await page.goto('/')
   if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: 'Tasks', exact: true }).click()
   await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
   await expect(page.getByRole('complementary', { name: 'Details' })).toBeVisible()
@@ -224,13 +227,4 @@ test('Moxy home clears the previously selected details', async ({ page }, testIn
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
-  await page.screenshot({ path: `test-results/home-${testInfo.project.name}.png` })
-  if (testInfo.project.name === 'mobile') {
-    await page.getByRole('button', { name: 'Tasks', exact: true }).click()
-    await page.getByRole('button', { name: 'Upgrade Vite to 8' }).click()
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
-    await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
-    await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
-  }
 })

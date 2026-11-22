@@ -1,37 +1,75 @@
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force'
 import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
 
-import type { Topic } from './learn-data'
+import type { LearnTopic } from '@contracts/learn'
 
-export type TopicNode = SimulationNodeDatum & { id: string; topic: Topic; degree: number; radius: number; x: number; y: number }
-type Link = SimulationLinkDatum<TopicNode> & { related: boolean }
-type SettledLink = { source: TopicNode; target: TopicNode; related: boolean }
+export const AREA_CREDIT = 'Areas follow the ten main classes of the Dewey Decimal Classification. DDC is a trademark of OCLC.'
 
-export function settleTopics(topics: Topic[]) {
-  const rawLinks = topics.flatMap(topic => [
-    ...topic.parents.map(source => ({ source, target: topic.id, related: false })),
-    ...topic.related.map(target => ({ source: topic.id, target, related: true })),
+export type SettledTopic = SimulationNodeDatum & {
+  id: string
+  topic: LearnTopic
+  degree: number
+  radius: number
+  x: number
+  y: number
+}
+
+type Link = SimulationLinkDatum<SettledTopic> & { related: boolean }
+type SettledLink = { source: SettledTopic; target: SettledTopic; related: boolean }
+export type SettledPrerequisite = { source: SettledTopic; target: SettledTopic }
+
+function buildRawLinks(
+  topics: readonly LearnTopic[],
+  topicIds: ReadonlySet<string>,
+): { source: string; target: string; related: boolean }[] {
+  const related = topics.flatMap(topic =>
+    topic.related
+      .filter(target => target !== topic.id && topicIds.has(target))
+      .map(target => ({ source: topic.id, target, related: true })),
+  )
+  const subtopics = topics.flatMap(topic => [
+    ...topic.parents
+      .filter(source => source !== topic.id && topicIds.has(source))
+      .map(source => ({ source, target: topic.id, related: false })),
+    ...topic.subtopics
+      .filter(target => target !== topic.id && topicIds.has(target))
+      .map(target => ({ source: topic.id, target, related: false })),
   ])
+  return [...related, ...subtopics]
+}
+
+export function settleTopics(topics: readonly LearnTopic[]) {
+  if (topics.length === 0) {
+    return {
+      topics: [] as SettledTopic[],
+      links: [] as SettledLink[],
+      prerequisites: [] as SettledPrerequisite[],
+      extentX: 30,
+      extentY: 30,
+    }
+  }
+  const topicIds = new Set(topics.map(topic => topic.id))
+  const rawLinks = buildRawLinks(topics, topicIds)
   const links: Link[] = [...new Map(rawLinks.map(link => [JSON.stringify([link.source, link.target].sort()), link])).values()]
-  const nodes: TopicNode[] = topics.map(topic => {
+  const nodes: SettledTopic[] = topics.map(topic => {
     const degree = links.filter(link => link.source === topic.id || link.target === topic.id).length
     return { id: topic.id, topic, x: NaN, y: NaN, degree, radius: degree < 3 ? 3 + degree : degree * 4 }
   })
   forceSimulation(nodes)
     .force(
       'link',
-      forceLink<TopicNode, Link>(links)
+      forceLink<SettledTopic, Link>(links)
         .id(node => node.id)
-        .distance(link => 180 + ((link.source as TopicNode).degree + (link.target as TopicNode).degree) * 22)
+        .distance(link => 180 + ((link.source as SettledTopic).degree + (link.target as SettledTopic).degree) * 22)
         .strength(link => (link.related ? 0.2 : 0.3)),
     )
     .force(
       'charge',
-      forceManyBody<TopicNode>().strength(node => -180 * (node.degree + 1) ** 1.4),
+      forceManyBody<SettledTopic>().strength(node => -180 * (node.degree + 1) ** 1.4),
     )
     .force(
       'collide',
-      forceCollide<TopicNode>()
+      forceCollide<SettledTopic>()
         .radius(node => node.radius + (node.degree >= 4 ? Math.hypot(node.topic.title.length * 7, 30) / 2 + 35 : 48))
         .iterations(3),
     )
@@ -41,10 +79,99 @@ export function settleTopics(topics: Topic[]) {
     .alphaDecay(0.012)
     .stop()
     .tick(700)
+
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const prerequisites: SettledPrerequisite[] = topics.flatMap(topic => {
+    const target = byId.get(topic.id)
+    if (!target) return []
+    return topic.prerequisites.flatMap(prereqId => {
+      const source = byId.get(prereqId)
+      return source && source !== target ? [{ source, target }] : []
+    })
+  })
+
   return {
-    nodes,
+    topics: nodes,
     links: links as SettledLink[],
-    extentX: Math.max(...nodes.map(node => Math.abs(node.x) + node.radius + 30)),
-    extentY: Math.max(...nodes.map(node => Math.abs(node.y) + node.radius + 30)),
+    prerequisites,
+    extentX: Math.max(30, ...nodes.map(node => Math.abs(node.x) + node.radius + 30)),
+    extentY: Math.max(30, ...nodes.map(node => Math.abs(node.y) + node.radius + 30)),
   }
+}
+
+export function renderRadius(item: SettledTopic, scale: number): number {
+  const minPx = item.degree < 3 ? 3.5 : Math.min(11, 4.5 + item.degree * 0.9)
+  return Math.max(item.radius, minPx / scale)
+}
+
+export function topicFill(topic: LearnTopic): { color: string; unexplored: boolean; value: number } {
+  const isParent = topic.subtopics.length > 0
+  const value = isParent ? (topic.depth ?? 0) : (topic.score ?? 0)
+  const unexplored = isParent ? (topic.breadth ?? 0) === 0 && value === 0 : value === 0
+  const mix = unexplored ? 22 : 34 + value * 0.66
+  return { color: `color-mix(in srgb, var(--app-accent) ${mix}%, var(--background))`, unexplored, value }
+}
+
+export function topicTooltip(topic: LearnTopic): string {
+  if (topic.subtopics.length > 0) return `${topic.title}: Breadth ${topic.breadth ?? 0}% · Depth ${topic.depth ?? 0}`
+  return `${topic.title}: ${topic.score ?? 0}/100${topic.due ? ' · Review due' : ''}`
+}
+
+export function linkOpacity(visible: boolean, related: boolean): number {
+  if (!visible) return 0.035
+  return related ? 0.12 : 0.3
+}
+
+export function connectedIds(focus: string | null, links: readonly { source: SettledTopic; target: SettledTopic }[]): Set<string | null> {
+  if (!focus) return new Set()
+  return new Set([
+    focus,
+    ...links.flatMap(link => {
+      if (link.source.id === focus) return [link.target.id]
+      if (link.target.id === focus) return [link.source.id]
+      return []
+    }),
+  ])
+}
+
+function topicProgressScore(topic: LearnTopic): number {
+  if (topic.score !== null) return topic.score
+  if (topic.breadth === 100 && topic.depth === 100) return 100
+  return topic.depth ?? 0
+}
+
+export function nextUpTopics(topic: LearnTopic, topics: readonly LearnTopic[]): LearnTopic[] {
+  if (topic.prerequisites.length === 0) return []
+  const byId = new Map(topics.map(item => [item.id, item]))
+  const visited = new Set<string>([topic.id])
+  const queue = [...topic.prerequisites]
+  const candidates: LearnTopic[] = []
+  for (const currentId of queue) {
+    if (visited.has(currentId)) continue
+    visited.add(currentId)
+    const item = byId.get(currentId)
+    if (!item) continue
+    candidates.push(item)
+    queue.push(...item.prerequisites)
+  }
+  return candidates
+    .filter(candidate => {
+      if (topicProgressScore(candidate) >= 100) return false
+      return candidate.prerequisites.every(prereqId => {
+        const prereq = byId.get(prereqId)
+        return prereq !== undefined && topicProgressScore(prereq) >= 100
+      })
+    })
+    .sort((a, b) => topicProgressScore(a) - topicProgressScore(b))
+    .slice(0, 3)
+}
+
+export function testedAgo(iso: string, nowMs = Date.now()): string {
+  const elapsedMs = Math.max(0, nowMs - Date.parse(iso))
+  const minutes = Math.floor(elapsedMs / 60_000)
+  if (minutes < 1) return 'Tested just now'
+  if (minutes < 60) return `Tested ${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `Tested ${hours}h ago`
+  return `Tested ${Math.floor(hours / 24)}d ago`
 }

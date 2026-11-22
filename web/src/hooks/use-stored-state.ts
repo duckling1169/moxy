@@ -1,5 +1,10 @@
 import { useCallback, useState } from 'react'
 
+function toStorageKey(key: string): string {
+  if (import.meta.env.MODE === 'sandbox' && key.startsWith('learn:')) return `moxy:preview:${key}`
+  return `moxy:${key}`
+}
+
 function read(key: string): string | null {
   if (import.meta.env.MODE === 'sandbox' && !key.startsWith('moxy:preview:')) return null
   try {
@@ -19,7 +24,7 @@ function write(key: string, value: string): void {
 }
 
 export function useStoredState<T>(key: string, parse: (stored: string | null) => T, format: (value: T) => string = String) {
-  const storageKey = `moxy:${key}`
+  const storageKey = toStorageKey(key)
   const [value, setValue] = useState(() => parse(read(storageKey)))
   const set = useCallback(
     (next: T) => {

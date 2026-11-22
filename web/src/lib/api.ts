@@ -13,6 +13,7 @@ import type {
   WorkerDetail,
 } from '@contracts/api'
 import type { Engine } from '@contracts/engines'
+import type { LearnChatState } from '@contracts/learn'
 import type { PushReport, PushStatus, PushSubscriptionJson } from '@contracts/push'
 
 export class RequestError extends Error {
@@ -38,7 +39,16 @@ function post<T>(path: string, body: unknown = {}): Promise<T> {
 }
 
 const workerPath = (id: string) => `/api/workers/${encodeURIComponent(id)}`
+const learnChatPath = (scope: string) => `/api/learn/chats/${encodeURIComponent(scope)}`
 export const uploadPath = (id: string) => `/api/uploads/${encodeURIComponent(id)}`
+
+export type ChatTransport = {
+  send: (text: string, id: string, attachments: string[]) => Promise<PostedMessage>
+  stop: () => Promise<{ stopped: boolean }>
+  retry: (turnId: number, settings?: ModelChoice) => Promise<OrchestratorTurn>
+  configure: (settings: ModelChoice) => Promise<ModelChoice>
+  sendNow?: () => Promise<{ stopped: boolean }>
+}
 
 export const api = {
   state: (signal?: AbortSignal) => request<Snapshot>('/api/state', { signal }),
@@ -64,6 +74,12 @@ export const api = {
   sendNow: () => post<{ stopped: boolean }>('/api/orchestrator/send-now'),
   retry: (turnId: number, settings?: ModelChoice) => post<OrchestratorTurn>('/api/orchestrator/retry', { turnId, settings }),
   configure: (settings: ModelChoice) => post<ModelChoice>('/api/orchestrator/settings', settings),
+  learnChat: (scope: string, signal?: AbortSignal) => request<LearnChatState>(learnChatPath(scope), { signal }),
+  learnSend: (scope: string, body: { text: string; id: string; attachments: string[] }) =>
+    post<PostedMessage>(`${learnChatPath(scope)}/messages`, body),
+  learnStop: (scope: string) => post<{ stopped: boolean }>(`${learnChatPath(scope)}/stop`),
+  learnRetry: (scope: string, body: { turnId: number; settings?: ModelChoice }) =>
+    post<OrchestratorTurn>(`${learnChatPath(scope)}/retry`, body),
   task: (id: string, signal?: AbortSignal) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`, { signal }),
   worker: (id: string, signal?: AbortSignal) => request<WorkerDetail>(workerPath(id), { signal }),
   changes: (id: string, signal?: AbortSignal) => request<WorkerChanges>(`${workerPath(id)}/changes`, { signal }),

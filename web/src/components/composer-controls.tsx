@@ -26,17 +26,15 @@ function formatEffort(effort: string): string {
 export function ComposerControls({
   orchestrator,
   offline,
-  preview,
   onConfigure,
 }: {
   orchestrator: ModelChoice
   offline: boolean
-  preview: boolean
   onConfigure: (choice: ModelChoice) => void
 }) {
   const catalog = useFetched(
     signal => (offline ? Promise.resolve(null) : api.models(orchestrator.engine, signal)),
-    [orchestrator.engine, offline, preview],
+    [orchestrator.engine, offline],
   )
   const models = catalog.data?.engine === orchestrator.engine ? catalog.data.models : []
   const selectedModel =
@@ -48,11 +46,6 @@ export function ComposerControls({
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs">
-        {preview && (
-          <Text size="xs" tone="muted" className="mr-auto">
-            Scripted preview
-          </Text>
-        )}
         <Picker
           label="Next-turn orchestrator"
           trigger={<EngineIcon engine={orchestrator.engine} className="size-3.5" />}

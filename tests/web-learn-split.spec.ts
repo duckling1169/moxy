@@ -25,7 +25,7 @@ test('mobile conversation activates at newest messages and preserves manual hist
     }
     Object.defineProperty(window, 'EventSource', { value: PreviewEvents })
   }, snapshot)
-  await page.goto('/?preview=learn')
+  await page.goto('/')
   const scroller = page.getByRole('main').locator('.overflow-auto').first()
   const bottom = async () => {
     await expect.poll(() => scroller.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThan(40)

@@ -1,4 +1,5 @@
 import type { Snapshot } from '@contracts/api'
+import { initialLearnTopics } from './learn'
 
 const at = '2026-11-20T12:00:00.000Z'
 
@@ -69,6 +70,6 @@ export const initialSnapshot: Snapshot = {
       turnStartedAt: at,
     },
   ],
-  learnTopics: [],
+  learnTopics: initialLearnTopics,
   learnHomeRunning: false,
 }

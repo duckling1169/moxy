@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
-import { LocalMessageAttachment, MessageAttachments } from '@/components/attachments'
+import { MessageAttachments } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { Elapsed } from '@/components/ui/elapsed'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
+import type { ChatTransport } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
 import { clockTime } from '@/lib/format'
 import { readingColumn, working } from '@/lib/styles'
@@ -28,14 +29,14 @@ export function Conversation({
   entries,
   offline,
   onError,
-  localFiles,
+  transport = api,
   children,
   emptyMessage = 'Hi! What would you like to do?',
 }: {
   entries: Message[]
   offline: boolean
   onError: (message: string) => void
-  localFiles?: Record<number, File[]>
+  transport?: Pick<ChatTransport, 'retry' | 'sendNow'>
   children?: ReactNode
   emptyMessage?: string | null
 }) {
@@ -70,11 +71,12 @@ export function Conversation({
   }, [])
 
   const act = reportingTo(onError)
+  const sendNow = transport.sendNow
 
   return (
     <div
       ref={stream}
-      className="flex-1 overflow-auto px-7 pt-7 pb-3 max-md:px-4 max-md:pt-5 max-md:pb-2"
+      className="min-h-0 flex-1 overflow-auto px-7 pt-5 pb-3 max-md:px-4 max-md:pt-4 max-md:pb-2"
       onScroll={event => {
         const element = event.currentTarget
         if (element.clientHeight !== measuredSize.current.height || element.clientWidth !== measuredSize.current.width) return
@@ -100,7 +102,7 @@ export function Conversation({
                 turn={turn}
                 offline={offline}
                 onError={onError}
-                onRetry={settings => void act(() => api.retry(turn.id, settings))}
+                onRetry={settings => void act(() => transport.retry(turn.id, settings))}
               />
             )
           }
@@ -110,12 +112,11 @@ export function Conversation({
             <UserMessage
               key={`user-${entry.inboxId}`}
               entry={entry}
-              localFiles={localFiles?.[entry.inboxId]}
               failed={failed}
               queued={entry.orchestratorTurnId === null && running}
               offline={offline}
-              onRetry={(turnId, settings) => void act(() => api.retry(turnId, settings))}
-              onSendNow={() => void act(() => api.sendNow())}
+              onRetry={(turnId, settings) => void act(() => transport.retry(turnId, settings))}
+              onSendNow={sendNow ? () => void act(sendNow) : undefined}
             />
           )
         })}
@@ -132,17 +133,15 @@ function UserMessage({
   offline,
   onRetry,
   onSendNow,
-  localFiles,
 }: {
   entry: UserEntry
   failed: OrchestratorTurn | null
   queued: boolean
   offline: boolean
   onRetry: Retry
-  onSendNow: () => void
-  localFiles?: File[]
+  onSendNow?: () => void
 }) {
-  const hasAttachments = Boolean(entry.attachments?.length || localFiles?.length)
+  const hasAttachments = Boolean(entry.attachments?.length)
   return (
     <div className="group/user flex flex-col items-end gap-1" data-testid={failed ? 'failed-message' : undefined}>
       <div className={cn(USER_BUBBLE, failed && 'min-w-0 max-w-none max-md:max-w-none')} data-testid="user-message">
@@ -150,9 +149,6 @@ function UserMessage({
           <div className="flex flex-col gap-2">
             {entry.text && <div>{entry.text}</div>}
             {entry.attachments && entry.attachments.length > 0 && <MessageAttachments files={entry.attachments} />}
-            {localFiles?.map((file, index) => (
-              <LocalMessageAttachment key={index} file={file} />
-            ))}
           </div>
         ) : (
           entry.text
@@ -186,15 +182,17 @@ function UserMessage({
           <Text size="2xs" tone="faint">
             Queued
           </Text>
-          <Button
-            variant="text"
-            size="inline"
-            title="Stop Moxy's current turn and start a new one with this message"
-            disabled={offline}
-            onClick={onSendNow}
-          >
-            Send now
-          </Button>
+          {onSendNow && (
+            <Button
+              variant="text"
+              size="inline"
+              title="Stop Moxy's current turn and start a new one with this message"
+              disabled={offline}
+              onClick={onSendNow}
+            >
+              Send now
+            </Button>
+          )}
         </div>
       )}
       {!failed && !queued && (

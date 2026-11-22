@@ -5,7 +5,7 @@ import { useStoredState } from '@/hooks/use-stored-state'
 import { clampPaneSize, DETAILS_BOUNDS, resolveSidebarWidths, TASK_LIST_BOUNDS } from '@/lib/pane-layout'
 
 export function usePaneLayout({ taskListOpen, detailsOpen }: { taskListOpen: boolean; detailsOpen: boolean }): {
-  measureContainer: (node: HTMLDivElement | null) => void
+  measureContainer: (element: HTMLDivElement | null) => void
   taskListWidth: ColumnWidth
   detailsWidth: ColumnWidth
   bothFit: boolean

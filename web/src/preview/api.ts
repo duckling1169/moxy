@@ -1,13 +1,18 @@
 import type { MessageAttachment } from '@contracts/attachments'
-import type { Snapshot } from '@contracts/api'
+import type { Message, Snapshot } from '@contracts/api'
+import type { LearnChatState } from '@contracts/learn'
 import type { api as liveApi } from '../lib/api'
 
 export { RequestError } from '../lib/api'
+export type { ChatTransport } from '../lib/api'
 import { initialSnapshot } from './data'
+import { sampleHistory, sampleObjectives, sampleReply, topicRequest } from './learn'
 
 let snapshot: Snapshot = structuredClone(initialSnapshot)
 const listeners = new Set<() => void>()
 const files = new Map<string, { file: File; url: string }>()
+const learnChats = new Map<string, Message[]>()
+
 export const readSnapshot = () => snapshot
 export const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -26,6 +31,13 @@ function worker(id: string) {
   const found = snapshot.workers.find(item => item.id === id)
   if (!found) throw new Error('Sample worker not found.')
   return found
+}
+function resolveAttachments(ids: readonly string[]): MessageAttachment[] {
+  return ids.map(id => {
+    const item = files.get(id)
+    if (!item) throw new Error('Local attachment not found.')
+    return { id, name: item.file.name, size: item.file.size, type: item.file.type, path: '' }
+  })
 }
 export const uploadPath = (id: string) => {
   const item = files.get(id)
@@ -60,14 +72,6 @@ export const api = {
   },
   send: async (text, id, attachments) => {
     const at = new Date().toISOString()
-    const attached: MessageAttachment[] = attachments.map(id => {
-      const { file } =
-        files.get(id) ??
-        (() => {
-          throw new Error('Local attachment not found.')
-        })()
-      return { id, name: file.name, size: file.size, type: file.type, path: '' }
-    })
     update({
       conversation: [
         ...snapshot.conversation,
@@ -76,7 +80,7 @@ export const api = {
           inboxId: snapshot.revision + 1,
           source: id,
           text,
-          attachments: attached,
+          attachments: resolveAttachments(attachments),
           at,
           orchestratorTurnId: null,
         },
@@ -87,6 +91,49 @@ export const api = {
   stop: unavailable,
   sendNow: unavailable,
   retry: unavailable,
+  learnChat: async (scope): Promise<LearnChatState> => {
+    if (scope === 'home') {
+      return { topic: null, objectives: [], entries: learnChats.get('home') ?? [], running: false, history: [] }
+    }
+    const topic = snapshot.learnTopics.find(item => item.id === scope)
+    if (!topic) throw new Error('Sample topic not found.')
+    return {
+      topic,
+      objectives: sampleObjectives(topic),
+      entries: learnChats.get(scope) ?? sampleHistory(topic, snapshot.orchestrator),
+      running: false,
+      history: [],
+    }
+  },
+  learnSend: async (scope, { text, id, attachments }) => {
+    const topic = scope === 'home' ? undefined : snapshot.learnTopics.find(item => item.id === scope)
+    if (scope !== 'home' && !topic) throw new Error('Sample topic not found.')
+    const current = learnChats.get(scope) ?? sampleHistory(topic, snapshot.orchestrator)
+    const turnId = current.length + 1
+    const attached = resolveAttachments(attachments)
+    const user: Message = {
+      role: 'user',
+      inboxId: turnId,
+      source: id,
+      text,
+      ...(attached.length ? { attachments: attached } : {}),
+      at: new Date().toISOString(),
+      orchestratorTurnId: turnId,
+    }
+    if (scope === 'home') {
+      const result = topicRequest(text, snapshot.learnTopics)
+      const reply = sampleReply(result.reply, turnId, snapshot.orchestrator)
+      learnChats.set('home', [...current, user, reply])
+      update({ learnTopics: result.topics })
+      return { source: id, received: true }
+    }
+    const replyText = `Let's explore ${topic?.title ?? scope}. What would you predict in a small example, and why?`
+    learnChats.set(scope, [...current, user, sampleReply(replyText, turnId, snapshot.orchestrator)])
+    update({})
+    return { source: id, received: true }
+  },
+  learnStop: unavailable,
+  learnRetry: unavailable,
   pushInfo: unavailable,
   pushSubscribe: unavailable,
   pushUnsubscribe: unavailable,

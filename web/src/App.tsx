@@ -33,10 +33,9 @@ const sandbox = import.meta.env.MODE === 'sandbox'
 
 export function App() {
   const { snapshot, connection, denial } = useLiveState()
-  const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
-  const theme = useTheme(learnPreview)
+  const theme = useTheme(sandbox)
   const accent = useAccent()
-  const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
+  const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',
   )
   const [taskListOpen, setTaskListOpen] = useStoredFlag('task-list-open', true)
@@ -55,7 +54,7 @@ export function App() {
     },
     [setDetailsOpen, setTaskListOpen],
   )
-  const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', learnPreview, onHistoryChange)
+  const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', onHistoryChange)
   const hasDetails = route.kind === 'task' || route.kind === 'worker'
   const showingDetails = hasDetails && detailsOpen
   const { measureContainer, taskListWidth, detailsWidth, bothFit } = usePaneLayout({ taskListOpen, detailsOpen: showingDetails })
@@ -116,7 +115,6 @@ export function App() {
       <Header
         connection={connection}
         route={route}
-        learnPreview={learnPreview}
         learnHidden={learnHidden}
         onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
         onNavigate={openRoute}
@@ -171,14 +169,20 @@ export function App() {
           theme={theme}
           accent={accent}
         />
-        {learnPreview && (
-          <section
-            className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))}
-            aria-label="Learn preview"
-          >
-            <Learn orchestrator={snapshot.orchestrator} offline={offline} hidden={learnHidden} onHide={setLearnHidden} />
-          </section>
-        )}
+        <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))} aria-label="Learn">
+          <Learn
+            topics={snapshot.learnTopics}
+            homeRunning={snapshot.learnHomeRunning}
+            revision={snapshot.revision}
+            topicId={route.kind === 'learn' ? (route.topicId ?? null) : null}
+            onSelectTopic={id => openRoute(id ? { kind: 'learn', topicId: id } : { kind: 'learn' })}
+            orchestrator={snapshot.orchestrator}
+            offline={offline}
+            hidden={learnHidden}
+            onHide={setLearnHidden}
+            onError={setError}
+          />
+        </section>
         {hasDetails && (
           <Column className={cn('border-l', shown(detailsOpen, hasDetails))} width={detailsWidth} label="Details">
             <ResizeHandle column={detailsWidth} edge="left" label="Resize details" onCollapse={() => setDetailsOpen(false)} />

@@ -1,7 +1,9 @@
-import { List, Search, Waypoints, X } from 'lucide-react'
+import { GitBranch, List, Search, Waypoints, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import type { ModelChoice } from '@contracts/api'
+import { matchesTopic } from '@contracts/learn'
+import type { LearnTopic } from '@contracts/learn'
 import { TopicChat } from '@/components/learn-chat'
 import { TopicGraph } from '@/components/topic-graph'
 import { Button } from '@/components/ui/button'
@@ -11,29 +13,40 @@ import { ResizeHandle } from '@/components/ui/resize-handle'
 import { Segmented } from '@/components/ui/segmented'
 import { Text } from '@/components/ui/text'
 import { useColumnWidth } from '@/hooks/use-column-width'
-import { initialTopics, matchesTopic, topicRequest, topicScore } from '@/lib/learn-data'
-import type { Topic } from '@/lib/learn-data'
+import { useStoredFlag } from '@/hooks/use-stored-state'
 import { LEARN_SPLIT_BOUNDS, learnSplitMax } from '@/lib/pane-layout'
 import { field, pane } from '@/lib/styles'
+import { AREA_CREDIT } from '@/lib/topic-layout'
 import { cn } from '@/lib/utils'
 
 export type HiddenLearnPane = 'map' | 'chat' | ''
 
 export function Learn({
+  topics,
+  homeRunning,
+  revision,
+  topicId,
+  onSelectTopic,
   orchestrator,
   offline,
   hidden,
   onHide,
+  onError,
 }: {
+  topics: LearnTopic[]
+  homeRunning: boolean
+  revision: number
+  topicId: string | null
+  onSelectTopic: (id: string | null) => void
   orchestrator: ModelChoice
   offline: boolean
   hidden: HiddenLearnPane
   onHide: (pane: HiddenLearnPane) => void
+  onError: (message: string) => void
 }) {
-  const [topics, setTopics] = useState(initialTopics)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [sessions, setSessions] = useState<string[]>(['home'])
+  const [visited, setVisited] = useState<string[]>(() => (topicId ? ['home', topicId] : ['home']))
   const [mode, setMode] = useState<'graph' | 'list'>('graph')
+  const [showPrerequisites, setShowPrerequisites] = useStoredFlag('learn:prerequisites', false)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [containerHeight, setContainerHeight] = useState(0)
@@ -52,16 +65,12 @@ export function Learn({
     return () => observer.disconnect()
   }, [])
 
-  const split = useColumnWidth('preview:learn:split', { ...LEARN_SPLIT_BOUNDS, availableMax: learnSplitMax(containerHeight) })
+  const split = useColumnWidth('learn:split', { ...LEARN_SPLIT_BOUNDS, availableMax: learnSplitMax(containerHeight) })
+  const sessions = topicId && !visited.includes(topicId) ? [...visited, topicId] : visited
   const select = (id: string) => {
-    setSelected(id)
-    setSessions(current => (current.includes(id) ? current : [...current, id]))
+    setVisited(current => (current.includes(id) ? current : [...current, id]))
+    onSelectTopic(id)
     if (hidden === 'chat') onHide('')
-  }
-  const create = (text: string) => {
-    const result = topicRequest(text, topics)
-    if (result.added.length) setTopics(current => [...current, ...result.added])
-    return result.reply
   }
   const toggleSearch = () => {
     if (searchOpen && !query) {
@@ -72,7 +81,7 @@ export function Learn({
     setSearchOpen(true)
     search.current?.focus()
   }
-  const active = selected ?? 'home'
+  const active = topicId ?? 'home'
 
   return (
     <div ref={container} className={cn(pane, 'flex overflow-hidden')}>
@@ -92,6 +101,11 @@ export function Learn({
               list: <List className="size-4" />,
             }}
           />
+          {mode === 'graph' && (
+            <PanelToggle label="Show prerequisites" on={showPrerequisites} onClick={() => setShowPrerequisites(!showPrerequisites)}>
+              <GitBranch />
+            </PanelToggle>
+          )}
           <div className="ml-auto flex min-w-0 items-center gap-0.5">
             <input
               ref={search}
@@ -140,25 +154,32 @@ export function Learn({
           </div>
         </div>
         {mode === 'graph' ? (
-          <TopicGraph topics={topics} selected={selected} query={query} onSelect={select} />
+          <TopicGraph topics={topics} selected={topicId} query={query} showPrerequisites={showPrerequisites} onSelect={select} />
         ) : (
-          <TopicList topics={topics} query={query} selected={selected} onSelect={select} />
+          <TopicList topics={topics} query={query} selected={topicId} onSelect={select} />
         )}
         {hidden === '' && <ResizeHandle column={split} edge="right" axis="vertical" label="Resize map" onCollapse={() => onHide('map')} />}
       </section>
       <section aria-label="Chat pane" className={cn(pane, 'overflow-hidden', hidden === 'chat' ? 'hidden' : 'flex')}>
-        {sessions.map(id => (
-          <div key={id} className={cn(pane, active === id ? 'flex' : 'hidden')}>
-            <TopicChat
-              topic={topics.find(topic => topic.id === id)}
-              topics={topics}
-              orchestrator={orchestrator}
-              offline={offline}
-              onBack={() => setSelected(null)}
-              onCreate={create}
-            />
-          </div>
-        ))}
+        {sessions.map(scope => {
+          const item = scope === 'home' ? undefined : topics.find(topic => topic.id === scope)
+          return (
+            <div key={scope} className={cn(pane, 'overflow-hidden', active === scope ? 'flex' : 'hidden')}>
+              <TopicChat
+                scope={scope}
+                topic={item}
+                topics={topics}
+                revision={revision}
+                running={scope === 'home' ? homeRunning : Boolean(item?.running)}
+                orchestrator={orchestrator}
+                offline={offline}
+                onBack={() => onSelectTopic(null)}
+                onSelectTopic={select}
+                onError={onError}
+              />
+            </div>
+          )
+        })}
       </section>
     </div>
   )
@@ -170,62 +191,80 @@ function TopicList({
   selected,
   onSelect,
 }: {
-  topics: Topic[]
+  topics: LearnTopic[]
   query: string
   selected: string | null
   onSelect: (id: string) => void
 }) {
   const matched = topics.filter(topic => matchesTopic(topic, query)).sort((a, b) => a.title.localeCompare(b.title))
   return (
-    <ul aria-label="Topics" className="min-h-0 flex-1 space-y-0.5 overflow-auto px-3 py-1">
-      {matched.map(topic => {
-        const score = topicScore(topic, topics)
-        return (
-          <li key={topic.id}>
-            <Button
-              variant="row"
-              size="row"
-              className={cn('gap-3 text-sm', selected === topic.id && 'bg-accent')}
-              onClick={() => onSelect(topic.id)}
-            >
-              <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                <span data-topic-name className="truncate text-left">
-                  {topic.title}
-                </span>
-                {topic.tags.length > 0 && (
-                  <Text size="2xs" tone="faint" className="truncate">
-                    {topic.tags.join(', ')}
-                  </Text>
-                )}
-              </span>
-              {topic.due && (
-                <span aria-label="Review due" title="Review due" className="inline-flex shrink-0 items-center gap-1 text-2xs text-warning">
-                  <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-                  Due
-                </span>
-              )}
-              <span
-                role="meter"
-                aria-label={`${topic.title} score`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={score}
-                className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted"
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <ul aria-label="Topics" className="space-y-0.5 px-3 py-1">
+        {matched.map(topic => {
+          const isParent = topic.subtopics.length > 0
+          const score = topic.score ?? 0
+          return (
+            <li key={topic.id}>
+              <Button
+                variant="row"
+                size="row"
+                className={cn('gap-3 text-sm', selected === topic.id && 'bg-accent')}
+                onClick={() => onSelect(topic.id)}
               >
-                <span className="block h-full bg-primary/70" style={{ width: `${score}%` }} />
-              </span>
-              <Text size="xs" tone="muted" className="w-6 shrink-0 text-right tabular-nums">
-                {score}
-              </Text>
-            </Button>
+                <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span data-topic-name className="truncate text-left">
+                    {topic.title}
+                  </span>
+                  {topic.tags.length > 0 && (
+                    <Text size="2xs" tone="faint" className="truncate">
+                      {topic.tags.join(', ')}
+                    </Text>
+                  )}
+                </span>
+                {!isParent && topic.due && (
+                  <span
+                    aria-label="Review due"
+                    title="Review due"
+                    className="inline-flex shrink-0 items-center gap-1 text-2xs text-warning"
+                  >
+                    <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+                    Due
+                  </span>
+                )}
+                {isParent ? (
+                  <Text size="xs" tone="muted" className="shrink-0 text-right tabular-nums">
+                    Breadth {topic.breadth ?? 0}% · Depth {topic.depth ?? 0}
+                  </Text>
+                ) : (
+                  <>
+                    <span
+                      role="meter"
+                      aria-label={`${topic.title} score`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={score}
+                      className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted"
+                    >
+                      <span className="block h-full bg-primary/70" style={{ width: `${score}%` }} />
+                    </span>
+                    <Text size="xs" tone="muted" className="w-6 shrink-0 text-right tabular-nums">
+                      {score}
+                    </Text>
+                  </>
+                )}
+              </Button>
+            </li>
+          )
+        })}
+        {matched.length === 0 && (
+          <li>
+            <EmptyState className="px-2 py-4" description="No matching topics." />
           </li>
-        )
-      })}
-      {matched.length === 0 && (
-        <li>
-          <EmptyState className="px-2 py-4" description="No matching topics." />
-        </li>
-      )}
-    </ul>
+        )}
+      </ul>
+      <Text as="p" size="2xs" tone="muted" className="mt-auto px-3 py-2">
+        {AREA_CREDIT}
+      </Text>
+    </div>
   )
 }

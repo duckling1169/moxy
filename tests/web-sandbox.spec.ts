@@ -10,8 +10,8 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   page.on('request', request => {
     if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url())
   })
-  await page.goto('/preview/index.html?preview=learn')
-  await expect(page.getByRole('region', { name: 'Learn preview' })).toBeVisible()
+  await page.goto('/preview/index.html')
+  await expect(page.getByRole('region', { name: 'Learn', exact: true })).toBeVisible()
   await expect(page.getByLabel('Preview build')).toContainText('Preview')
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await page.reload()
@@ -90,8 +90,8 @@ test('preview assets and deep links are prefix safe with connection blocking CSP
 
 test('Learn preview remains usable at short and tall phone sizes', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile')
-  await page.goto('/preview/index.html?preview=learn')
-  const pane = page.getByRole('region', { name: 'Learn preview' })
+  await page.goto('/preview/index.html')
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
   for (const size of [
     { width: 360, height: 640 },
     { width: 390, height: 852 },

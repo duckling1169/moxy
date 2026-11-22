@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 export function Header({
   connection,
   route,
-  learnPreview,
   learnHidden,
   onToggleLearn,
   onNavigate,
@@ -22,7 +21,6 @@ export function Header({
 }: {
   connection: Connection
   route: Route
-  learnPreview: boolean
   learnHidden: HiddenLearnPane
   onToggleLearn: (pane: 'map' | 'chat') => void
   onNavigate: (route: Route) => void
@@ -48,16 +46,14 @@ export function Header({
       >
         Moxy
       </Button>
-      {learnPreview && (
-        <Button
-          variant="ghost"
-          className={cn('px-2 text-sm', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
-          aria-current={learning ? 'page' : undefined}
-          onClick={() => onNavigate({ kind: 'learn' })}
-        >
-          Learn
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        className={cn('px-2 text-sm', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
+        aria-current={learning ? 'page' : undefined}
+        onClick={() => onNavigate({ kind: 'learn' })}
+      >
+        Learn
+      </Button>
       {(offline || reconnecting) && (
         <span
           role="status"
