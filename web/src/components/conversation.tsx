@@ -239,7 +239,7 @@ function MoxyTurn({
   if (!turn.output) return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   return (
     <div className={MOXY_MESSAGE} data-testid="moxy-message">
-      <Markdown text={turn.output} />
+      <Markdown text={turn.output} onError={onError} />
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output} onError={onError} />
     </div>

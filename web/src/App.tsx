@@ -270,11 +270,11 @@ function Splash({ connection, denial }: { connection: Connection; denial: string
   if (denial) {
     return (
       <div className="grid h-full place-items-center px-4 text-center">
-        <div className="flex max-w-sm flex-col items-center gap-1.5" role="alert">
+        <div className="flex max-w-sm flex-col items-center gap-1.5">
           <Text as="h1" size="base" weight="semibold" tone="destructive">
             Access denied
           </Text>
-          <Text as="p" size="sm" tone="destructive">
+          <Text as="p" size="sm" tone="destructive" role="alert">
             {denial}
           </Text>
         </div>

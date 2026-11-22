@@ -25,7 +25,6 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   expect(changed).not.toBe(initial)
   expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('violet')
   await page.reload()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   const node = page

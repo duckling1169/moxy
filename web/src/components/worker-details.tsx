@@ -196,7 +196,7 @@ function TurnView({
           {turn.output && <CopyButton text={turn.output} label="Copy response" onError={onError} />}
         </div>
       )}
-      {turn.output && <Markdown text={turn.output} />}
+      {turn.output && <Markdown text={turn.output} onError={onError} />}
       {turn.status === 'in_progress' && (
         <div className={cn(stack, 'pt-1')}>
           <div className={working} role="status">
@@ -243,7 +243,7 @@ function WorkerActions({ worker, offline, onError }: { worker: Worker; offline: 
           onClick={() => void act(() => api.stopWorker(worker.id))}
         >
           <StopIcon />
-          Stop worker
+          Stop
         </Button>
       </div>
     )
