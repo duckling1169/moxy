@@ -13,6 +13,7 @@ import { settlesWithin } from '../shared/deadline.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
 import { learnHandoffContext, learnHomePrompt, learnTopicPrompt } from './prompt.js'
+import { checkQuickCheckScope } from './scoring.js'
 import { scopeForTopic } from './store.js'
 import type { LearnStore } from './store.js'
 import type { SimilarTopicMatch } from './topic-index.js'
@@ -110,8 +111,16 @@ export class LearnService {
     scope: Learn.LearnScope,
     input: { objectiveId: number; state: Learn.LearnObjectiveState; quote: string; rationale: string; quickCheck?: boolean },
   ) {
-    const activeTurn = this.runningTurn(topicIdForScope(scope))
+    const chatTopicId = topicIdForScope(scope)
+    const activeTurn = this.runningTurn(chatTopicId)
     if (!activeTurn) throw new Error('Cannot update an objective when no turn is in progress for this chat.')
+    if (input.quickCheck) {
+      const objective = this.store.getObjective(input.objectiveId)
+      if (!objective) throw new Error(`unknown learn objective ${input.objectiveId}`)
+      const prerequisitesByTopic = new Map(this.store.listTopics().map(topic => [topic.id, topic.prerequisites]))
+      const verdict = checkQuickCheckScope({ chatTopicId, objectiveTopicId: objective.topicId, prerequisitesByTopic })
+      if (!verdict.ok) throw new Error(verdict.error)
+    }
     return this.store.updateObjective({ ...input, turnId: activeTurn.id, userMessage: activeTurn.input })
   }
 

@@ -210,7 +210,7 @@ export function createLearnMcpServer(learn: LearnService, scope: LearnScope, ver
     {
       title: 'Update an objective state with evidence',
       description:
-        "Update one objective's state (untested | limited | proficient). Raising a state requires an exact quote from the user's message in the current turn and advances at most one step per turn unless quickCheck=true.",
+        "Update one objective's state (untested | limited | proficient). Raising a state requires an exact quote from the user's message in the current turn and advances at most one step per turn unless quickCheck=true (which is only accepted in a topic chat for objectives of a topic transitively reachable from the chat's topic through prerequisite links).",
       inputSchema: {
         objectiveId: z.number().int().describe('Objective id from topic_get or objective_set'),
         state: z.enum(LEARN_OBJECTIVE_STATES as unknown as [LearnObjectiveState, ...LearnObjectiveState[]]),

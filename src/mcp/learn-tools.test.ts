@@ -132,14 +132,17 @@ describe('/mcp/learn tools', () => {
     expect(deleted.deleted).toBe(true)
   })
 
-  it('enforces objective_set and objective_update quote, step, and quickCheck rules end to end in a topic turn', async () => {
+  it('enforces objective_set and objective_update quote, step, and quickCheck prerequisite reachability rules end to end', async () => {
     const adapter = new FakeAdapter()
     const moxy = await startTestMoxy({ adapters: adapter })
     const token = await readFile(moxy.paths.mcpToken, 'utf8')
 
     const algebra = moxy.learn.createTopic({ id: 'algebra', title: 'Linear Algebra', parents: ['science'] })
-    const prereq = moxy.learn.createTopic({ id: 'sets', title: 'Sets & Functions', parents: ['science'] })
+    const matrices = moxy.learn.createTopic({ id: 'matrices', title: 'Matrices', parents: ['science'] })
+    const sets = moxy.learn.createTopic({ id: 'sets', title: 'Sets & Functions', parents: ['science'] })
+    const poetry = moxy.learn.createTopic({ id: 'poetry', title: 'Lyric Poetry', parents: ['literature'] })
 
+    const homeClient = await connectMcp(`http://127.0.0.1:${moxy.mcpPort}/mcp/learn/home`, token)
     const topicClient = await connectMcp(`http://127.0.0.1:${moxy.mcpPort}/mcp/learn/topic/${algebra.id}`, token)
 
     expect(await callError(topicClient, 'objective_set', { objectives: OBJECTIVES.slice(0, 2) })).toContain('between 3 and 8 objectives')
@@ -151,12 +154,21 @@ describe('/mcp/learn tools', () => {
     const [obj0, obj1] = setReply.objectives
     if (!obj0 || !obj1) throw new Error('Expected objectives')
 
-    const prereqObjectives = await callJson<{ objectives: LearnObjective[] }>(topicClient, 'objective_set', {
-      topicId: prereq.id,
+    await callJson<{ objectives: LearnObjective[] }>(topicClient, 'objective_set', {
+      topicId: matrices.id,
       objectives: OBJECTIVES,
     })
-    const prereqObj0 = prereqObjectives.objectives[0]
-    if (!prereqObj0) throw new Error('Expected prerequisite objective')
+    const setsObjectives = await callJson<{ objectives: LearnObjective[] }>(topicClient, 'objective_set', {
+      topicId: sets.id,
+      objectives: OBJECTIVES,
+    })
+    const poetryObjectives = await callJson<{ objectives: LearnObjective[] }>(topicClient, 'objective_set', {
+      topicId: poetry.id,
+      objectives: OBJECTIVES,
+    })
+    const setsObj0 = setsObjectives.objectives[0]
+    const poetryObj0 = poetryObjectives.objectives[0]
+    if (!setsObj0 || !poetryObj0) throw new Error('Expected prerequisite and unrelated objectives')
 
     expect(
       await callError(topicClient, 'objective_update', {
@@ -167,11 +179,22 @@ describe('/mcp/learn tools', () => {
       }),
     ).toContain('no turn is in progress')
 
+    moxy.learn.sendMessage('home', { text: 'I am sure domain maps to codomain.', id: 'home-turn-1' })
     moxy.learn.sendMessage('topic:algebra', {
       text: 'A vector space has closure under addition and scalar multiplication, and I am sure domain maps to codomain.',
       id: 'turn-1',
     })
-    await adapter.promptCount(1)
+    await adapter.promptCount(2)
+
+    expect(
+      await callError(homeClient, 'objective_update', {
+        objectiveId: setsObj0.id,
+        state: 'proficient',
+        quote: 'domain maps to codomain',
+        rationale: 'Tried quickCheck from Home chat.',
+        quickCheck: true,
+      }),
+    ).toContain('not allowed in Home chat')
 
     expect(
       await callError(topicClient, 'objective_update', {
@@ -190,6 +213,36 @@ describe('/mcp/learn tools', () => {
         rationale: 'Tried jumping two steps without quickCheck.',
       }),
     ).toContain('at most 1 state per turn')
+
+    expect(
+      await callError(topicClient, 'objective_update', {
+        objectiveId: obj0.id,
+        state: 'proficient',
+        quote: 'closure under addition and scalar multiplication',
+        rationale: 'Tried quickCheck on the chat topic itself.',
+        quickCheck: true,
+      }),
+    ).toContain('never for the chat topic itself')
+
+    expect(
+      await callError(topicClient, 'objective_update', {
+        objectiveId: poetryObj0.id,
+        state: 'proficient',
+        quote: 'domain maps to codomain',
+        rationale: 'Tried quickCheck on an unrelated topic.',
+        quickCheck: true,
+      }),
+    ).toContain('reachable from "algebra" through prerequisite links')
+
+    expect(
+      await callError(topicClient, 'objective_update', {
+        objectiveId: setsObj0.id,
+        state: 'proficient',
+        quote: 'domain maps to codomain',
+        rationale: 'Tried quickCheck before linking prerequisite.',
+        quickCheck: true,
+      }),
+    ).toContain('reachable from "algebra" through prerequisite links')
 
     const stepUp = await callJson<{ objective: LearnObjective; event: LearnObjectiveEvent; topic: LearnTopic }>(
       topicClient,
@@ -213,14 +266,25 @@ describe('/mcp/learn tools', () => {
       }),
     ).toContain('at most once per turn')
 
+    await callJson(topicClient, 'edge_create', {
+      sourceId: algebra.id,
+      targetId: matrices.id,
+      kind: 'prerequisite',
+    })
+    await callJson(topicClient, 'edge_create', {
+      sourceId: matrices.id,
+      targetId: sets.id,
+      kind: 'prerequisite',
+    })
+
     const quickCheckJump = await callJson<{ objective: LearnObjective; event: LearnObjectiveEvent; topic: LearnTopic }>(
       topicClient,
       'objective_update',
       {
-        objectiveId: prereqObj0.id,
+        objectiveId: setsObj0.id,
         state: 'proficient',
         quote: 'domain maps to codomain',
-        rationale: 'Sure and right during prerequisite quick check.',
+        rationale: 'Sure and right on transitive prerequisite during quick check.',
         quickCheck: true,
       },
     )
@@ -242,9 +306,9 @@ describe('/mcp/learn tools', () => {
     expect(detail.topic.notes).toContain('Quick check passed')
     expect(detail.events).toHaveLength(1)
 
-    const firstRecord = adapter.records[0]
-    if (!firstRecord) throw new Error('Expected adapter record')
-    adapter.answer(firstRecord.key, { output: 'Great work on closure!', error: null, nativeSessionId: 'native-alg-1' })
-    await moxy.learn.settled('topic:algebra')
+    for (const record of adapter.records) {
+      adapter.answer(record.key, { output: 'Great work on closure!', error: null, nativeSessionId: `native-${record.key}` })
+    }
+    await moxy.learn.idle()
   })
 })

@@ -28,12 +28,13 @@ export type LearnHandoffInput = {
 const AREAS_LIST = LEARN_AREAS.map(area => `- ${area.id}: ${area.title}`).join('\n')
 
 const QUICK_CHECK_SECTION = `# Quick check (backwards prerequisite diagnosis)
-- When the user wants to learn a target topic or hits a gap, work backwards through prerequisites.
-- Name direct prerequisites first (reusing existing topics from topic_list / topic_search before calling topic_create), connect them with edge_create(kind="prerequisite", sourceId=<target>, targetId=<prerequisite>), and ensure each leaf prerequisite has 3–8 objectives via objective_set.
+- When the user wants to learn this topic or hits a prerequisite gap, work backwards through prerequisites.
+- Name direct prerequisites first (reusing existing topics from topic_list / topic_search before calling topic_create), connect them with edge_create(kind="prerequisite", sourceId=<dependent>, targetId=<prerequisite>), and ensure each leaf prerequisite has 3–8 objectives via objective_set.
+- quickCheck=true is only accepted for objectives of a prerequisite topic reachable from this chat's topic through prerequisite links (transitively), never for this chat's own topic. Always create the prerequisite link before calling objective_update with quickCheck=true.
 - Ask 1–2 diagnostic questions per prerequisite plus how sure the user is about their answer.
 - Only go deeper into earlier prerequisites where the user is wrong or unsure, until you reach solid ground.
 - There is no depth limit. Ask about 10–15 questions per sitting, then stop, save a checkpoint with topic_note_update, and resume next time.
-- Record every diagnosed objective with objective_update and quickCheck=true using this results grid:
+- Record every diagnosed prerequisite objective with objective_update and quickCheck=true using this results grid:
 | How sure + accuracy | Diagnosis | Action |
 | --- | --- | --- |
 | Sure + right | Known | Call objective_update with state="proficient" and quickCheck=true. |
@@ -63,7 +64,9 @@ ${AREAS_LIST}
 - Separate propositional knowledge about a subject (history, formal analysis, appreciation) from practical craft. Set selfAssessed=true on physical or performance topics that text chat cannot directly observe.
 - Current map has ${LEARN_AREAS.length} Areas and ${userTopics.length} user topic(s).
 
-${QUICK_CHECK_SECTION}
+# Quick check
+- Prerequisite quick checks run inside the target topic's chat, never in Home chat (the server rejects quickCheck=true in Home chat).
+- When the user wants to learn a target topic or run a quick check from Home chat, find or create the target topic (and any known direct prerequisites linked with kind="prerequisite") on the map, then ask the user to open that target topic's chat to start the quick check.
 
 ${SHARED_GUARDRAILS}`
 }
