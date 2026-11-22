@@ -32,9 +32,9 @@ const CHANGES_REFRESH_MS = 15_000
 const PATCH_TONE = { add: 'added', del: 'removed', hunk: 'faint', context: 'default' } as const
 
 export function WorkerDetails({ id, ...props }: DetailsProps & { id: string }) {
-  const { data, error } = useFetched(signal => api.worker(id, signal), [id, props.revision])
+  const { data, error, reload } = useFetched(signal => api.worker(id, signal), [id, props.revision])
   const [tab, setTab] = useState<'turns' | 'changes'>('turns')
-  if (!data || data.worker.id !== id) return <DetailsPlaceholder error={error} {...props} />
+  if (!data || data.worker.id !== id) return <DetailsPlaceholder error={error} onRetry={reload} {...props} />
   const { worker, turns } = data
   return (
     <>
