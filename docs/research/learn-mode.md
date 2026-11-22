@@ -10,8 +10,8 @@ The current frontend-only preview supersedes this proposal's browse and layout U
 
 Coding delegation rewards getting the answer. Learning requires the user to do
 the thinking and retain it after the tutor leaves. These need separate agents:
-Learn never resumes a coding worker or the leader's native session, inherits no
-coding conversation, and never asks the leader to solve a learner's exercise.
+Learn never resumes a coding worker or the orchestrator's native session, inherits no
+coding conversation, and never asks the orchestrator to solve a learner's exercise.
 Zero persona bleed is a session, prompt and routing requirement.
 
 - [Bastani et al. (Wharton)](https://hamsabastani.github.io/education_llm.pdf)
@@ -101,7 +101,7 @@ Use `src/workers/service.ts` and `src/workers/store.ts`: one persistent worker
 identity per track, one Claw session per turn, native resume within that track,
 existing turn storage, stop, quota accounting and restart reconciliation.
 `cwd` and `folder` equal the track directory; `taskId` and `repo` are null.
-No worktree, integration, coding leader context or delegation tools.
+No worktree, integration, coding orchestrator context or delegation tools.
 
 This needs explicit changes: current `delegate` discovers repos and rejects all
 of Moxy home through `protectedFolders`. Add an internal Learn creation path
@@ -135,7 +135,7 @@ Moxy-spawned verification commands use `src/exec.ts` without a shell.
    reference entries and distinguish numerical checks from a proof.
 
 Windows boundary: cwd, prompt and tool separation are workflow constraints, not
-an OS sandbox. As in [DESIGN.md](../../DESIGN.md), workers run as the Windows
+an OS sandbox. Workers run as the Windows
 user with network/full access. No repo paths or credentials are supplied to Learn;
 prompt rules forbid accessing coding repos, but cannot enforce filesystem isolation.
 Neither mastery validation nor attempt-first prompting is a security boundary
@@ -205,7 +205,7 @@ the same Composer used by Moxy, with learning-specific transport and settings.
 The existing sidebar can be on either side. Keep that preference. Add a clearly
 labeled Focus toggle that hides Moxy's conversation
 and expands Learn to available width; leave a visible Exit focus control. Focus
-does not stop ongoing coding work or send anything to the leader.
+does not stop ongoing coding work or send anything to the orchestrator.
 
 At the top: stage pill, horizontally wrapping/scrolling 5–10 concept chips,
 due-review count, Reference and Misconceptions links. Use distinct color plus text/
@@ -287,7 +287,7 @@ Never promote from a running file read; no file watcher or bidirectional merge.
 
 In `WorkerStore.recordCompletion`, skip `conversation.receive` for track-owned
 workers, including stop/restart paths. In `src/app.ts`, retain quota/log handling
-but avoid waking the leader for those workers. Gate generic worker message routes
+but avoid waking the orchestrator for those workers. Gate generic worker message routes
 for Learn ownership so they cannot bypass state/attachment handling.
 
 Proposed routes in existing `src/web/server.ts` (all existing identity/Host/Origin
@@ -307,7 +307,7 @@ auto-replay. Store a versioned Learn input envelope in `worker_turns.input` with
 text, message ID and attachment metadata; render it as chat and pass formatted
 paths to Claw. Enforce ID deduplication in the serialized service before launch.
 Reuse `/api/uploads` limits/claiming. Extend startup's referenced-upload scan beyond
-leader conversation to Learn turn envelopes so sent sources survive cleanup.
+orchestrator conversation to Learn turn envelopes so sent sources survive cleanup.
 
 Extend `Snapshot` in `src/contracts/api.ts` with compact `learnTracks` summaries.
 Keep the current revisioned **full `state` SSE snapshot**, not a new delta bus;

@@ -181,6 +181,7 @@ test('a failed turn can be retried from its message', async ({ page }) => {
 })
 
 test('the running worker ring is static and muted offline or with reduced motion', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('moxy:theme', 'system'))
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.goto('/')
   await showTasks(page)
