@@ -1,8 +1,3 @@
-import type { LearnEdgeKind, LearnObjective, LearnObjectiveDraft } from '../contracts/learn.js'
-import type { Database } from '../db/database.js'
-import type { Row } from '../db/rows.js'
-import { pushMap, reachesNode, toObjective, validateObjectiveDrafts } from './scoring.js'
-
 export type SimilarTopicMatch<T> = {
   topic: T
   similarity: number
@@ -62,55 +57,6 @@ export function findSimilarTopics<T extends { id: string; title: string; tags?: 
   return matches.sort((a, b) => b.similarity - a.similarity || a.topic.title.localeCompare(b.topic.title)).slice(0, limit)
 }
 
-export function syncTopicObjectives(
-  database: Database,
-  topicId: string,
-  state: { drafts: readonly LearnObjectiveDraft[]; existing: readonly LearnObjective[]; now: string },
-): void {
-  const cleaned = validateObjectiveDrafts(state.drafts)
-  const keyOf = (label: string) => normalizeTopicTitle(label) || label.toLowerCase()
-  const byKey = new Map(state.existing.map(item => [keyOf(item.label), item]))
-  const matchedIds = new Set(cleaned.map(draft => byKey.get(keyOf(draft.label))?.id).filter((id): id is number => id !== undefined))
-  for (const item of state.existing) {
-    if (!matchedIds.has(item.id)) database.prepare('DELETE FROM learn_objectives WHERE id = ?').run(item.id)
-  }
-  database.prepare('UPDATE learn_objectives SET position = id + 1000 WHERE topic_id = ?').run(topicId)
-  const updateSql = 'UPDATE learn_objectives SET position = ?, label = ?, pass_bar = ?, updated_at = ? WHERE id = ?'
-  const insertSql = 'INSERT INTO learn_objectives (topic_id, position, label, pass_bar, state, updated_at) VALUES (?, ?, ?, ?, 0, ?)'
-  for (const [position, draft] of cleaned.entries()) {
-    const match = byKey.get(keyOf(draft.label))
-    if (match && matchedIds.has(match.id)) database.prepare(updateSql).run(position, draft.label, draft.passBar, state.now, match.id)
-    else database.prepare(insertSql).run(topicId, position, draft.label, draft.passBar, state.now)
-  }
-  database.prepare('UPDATE learn_topics SET updated_at = ? WHERE id = ?').run(state.now, topicId)
-}
-
-export function queryObjectives(database: Database, topicId: string): LearnObjective[] {
-  const rows = database.prepare('SELECT * FROM learn_objectives WHERE topic_id = ? ORDER BY position').all(topicId) as Row[]
-  return rows.map(toObjective)
-}
-
-export function insertLearnEdge(database: Database, edge: { sourceId: string; targetId: string; kind: LearnEdgeKind }): void {
-  const { sourceId, targetId, kind } = edge
-  if (sourceId === targetId) throw new Error('A topic cannot link to itself.')
-  if (kind === 'related') {
-    const [first, second] = sourceId < targetId ? [sourceId, targetId] : [targetId, sourceId]
-    database
-      .prepare(`INSERT INTO learn_edges (source_id, target_id, kind) VALUES (?, ?, 'related') ON CONFLICT DO NOTHING`)
-      .run(first, second)
-    return
-  }
-  const rows = database.prepare('SELECT source_id, target_id FROM learn_edges WHERE kind = ?').all(kind) as Row[]
-  const edges = new Map<string, string[]>()
-  for (const row of rows) pushMap(edges, String(row.source_id), String(row.target_id))
-  if (reachesNode(edges, targetId, sourceId)) {
-    throw new Error(`Cannot add ${kind} edge from ${sourceId} to ${targetId}: it would create a cycle.`)
-  }
-  database
-    .prepare('INSERT INTO learn_edges (source_id, target_id, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-    .run(sourceId, targetId, kind)
-}
-
 function singularizeWord(word: string): string {
   if (word.length <= 3 || INVARIANT_ENDINGS.has(word)) return word
   const irregular = IRREGULAR_PLURALS[word]
@@ -145,8 +91,8 @@ function scoreTokens(queryTokens: readonly string[], titleTokens: readonly strin
   const titleMatches = queryTokens.filter(q => titleTokens.includes(q)).length
   const unionSize = new Set([...queryTokens, ...titleTokens]).size
   const jaccard = titleMatches / unionSize
-  const queryCoverage = matchedQuery.length / queryTokens.length
-  return Math.min(0.95, queryCoverage * 0.65 + jaccard * 0.35)
+  const queryMatchRatio = matchedQuery.length / queryTokens.length
+  return Math.min(0.95, queryMatchRatio * 0.65 + jaccard * 0.35)
 }
 
 function diceBigrams(a: string, b: string): number {

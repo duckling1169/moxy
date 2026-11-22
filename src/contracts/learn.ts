@@ -2,7 +2,7 @@ import type { OrchestratorTurn, Recovery } from './api.js'
 import type { MessageAttachment } from './attachments.js'
 import type { ModelChoice } from './engines.js'
 
-export const LEARN_ROOT_TOPICS = [
+export const LEARN_AREAS = [
   { id: 'computing-information', title: 'Computing & Information' },
   { id: 'philosophy-psychology', title: 'Philosophy & Psychology' },
   { id: 'religion', title: 'Religion' },
@@ -15,9 +15,11 @@ export const LEARN_ROOT_TOPICS = [
   { id: 'history-geography', title: 'History & Geography' },
 ] as const
 
-export type LearnEdgeKind = 'parent' | 'related' | 'needs'
+export const LEARN_OBJECTIVE_STATES = ['untested', 'limited', 'proficient'] as const
 
-export type LearnObjectiveState = 0 | 1 | 2 | 3
+export type LearnObjectiveState = (typeof LEARN_OBJECTIVE_STATES)[number]
+
+export type LearnEdgeKind = 'subtopic' | 'related' | 'prerequisite'
 
 export type LearnObjectiveDraft = {
   label: string
@@ -29,7 +31,10 @@ export type LearnObjective = LearnObjectiveDraft & {
   topicId: string
   position: number
   state: LearnObjectiveState
-  unaidedAt: string | null
+  lastTestedAt: string | null
+  nextReviewAt: string | null
+  reviewStreak: number
+  due: boolean
   evidenceQuote: string | null
   rationale: string | null
   updatedAt: string
@@ -44,7 +49,7 @@ export type LearnObjectiveEvent = {
   state: LearnObjectiveState
   quote: string
   rationale: string
-  placement: boolean
+  quickCheck: boolean
   createdAt: string
 }
 
@@ -52,12 +57,13 @@ export type LearnTopic = {
   id: string
   title: string
   parents: string[]
+  subtopics: string[]
   related: string[]
-  needs: string[]
+  prerequisites: string[]
   tags: string[]
   score: number | null
-  coverage: number | null
-  strength: number | null
+  breadth: number | null
+  depth: number | null
   selfAssessed: boolean
   due: boolean
   nextReviewAt: string | null
@@ -72,6 +78,8 @@ export type LearnTopicIndexEntry = {
   title: string
   normalizedTitle: string
   parents: string[]
+  subtopics: string[]
+  prerequisites: string[]
   tags: string[]
 }
 
@@ -98,8 +106,9 @@ export type NewLearnTopic = {
   selfAssessed?: boolean
   notes?: string
   parents?: readonly string[]
+  subtopics?: readonly string[]
   related?: readonly string[]
-  needs?: readonly string[]
+  prerequisites?: readonly string[]
 }
 
 export type LearnTopicMutation = {
@@ -116,7 +125,7 @@ export type UpdateObjectiveInput = {
   rationale: string
   turnId?: number | null
   userMessage?: string
-  placement?: boolean
+  quickCheck?: boolean
 }
 
 export type StartLearnTurn = ModelChoice & {

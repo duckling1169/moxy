@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 
-import { LEARN_ROOT_TOPICS } from '../contracts/learn.js'
+import { LEARN_AREAS } from '../contracts/learn.js'
 import { temporaryHome } from '../testing/harness.js'
 import { Database, DatabaseInUseError } from './database.js'
 import type { Schema } from './database.js'
@@ -266,7 +266,7 @@ describe('Database', () => {
     expect(upgraded.prepare(masterSql).all()).toEqual(fresh.prepare(masterSql).all())
   })
 
-  it('upgrades a v5 MOXY_SCHEMA database to v6, preserves existing data, seeds the 10 learn roots, and matches a fresh v6 schema', async () => {
+  it('upgrades a v5 MOXY_SCHEMA database to v6, preserves existing data, seeds the 10 learn areas, and matches a fresh v6 schema', async () => {
     const v5Schema: Schema = {
       version: 5,
       statements: MOXY_SCHEMA.statements.slice(0, 15),
@@ -295,7 +295,7 @@ describe('Database', () => {
     ])
     expect(upgraded.prepare('SELECT instructions FROM memory WHERE id = 1').get()?.instructions).toBe('Stay concise')
     expect(upgraded.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
-      LEARN_ROOT_TOPICS.map(root => ({ id: root.id, title: root.title })),
+      LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
     )
 
     const freshPath = join(await temporaryHome(), 'fresh-v6.db')
@@ -304,7 +304,7 @@ describe('Database', () => {
     const masterSql = 'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name'
     expect(upgraded.prepare(masterSql).all()).toEqual(fresh.prepare(masterSql).all())
     expect(fresh.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
-      LEARN_ROOT_TOPICS.map(root => ({ id: root.id, title: root.title })),
+      LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
     )
   })
 

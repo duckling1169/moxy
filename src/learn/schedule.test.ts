@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isTopicDue, RETENTION_DAYS, scheduleObjectiveReview } from './schedule.js'
+import { isObjectiveDue, REVIEW_DAYS, scheduleObjectiveReview, topicReviewSummary } from './schedule.js'
 
 describe('learn schedule', () => {
   const day0 = '2026-11-22T12:00:00.000Z'
@@ -9,115 +9,144 @@ describe('learn schedule', () => {
   const day11 = '2026-12-03T12:00:00.000Z'
   const day25 = '2026-12-17T12:00:00.000Z'
 
-  it('leaves schedule untouched when moving from 0 to 1 (with help)', () => {
-    expect(RETENTION_DAYS).toEqual([3, 7, 14, 30])
-    const result = scheduleObjectiveReview({
-      reviewStreak: 0,
-      lastReviewedAt: null,
+  it('sets lastTestedAt and keeps limited or untested objectives not due', () => {
+    expect(REVIEW_DAYS).toEqual([1, 3, 7, 14, 30])
+    const limited = scheduleObjectiveReview({
+      lastTestedAt: null,
       nextReviewAt: null,
-      previousState: 0,
-      state: 1,
+      reviewStreak: 0,
+      previousState: 'untested',
+      state: 'limited',
       now: day0,
     })
-    expect(result).toEqual({
-      reviewStreak: 0,
-      lastReviewedAt: null,
+    expect(limited).toEqual({
+      lastTestedAt: day0,
       nextReviewAt: null,
+      reviewStreak: 0,
     })
-    expect(isTopicDue(result.nextReviewAt, day0)).toBe(false)
+    expect(isObjectiveDue({ state: 'limited', nextReviewAt: limited.nextReviewAt }, day1)).toBe(false)
+    expect(isObjectiveDue({ state: 'untested', nextReviewAt: day0 }, day1)).toBe(false)
   })
 
-  it('schedules a 1-day review when reaching state 2 (unaided)', () => {
-    const result = scheduleObjectiveReview({
-      reviewStreak: 0,
-      lastReviewedAt: null,
+  it('schedules a proficient objective at lastTestedAt + 1, 3, 7, 14, 30 days across consecutive passed reviews with a same-sitting guard', () => {
+    const initial = scheduleObjectiveReview({
+      lastTestedAt: null,
       nextReviewAt: null,
-      previousState: 1,
-      state: 2,
+      reviewStreak: 0,
+      previousState: 'limited',
+      state: 'proficient',
       now: day0,
     })
-    expect(result).toEqual({
-      reviewStreak: 0,
-      lastReviewedAt: day0,
+    expect(initial).toEqual({
+      lastTestedAt: day0,
       nextReviewAt: day1,
+      reviewStreak: 0,
     })
-    expect(isTopicDue(result.nextReviewAt, day0)).toBe(false)
-    expect(isTopicDue(result.nextReviewAt, day1)).toBe(true)
-  })
+    expect(isObjectiveDue({ state: 'proficient', nextReviewAt: initial.nextReviewAt }, day0)).toBe(false)
+    expect(isObjectiveDue({ state: 'proficient', nextReviewAt: initial.nextReviewAt }, day1)).toBe(true)
 
-  it('advances through 3, 7, 14, 30 days on state 3 (retained) and guards against same-day streak inflation', () => {
-    const first = scheduleObjectiveReview({
+    const sameEvening = scheduleObjectiveReview({
+      ...initial,
+      previousState: 'proficient',
+      state: 'proficient',
+      now: '2026-11-22T14:00:00.000Z',
+    })
+    expect(sameEvening).toEqual({
+      lastTestedAt: '2026-11-22T14:00:00.000Z',
+      nextReviewAt: '2026-11-23T14:00:00.000Z',
       reviewStreak: 0,
-      lastReviewedAt: day0,
-      nextReviewAt: day1,
-      previousState: 2,
-      state: 3,
+    })
+
+    const pass1 = scheduleObjectiveReview({
+      ...initial,
+      previousState: 'proficient',
+      state: 'proficient',
       now: day1,
     })
-    expect(first).toEqual({
-      reviewStreak: 1,
-      lastReviewedAt: day1,
+    expect(pass1).toEqual({
+      lastTestedAt: day1,
       nextReviewAt: day4,
+      reviewStreak: 1,
     })
 
-    const sameSitting = scheduleObjectiveReview({
-      ...first,
-      previousState: 2,
-      state: 3,
-      now: '2026-11-23T12:05:00.000Z',
-    })
-    expect(sameSitting.reviewStreak).toBe(1)
-
-    const second = scheduleObjectiveReview({
-      ...first,
-      previousState: 2,
-      state: 3,
+    const pass2 = scheduleObjectiveReview({
+      ...pass1,
+      previousState: 'proficient',
+      state: 'proficient',
       now: day4,
     })
-    expect(second).toEqual({
-      reviewStreak: 2,
-      lastReviewedAt: day4,
+    expect(pass2).toEqual({
+      lastTestedAt: day4,
       nextReviewAt: day11,
+      reviewStreak: 2,
     })
 
-    const third = scheduleObjectiveReview({
-      ...second,
-      previousState: 3,
-      state: 3,
+    const pass3 = scheduleObjectiveReview({
+      ...pass2,
+      previousState: 'proficient',
+      state: 'proficient',
       now: day11,
     })
-    expect(third).toEqual({
-      reviewStreak: 3,
-      lastReviewedAt: day11,
+    expect(pass3).toEqual({
+      lastTestedAt: day11,
       nextReviewAt: day25,
+      reviewStreak: 3,
     })
 
-    const fourth = scheduleObjectiveReview({
-      ...third,
-      previousState: 3,
-      state: 3,
+    const pass4 = scheduleObjectiveReview({
+      ...pass3,
+      previousState: 'proficient',
+      state: 'proficient',
       now: day25,
     })
-    expect(fourth).toEqual({
-      reviewStreak: 4,
-      lastReviewedAt: day25,
+    expect(pass4).toEqual({
+      lastTestedAt: day25,
       nextReviewAt: '2027-01-16T12:00:00.000Z',
+      reviewStreak: 4,
     })
   })
 
-  it('resets streak to 0 and schedules due in 1 day on any state drop', () => {
-    const dropped = scheduleObjectiveReview({
-      reviewStreak: 3,
-      lastReviewedAt: day11,
-      nextReviewAt: day25,
-      previousState: 3,
-      state: 1,
+  it('drops to limited and resets the streak on a failed review, and marks a topic due if any proficient objective is due', () => {
+    const failed = scheduleObjectiveReview({
+      lastTestedAt: day4,
+      nextReviewAt: day11,
+      reviewStreak: 2,
+      previousState: 'proficient',
+      state: 'limited',
       now: day11,
     })
-    expect(dropped).toEqual({
+    expect(failed).toEqual({
+      lastTestedAt: day11,
+      nextReviewAt: null,
       reviewStreak: 0,
-      lastReviewedAt: day11,
-      nextReviewAt: '2026-12-04T12:00:00.000Z',
+    })
+
+    expect(
+      topicReviewSummary(
+        [
+          { state: 'untested', nextReviewAt: null },
+          { state: 'limited', nextReviewAt: null },
+          { state: 'proficient', nextReviewAt: day4 },
+          { state: 'proficient', nextReviewAt: day1 },
+        ],
+        day1,
+      ),
+    ).toEqual({
+      due: true,
+      nextReviewAt: day1,
+    })
+
+    expect(
+      topicReviewSummary(
+        [
+          { state: 'untested', nextReviewAt: null },
+          { state: 'limited', nextReviewAt: null },
+        ],
+        day1,
+      ),
+    ).toEqual({
+      due: false,
+      nextReviewAt: null,
     })
   })
 })

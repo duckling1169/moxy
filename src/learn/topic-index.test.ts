@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { matchesTopic } from '../contracts/learn.js'
-import { findMatchingTopic, findSimilarTopics, normalizeTopicTitle } from './topic-index.js'
+import { cleanTags, findMatchingTopic, findSimilarTopics, normalizeTopicTitle } from './topic-index.js'
 
 describe('topic-index', () => {
   it('normalizes case, punctuation, whitespace, leading "the", and simple plurals', () => {
+    expect(cleanTags([' Rust ', 'rust', 'Rust', ''])).toEqual(['Rust', 'rust'])
     expect(normalizeTopicTitle('  The   Roman   Empires! ')).toBe('roman empire')
     expect(normalizeTopicTitle('roman-empire')).toBe('roman empire')
     expect(normalizeTopicTitle('Vectors')).toBe('vector')

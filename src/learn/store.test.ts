@@ -2,7 +2,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 
-import { LEARN_ROOT_TOPICS } from '../contracts/learn.js'
+import { LEARN_AREAS } from '../contracts/learn.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { temporaryHome } from '../testing/harness.js'
@@ -28,15 +28,15 @@ const DRAFT_THREE = { label: 'Annotate lifetimes', passBar: 'Writes lifetime par
 const THREE_OBJECTIVES = [DRAFT_ONE, DRAFT_TWO, DRAFT_THREE]
 
 describe('LearnStore', () => {
-  it('seeds the 10 root topics and deduplicates new topics by normalized title', async () => {
+  it('seeds the 10 areas and deduplicates new topics by normalized title', async () => {
     const { store } = await openLearnStore()
-    const roots = store.listTopics()
-    expect(roots.map(topic => ({ id: topic.id, title: topic.title }))).toEqual(
-      LEARN_ROOT_TOPICS.map(root => ({ id: root.id, title: root.title })),
+    const areas = store.listTopics()
+    expect(areas.map(topic => ({ id: topic.id, title: topic.title }))).toEqual(
+      LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
     )
-    expect(roots[0]?.score).toBe(0)
-    expect(roots[0]?.coverage).toBeNull()
-    expect(roots[0]?.strength).toBeNull()
+    expect(areas[0]?.score).toBe(0)
+    expect(areas[0]?.breadth).toBeNull()
+    expect(areas[0]?.depth).toBeNull()
 
     const rust = store.createTopic({
       title: 'Rust',
@@ -44,10 +44,11 @@ describe('LearnStore', () => {
       tags: ['Systems', 'Systems', '  rust '],
     })
     expect(rust.parents).toEqual(['computing-information'])
+    expect(store.mustGetTopic('computing-information').subtopics).toEqual([rust.id])
     expect(rust.tags).toEqual(['Systems', 'rust'])
 
-    const duplicateRoot = store.createTopic({ title: '  the computing and informations! ' })
-    expect(duplicateRoot.id).toBe('computing-information')
+    const duplicateArea = store.createTopic({ title: '  the computing and informations! ' })
+    expect(duplicateArea.id).toBe('computing-information')
 
     const vectors = store.createTopic({ title: 'Vectors', parents: ['science'] })
     const duplicateVector = store.createTopic({ title: 'The Vector' })
@@ -65,23 +66,25 @@ describe('LearnStore', () => {
     expect(store.getTopic(vectors.id)).toBeNull()
   })
 
-  it('canonicalizes related edges and rejects cycles for both parent and needs edges', async () => {
+  it('canonicalizes related edges and rejects cycles for both subtopic and prerequisite edges', async () => {
     const { store } = await openLearnStore()
     const a = store.createTopic({ id: 'topic-a', title: 'Linear Algebra', parents: ['science'] })
     const b = store.createTopic({ id: 'topic-b', title: 'Matrices', parents: [a.id] })
     const c = store.createTopic({ id: 'topic-c', title: 'Eigenvalues', parents: [b.id] })
 
-    expect(() => store.createEdge(a.id, a.id, 'parent')).toThrow('cannot link to itself')
-    expect(() => store.createEdge(b.id, a.id, 'parent')).toThrow('create a cycle')
-    expect(() => store.createEdge(c.id, a.id, 'parent')).toThrow('create a cycle')
-    expect(() => store.createEdge(c.id, 'science', 'parent')).toThrow('create a cycle')
+    expect(store.mustGetTopic(a.id).subtopics).toEqual([b.id])
+    expect(store.mustGetTopic(b.id).subtopics).toEqual([c.id])
+    expect(() => store.createEdge(a.id, a.id, 'subtopic')).toThrow('cannot link to itself')
+    expect(() => store.createEdge(b.id, a.id, 'subtopic')).toThrow('create a cycle')
+    expect(() => store.createEdge(c.id, a.id, 'subtopic')).toThrow('create a cycle')
+    expect(() => store.createEdge(c.id, 'science', 'subtopic')).toThrow('create a cycle')
 
-    store.createEdge(c.id, b.id, 'needs')
-    store.createEdge(b.id, a.id, 'needs')
-    expect(store.mustGetTopic(c.id).needs).toEqual([b.id])
-    expect(store.mustGetTopic(b.id).needs).toEqual([a.id])
-    expect(() => store.createEdge(a.id, b.id, 'needs')).toThrow('create a cycle')
-    expect(() => store.createEdge(a.id, c.id, 'needs')).toThrow('create a cycle')
+    store.createEdge(c.id, b.id, 'prerequisite')
+    store.createEdge(b.id, a.id, 'prerequisite')
+    expect(store.mustGetTopic(c.id).prerequisites).toEqual([b.id])
+    expect(store.mustGetTopic(b.id).prerequisites).toEqual([a.id])
+    expect(() => store.createEdge(a.id, b.id, 'prerequisite')).toThrow('create a cycle')
+    expect(() => store.createEdge(a.id, c.id, 'prerequisite')).toThrow('create a cycle')
 
     store.createEdge(c.id, a.id, 'related')
     store.createEdge(a.id, c.id, 'related')
@@ -91,7 +94,7 @@ describe('LearnStore', () => {
     expect(store.mustGetTopic(a.id).related).toEqual([])
   })
 
-  it('computes leaf scores, multi-parent coverage/strength, objectives rules, and review due dates', async () => {
+  it('computes leaf scores, multi-parent breadth/depth, objective rules, and objective-driven review due dates', async () => {
     const { store, setNow } = await openLearnStore('2026-11-22T09:00:00.000Z')
     const python = store.createTopic({ id: 'python', title: 'Python', parents: ['computing-information'] })
     const ai = store.createTopic({ id: 'ai', title: 'Artificial Intelligence', parents: ['computing-information', 'science'] })
@@ -103,6 +106,8 @@ describe('LearnStore', () => {
     expect(() => store.setObjectives(pytorch.id, THREE_OBJECTIVES)).toThrow('Only leaf topics have objectives')
     const [obj0, obj1] = store.setObjectives(tensors.id, THREE_OBJECTIVES)
     if (!obj0 || !obj1) throw new Error('expected objectives')
+    expect(obj0.state).toBe('untested')
+    expect(obj0.lastTestedAt).toBeNull()
 
     const turn = store.startTurn({
       topicId: tensors.id,
@@ -115,36 +120,41 @@ describe('LearnStore', () => {
 
     const firstUpdate = store.updateObjective({
       objectiveId: obj0.id,
-      state: 2,
+      state: 'proficient',
       quote: 'assignment moves ownership',
-      rationale: 'Diagnosed solid prior command of ownership moves.',
+      rationale: 'Diagnosed command of ownership moves during quick check.',
       turnId: turn.id,
-      placement: true,
+      quickCheck: true,
     })
-    expect(firstUpdate.objective.state).toBe(2)
-    expect(firstUpdate.objective.unaidedAt).toBe('2026-11-22T09:00:00.000Z')
-    expect(firstUpdate.event.placement).toBe(true)
-    expect(firstUpdate.topic.score).toBe(22)
+    expect(firstUpdate.objective.state).toBe('proficient')
+    expect(firstUpdate.objective.lastTestedAt).toBe('2026-11-22T09:00:00.000Z')
+    expect(firstUpdate.objective.nextReviewAt).toBe('2026-11-23T09:00:00.000Z')
+    expect(firstUpdate.objective.due).toBe(false)
+    expect(firstUpdate.event.quickCheck).toBe(true)
+    expect(firstUpdate.topic.score).toBe(33)
     expect(firstUpdate.topic.nextReviewAt).toBe('2026-11-23T09:00:00.000Z')
     expect(firstUpdate.topic.due).toBe(false)
 
+    const secondUpdate = store.updateObjective({
+      objectiveId: obj1.id,
+      state: 'limited',
+      quote: 'mutable references cannot alias',
+      rationale: 'Identified aliasing rule with prompt scaffolding.',
+      turnId: turn.id,
+    })
+    expect(secondUpdate.objective.lastTestedAt).toBe('2026-11-22T09:00:00.000Z')
+    expect(secondUpdate.objective.due).toBe(false)
+
     expect(() =>
       store.updateObjective({
-        objectiveId: obj0.id,
-        state: 3,
-        quote: 'assignment moves ownership',
+        objectiveId: obj1.id,
+        state: 'proficient',
+        quote: 'mutable references cannot alias',
         rationale: 'Try raising twice in same turn.',
         turnId: turn.id,
       }),
     ).toThrow('at most once per turn')
 
-    store.updateObjective({
-      objectiveId: obj1.id,
-      state: 1,
-      quote: 'mutable references cannot alias',
-      rationale: 'Identified aliasing rule with prompt scaffolding.',
-      turnId: turn.id,
-    })
     store.endTurn(turn.id, { status: 'completed', output: 'Good job!', error: null, nativeSessionId: 'sess-1' })
 
     const preserved = store.setObjectives(tensors.id, [
@@ -152,39 +162,58 @@ describe('LearnStore', () => {
       DRAFT_TWO,
       { label: 'Slice and reshape tensors', passBar: 'Predicts output shapes across broadcast operations.' },
     ])
-    expect(preserved.find(item => item.label === DRAFT_ONE.label)?.state).toBe(2)
+    expect(preserved.find(item => item.label === DRAFT_ONE.label)?.state).toBe('proficient')
 
-    expect(store.mustGetTopic(tensors.id).score).toBe(33)
+    expect(store.mustGetTopic(tensors.id).score).toBe(50)
     expect(store.mustGetTopic(autograd.id).score).toBe(0)
     expect(store.mustGetTopic(decorators.id).score).toBe(0)
 
     const pytorchTopic = store.mustGetTopic(pytorch.id)
     expect(pytorchTopic.score).toBeNull()
-    expect(pytorchTopic.coverage).toBe(50)
-    expect(pytorchTopic.strength).toBe(33)
+    expect(pytorchTopic.breadth).toBe(50)
+    expect(pytorchTopic.depth).toBe(50)
 
     const pythonTopic = store.mustGetTopic(python.id)
-    expect(pythonTopic.coverage).toBe(33)
-    expect(pythonTopic.strength).toBe(33)
+    expect(pythonTopic.breadth).toBe(33)
+    expect(pythonTopic.depth).toBe(50)
 
-    const computingRoot = store.mustGetTopic('computing-information')
-    expect(computingRoot.coverage).toBe(33)
-    expect(computingRoot.strength).toBe(33)
+    const computingArea = store.mustGetTopic('computing-information')
+    expect(computingArea.breadth).toBe(33)
+    expect(computingArea.depth).toBe(50)
 
     setNow('2026-11-23T09:00:00.000Z')
     expect(store.mustGetTopic(tensors.id).due).toBe(true)
+    expect(store.objectives(tensors.id)[0]?.due).toBe(true)
     expect(store.mustGetTopic(pytorch.id).due).toBe(false)
 
-    const retained = store.updateObjective({
+    const passedReview = store.updateObjective({
       objectiveId: obj0.id,
-      state: 3,
+      state: 'proficient',
       quote: 'moves ownership unless Copy',
-      rationale: 'Recalled move semantics cold 24h later.',
+      rationale: 'Passed 1-day review recall.',
       userMessage: 'It moves ownership unless Copy is implemented.',
     })
-    expect(retained.objective.state).toBe(3)
-    expect(retained.topic.nextReviewAt).toBe('2026-11-26T09:00:00.000Z')
-    expect(store.objectiveEvents(tensors.id)).toHaveLength(3)
+    expect(passedReview.objective.state).toBe('proficient')
+    expect(passedReview.objective.reviewStreak).toBe(1)
+    expect(passedReview.objective.lastTestedAt).toBe('2026-11-23T09:00:00.000Z')
+    expect(passedReview.objective.nextReviewAt).toBe('2026-11-26T09:00:00.000Z')
+    expect(passedReview.topic.due).toBe(false)
+
+    setNow('2026-11-26T09:00:00.000Z')
+    expect(store.mustGetTopic(tensors.id).due).toBe(true)
+
+    const failedReview = store.updateObjective({
+      objectiveId: obj0.id,
+      state: 'limited',
+      quote: '',
+      rationale: 'Needed help during review.',
+      userMessage: 'I forgot.',
+    })
+    expect(failedReview.objective.state).toBe('limited')
+    expect(failedReview.objective.reviewStreak).toBe(0)
+    expect(failedReview.objective.nextReviewAt).toBeNull()
+    expect(failedReview.topic.due).toBe(false)
+    expect(store.objectiveEvents(tensors.id)).toHaveLength(4)
     expect(store.objectiveEvents(tensors.id, 2)).toHaveLength(2)
   })
 

@@ -2,7 +2,7 @@
 
 Status: implementation design for replacing the frontend-only Learn mockup (`web/src/lib/learn-data.ts`) with a real SQLite-backed backend inside the existing Moxy daemon. Supersedes the heavier `state.json`/worker-track runtime proposal in [learn-mode.md](learn-mode.md) while keeping its core tutoring guardrails and matching the shipped UI in [learn-preview.md](learn-preview.md). Informed by the assessment research in [learn-scoring.md](learn-scoring.md).
 
-Goal: the smallest well-made backend that brings the existing Learn tab to life — persistent multi-parent topic graph with prerequisite routes, per-topic tutor chats, objective-based 0–100 leaf scores and parent coverage/strength, natural-language topic creation, and subtle review-due indicators — with zero new runtimes, ports, or UI screens.
+Goal: the smallest well-made backend that brings the existing Learn tab to life — persistent multi-parent topic graph with prerequisite routes, per-topic tutor chats, objective-based 0–100 leaf scores and parent breadth/depth, natural-language topic creation, and subtle review-due indicators — with zero new runtimes, ports, or UI screens.
 
 ---
 
@@ -10,27 +10,35 @@ Goal: the smallest well-made backend that brings the existing Learn tab to life 
 
 These decisions supersede any conflicting parts of the initial draft below:
 
+- **One word per concept**:
+  - **Topic** (never "node" in domain code). **Parent topic** and **subtopic** (`kind = 'subtopic'`, where `source_id` is the parent topic and `target_id` is the subtopic; contract fields `parents` and `subtopics`).
+  - **Prerequisite** (`kind = 'prerequisite'`, where `source_id` has `target_id` as a prerequisite; contract field `prerequisites`).
+  - **Related** (`kind = 'related'`; contract field `related`).
+  - **Area**: the 10 seeded root topics are areas (`LEARN_AREAS`).
+  - **Objective** (with states `'untested' | 'limited' | 'proficient'`).
+  - **Quick check** (`quick_check` / `quickCheck`) for prerequisite diagnosis, asking how **sure** the learner is.
+  - **Review** and **Tutor**.
 - **Model picker & URL**: Learn shares Moxy's main model picker (`orchestrator` `ModelChoice`). The active topic is in the URL (`#/learn/<id>`).
 - **Graph mutations from any chat**: Topic chats as well as Home chat may create subtopics and links (MCP tools come in Phase 2).
-- **Seeded roots**: Seed 10 top-level root topics with stable IDs in both the fresh schema and the `v6` upgrade (generic top-level labels; credit line in UI later): _Computing & Information_, _Philosophy & Psychology_, _Religion_, _Social Sciences_, _Language_, _Science_, _Technology_, _Arts & Recreation_, _Literature_, _History & Geography_.
+- **Seeded areas**: Seed 10 top-level areas (`LEARN_AREAS`) with stable IDs in both the fresh schema and the `v6` upgrade (generic top-level labels; credit line in UI later): _Computing & Information_, _Philosophy & Psychology_, _Religion_, _Social Sciences_, _Language_, _Science_, _Technology_, _Arts & Recreation_, _Literature_, _History & Geography_.
 - **Objective-based scoring (replaces `score_set`)**:
   - Each leaf topic has 3–8 objectives (`label` + one-line `pass_bar`).
-  - Each objective has state `0` (`not shown`), `1` (`with help`), `2` (`unaided`), or `3` (`retained`), worth `0`, `1/3`, `2/3`, and `1`.
-  - Leaf `score = Math.round(mean(state / 3) * 100)`, computed by the server only (no stored `score` column on `learn_topics`).
-  - The tutor calls `objective_update(objectiveId, state, quote, rationale)` (Phase 2).
-  - Server rules: increases require a `quote` that appears in the user's current message (case/whitespace-insensitive substring); at most one step up per objective per turn; placement checks (prerequisite diagnosis) may jump straight to at most state `2`; state `3` requires `unaided_at` at least 24 hours earlier on the server clock; decreases are always allowed.
+  - Each objective has state `'untested'`, `'limited'`, or `'proficient'` (stored as `TEXT` with a `CHECK`, worth `0`, `1/2`, and `1`), plus `last_tested_at` set whenever the tutor assesses it (including re-confirming the same state on a review).
+  - Leaf `score = Math.round(mean(value) * 100)`, computed by the server only (no stored `score` column on `learn_topics`).
+  - The tutor calls `objective_update(objectiveId, state, quote, rationale, quickCheck?)` (Phase 2).
+  - Server rules: increases require a `quote` that appears in the user's current message (case/whitespace-insensitive substring); at most one step up per objective per turn, except a quick check (`quickCheck = true`), which may go straight to `'proficient'`; decreases are always allowed; no time gate.
   - Topics may be flagged `self_assessed` for physical or performance skills that text chat cannot directly observe.
-- **Parent coverage and strength**: Parents show two derived numbers over their unique descendant leaves (via `parent` edges): `coverage` = share of leaves started (`score > 0`, as `0–100`%), and `strength` = mean score of started leaves (`0–100`). No single averaged parent score. New children are framed as "unlocked", not a score drop.
-- **Edge kinds & prerequisite diagnosis**: Edge kinds are `parent`, `related`, and `needs` (prerequisite; `source` needs `target`). Cycle-check both `parent` and `needs`. There is no separate path or goal entity: long-term goals are topics, and routes are `needs` edges. The tutor diagnoses backwards from a target with a short quiz plus confidence check until reaching solid ground, with no depth limit, about 10–15 questions per sitting, resuming later. `needs` edges are hidden on the map by default.
+- **Parent breadth and depth**: Parent topics show two derived numbers over their unique descendant leaves (via `subtopic` edges): `breadth` = share of descendant leaves started (`score > 0`, as `0–100`%), and `depth` = mean score of started leaves (`0–100`). No single averaged parent score. New subtopics are framed as "unlocked", not a score drop.
+- **Edge kinds & prerequisite diagnosis**: Edge kinds are `subtopic`, `related`, and `prerequisite` (`source` has `target` as a prerequisite). Cycle-check both `subtopic` and `prerequisite`. Long-term goals are topics, and routes are `prerequisite` edges. The tutor diagnoses backwards from a target with a short quiz plus asking how sure the learner is until reaching solid ground, with no depth limit, about 10–15 questions per sitting, resuming later. `prerequisite` edges are hidden on the map by default.
 - **Tutor capabilities & tone**: The tutor has web search and cites sources; its tone is patient and understanding (Phase 2 prompt).
-- **Reviews**: No review quotas and no push notifications; subtle due marker only.
+- **Reviews**: A `'proficient'` objective is due for review at `last_tested_at` plus an interval that grows with consecutive passed reviews (`1, 3, 7, 14, 30` days, with a same-sitting guard so several checks in one evening do not count as multiple passes). A failed review drops the objective to `'limited'` and resets its streak. A leaf topic is due if any of its `'proficient'` objectives is due. `'limited'` and `'untested'` objectives are never due. No review quotas and no push notifications; subtle due marker only.
 - **Duplicate prevention**: The server provides a normalized topic index (`case`, punctuation, whitespace, leading `"the"`, simple plural). Creating a topic whose normalized title matches an existing one returns the existing topic, and a similar-title search helps the tutor check before creating.
 
 ---
 
 ## 1. Data model and DB schema (`v6` upgrade)
 
-`MOXY_SCHEMA` in `src/db/schema.ts` is raised from version `5` to `6`, appending six additive `STRICT` tables plus the 10 seeded root topics to `MOXY_SCHEMA.statements`, and adding `upgrades[6]` with the exact same statements. `Database.open` (`src/db/database.ts`) automatically backs up `moxy.db.v5.bak` via `VACUUM INTO`, runs `upgrades[6]` in one transaction, checks `PRAGMA foreign_key_check`, and advances `PRAGMA user_version`. Existing coding tables stay untouched.
+`MOXY_SCHEMA` in `src/db/schema.ts` is raised from version `5` to `6`, appending six additive `STRICT` tables plus the 10 seeded areas to `MOXY_SCHEMA.statements`, and adding `upgrades[6]` with the exact same statements. `Database.open` (`src/db/database.ts`) automatically backs up `moxy.db.v5.bak` via `VACUUM INTO`, runs `upgrades[6]` in one transaction, checks `PRAGMA foreign_key_check`, and advances `PRAGMA user_version`. Existing coding tables stay untouched.
 
 ```sql
 CREATE TABLE learn_topics (
@@ -39,9 +47,6 @@ CREATE TABLE learn_topics (
   tags_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags_json)),
   self_assessed INTEGER NOT NULL DEFAULT 0 CHECK (self_assessed IN (0, 1)),
   notes TEXT NOT NULL DEFAULT '',
-  last_reviewed_at TEXT,
-  next_review_at TEXT,
-  review_streak INTEGER NOT NULL DEFAULT 0 CHECK (review_streak >= 0),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
@@ -49,7 +54,7 @@ CREATE TABLE learn_topics (
 CREATE TABLE learn_edges (
   source_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
   target_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('parent', 'related', 'needs')),
+  kind TEXT NOT NULL CHECK (kind IN ('subtopic', 'related', 'prerequisite')),
   PRIMARY KEY (source_id, target_id, kind),
   CHECK (source_id <> target_id)
 ) STRICT;
@@ -61,8 +66,10 @@ CREATE TABLE learn_objectives (
   position INTEGER NOT NULL CHECK (position >= 0),
   label TEXT NOT NULL,
   pass_bar TEXT NOT NULL,
-  state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2, 3)),
-  unaided_at TEXT,
+  state TEXT NOT NULL DEFAULT 'untested' CHECK (state IN ('untested', 'limited', 'proficient')),
+  last_tested_at TEXT,
+  next_review_at TEXT,
+  review_streak INTEGER NOT NULL DEFAULT 0 CHECK (review_streak >= 0),
   evidence_quote TEXT,
   rationale TEXT,
   updated_at TEXT NOT NULL,
@@ -104,17 +111,17 @@ CREATE TABLE learn_objective_events (
   objective_id INTEGER NOT NULL REFERENCES learn_objectives (id) ON DELETE CASCADE,
   topic_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
   turn_id INTEGER REFERENCES learn_turns (id) ON DELETE SET NULL,
-  previous_state INTEGER NOT NULL CHECK (previous_state IN (0, 1, 2, 3)),
-  state INTEGER NOT NULL CHECK (state IN (0, 1, 2, 3)),
+  previous_state TEXT NOT NULL CHECK (previous_state IN ('untested', 'limited', 'proficient')),
+  state TEXT NOT NULL CHECK (state IN ('untested', 'limited', 'proficient')),
   quote TEXT NOT NULL,
   rationale TEXT NOT NULL,
-  placement INTEGER NOT NULL DEFAULT 0 CHECK (placement IN (0, 1)),
+  quick_check INTEGER NOT NULL DEFAULT 0 CHECK (quick_check IN (0, 1)),
   created_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX learn_objective_events_topic ON learn_objective_events (topic_id, id);
 ```
 
-Seeded root topics in both fresh installs and `upgrades[6]`:
+Seeded areas (`LEARN_AREAS`) in both fresh installs and `upgrades[6]`:
 
 | Stable ID               | Title                     |
 | ----------------------- | ------------------------- |
@@ -131,17 +138,17 @@ Seeded root topics in both fresh installs and `upgrades[6]`:
 
 Design notes:
 
-- **IDs & deduplication**: User-created `learn_topics.id` values are daemon-generated 8-char hex IDs (`randomBytes(4).toString('hex')`, matching `Workers` in `src/workers/service.ts`), while the 10 seeded root topics use stable slug IDs. Creating a topic whose normalized title matches an existing topic returns the existing topic instead of creating a duplicate.
+- **IDs & deduplication**: User-created `learn_topics.id` values are daemon-generated 8-char hex IDs (`randomBytes(4).toString('hex')`, matching `Workers` in `src/workers/service.ts`), while the 10 seeded areas use stable slug IDs. Creating a topic whose normalized title matches an existing topic returns the existing topic instead of creating a duplicate.
 - **Home chat vs topic chat**: `learn_turns.topic_id IS NULL` is Learn Home chat; non-null is a topic chat. `learn_sessions.scope` is `'home'` or `'topic:<id>'`.
 - **Edges**:
-  - `kind = 'parent'`: `source_id` is parent and `target_id` is child (matching `settleTopics` in `web/src/lib/topic-layout.ts`). `LearnStore` rejects any `'parent'` edge that would introduce a cycle.
+  - `kind = 'subtopic'`: `source_id` is the parent topic and `target_id` is the subtopic. `LearnStore` rejects any `'subtopic'` edge that would introduce a cycle.
   - `kind = 'related'`: `LearnStore` canonicalizes `source_id < target_id` so undirected links never duplicate.
-  - `kind = 'needs'`: `source_id` needs prerequisite `target_id`. `LearnStore` rejects any `'needs'` edge that would introduce a cycle in the `needs` graph. Hidden on the map by default.
-- **Leaf scores vs. parent coverage and strength (derived, never stored on `learn_topics`)**:
-  - A topic with no children (via `parent` edges) is a **leaf**: its `score` (`0–100`) is `Math.round(mean(state / 3) * 100)` across its 3–8 `learn_objectives` (`0` if none are set yet), and its `coverage` and `strength` are `null`.
-  - A topic with one or more children (via `parent` edges) is a **parent**: its `score` is `null`, and `LearnStore` computes `coverage` (`Math.round((startedLeaves / totalLeaves) * 100)`, the percentage of unique descendant leaves with `score > 0`) and `strength` (`Math.round(mean(startedLeafScores))`, or `0` if no descendant leaves are started).
-- **Objective history (`learn_objective_events`)**: Append-only audit log of every `objective_update` transition, recording `previous_state`, `state`, `quote`, `rationale`, `placement`, and `turn_id`. Powers per-turn step limits and gives fresh native sessions compact continuity.
-- **Review-due**: `due` is derived (`next_review_at !== null && Date.parse(next_review_at) <= now`) for leaf topics only. Parents have `due = false` and `nextReviewAt = null`.
+  - `kind = 'prerequisite'`: `source_id` has `target_id` as a prerequisite. `LearnStore` rejects any `'prerequisite'` edge that would introduce a cycle in the `prerequisite` graph. Hidden on the map by default.
+- **Leaf scores vs. parent breadth and depth (derived, never stored on `learn_topics`)**:
+  - A topic with no subtopics (`subtopics.length === 0`) is a **leaf**: its `score` (`0–100`) is `Math.round(mean(value) * 100)` across its 3–8 `learn_objectives` (`0` if none are set yet), and its `breadth` and `depth` are `null`.
+  - A topic with one or more subtopics (`subtopics.length > 0`) is a **parent**: its `score` is `null`, and `LearnStore` computes `breadth` (`Math.round((startedLeaves / totalLeaves) * 100)`, the percentage of unique descendant leaves with `score > 0`) and `depth` (`Math.round(mean(startedLeafScores))`, or `0` if no descendant leaves are started).
+- **Objective history (`learn_objective_events`)**: Append-only audit log of every `objective_update` assessment, recording `previous_state`, `state`, `quote`, `rationale`, `quick_check`, and `turn_id`. Powers per-turn step limits and gives fresh native sessions compact continuity.
+- **Review-due**: Each `'proficient'` objective tracks `last_tested_at`, `next_review_at`, and `review_streak`. A leaf topic has `due = true` if any of its `'proficient'` objectives has `next_review_at <= now`, and `nextReviewAt` set to the earliest `next_review_at` among its `'proficient'` objectives. Parent topics have `due = false` and `nextReviewAt = null`.
 
 ---
 
@@ -151,11 +158,12 @@ Respects every rule in `eslint.config.js` (`max-lines: 300`, `max-params: 3`, `m
 
 | Location                                                         | Responsibility                                                                                                                                                                                                                  |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/contracts/learn.ts`                                         | Browser-safe types (`LearnTopic`, `LearnObjective`, `LearnObjectiveDraft`, `LearnObjectiveEvent`, `LearnObjectiveState`, `LearnEdgeKind`, `LearnScope`, `LEARN_ROOT_TOPICS`) and `matchesTopic`.                                |
-| `src/learn/scoring.ts`                                           | Pure functions for `leafScore`, `parentMetrics` (`coverage` and `strength`), `validateObjectiveDrafts` (3–8 enforced), `quoteMatchesMessage`, and `checkObjectiveUpdate` with clear tutor-facing error messages.                |
-| `src/learn/topic-index.ts`                                       | Title normalization (`normalizeTopicTitle`: case, punctuation, whitespace, leading `"the"`, simple plural) and similar-title search (`findSimilarTopics`).                                                                      |
-| `src/learn/schedule.ts`                                          | Pure review-timing calculation (`scheduleObjectiveReview` and `isTopicDue`) driven by objective state changes.                                                                                                                  |
-| `src/learn/store.ts`                                             | `LearnStore`: SQLite CRUD, cycle checks (`parent` and `needs`), objectives set/update, derived leaf scores and parent coverage/strength, deduplication on create, turn lifecycle, and restart reconciliation.                   |
+| `src/contracts/learn.ts`                                         | Browser-safe types (`LearnTopic`, `LearnObjective`, `LearnObjectiveDraft`, `LearnObjectiveEvent`, `LearnObjectiveState`, `LearnEdgeKind`, `LearnScope`, `LEARN_AREAS`) and `matchesTopic`.                                      |
+| `src/learn/scoring.ts`                                           | Pure functions (no SQL or row mapping): `leafScore`, `parentMetrics` (`breadth` and `depth`), `descendantLeafScores`, `reachesTopic`, `validateObjectiveDrafts` (3–8 enforced), `quoteMatchesMessage`, `checkObjectiveUpdate`.  |
+| `src/learn/topic-index.ts`                                       | Pure functions (no SQL or row mapping): title normalization (`normalizeTopicTitle`: case, punctuation, whitespace, leading `"the"`, simple plural), `cleanTags`, `findMatchingTopic`, and `findSimilarTopics`.                  |
+| `src/learn/schedule.ts`                                          | Pure functions (no SQL or row mapping): review-timing calculation (`scheduleObjectiveReview`, `isObjectiveDue`, `topicReviewSummary`).                                                                                          |
+| `src/learn/rows.ts`                                              | Store-side SQLite row mappers (`toObjective`, `toObjectiveEvent`, `toSession`, `toLearnTurn`, `buildLearnTopics`) and transactional SQL helpers for `LearnStore`.                                                               |
+| `src/learn/store.ts`                                             | `LearnStore`: SQLite CRUD, cycle checks (`subtopic` and `prerequisite`), objectives set/update, derived leaf scores and parent breadth/depth, deduplication on create, turn lifecycle, and restart reconciliation.              |
 | `src/learn/prompt.ts`                                            | `learnHomePrompt`, `learnTopicPrompt`, and `learnHandoffContext` (modeled on `handoffContext` in `src/orchestrator/context.ts`).                                                                                                |
 | `src/learn/service.ts`                                           | `LearnService`: public service called by `src/web/` and `src/mcp/`. Serializes turns per chat, runs `EngineAdapters`, handles stop and retry.                                                                                   |
 | `src/mcp/learn-tools.ts`, `src/mcp/server.ts`                    | Serves `/mcp/learn` on the existing loopback MCP port with Learn-only `noun_verb` tools calling `LearnService` only.                                                                                                            |
@@ -178,12 +186,13 @@ export type LearnTopic = {
   id: string
   title: string
   parents: string[]
+  subtopics: string[]
   related: string[]
-  needs: string[]
+  prerequisites: string[]
   tags: string[]
   score: number | null // 0..100 for leaves, null for parents
-  coverage: number | null // 0..100 for parents, null for leaves
-  strength: number | null // 0..100 for parents, null for leaves
+  breadth: number | null // 0..100 for parents, null for leaves
+  depth: number | null // 0..100 for parents, null for leaves
   selfAssessed: boolean
   due: boolean
   nextReviewAt: string | null
@@ -227,9 +236,9 @@ Dedicated `LearnService` on `EngineAdapters`: one lightweight native session per
 1. **`learnHomePrompt` & `learnTopicPrompt` shared traits**:
    - **Tone**: Patient, warm, and understanding. Never condescending or rushed.
    - **Web search & citations**: Use web search to verify facts, definitions, and primary sources, and cite sources with links.
-   - **Topic index & deduplication**: Before creating topics, inspect the topic index or run a similar-title search so existing nodes are reused and connected rather than duplicated.
-   - **Subtopics & unlocking**: Both Home and Topic chats can create subtopics and edges (`parent`, `related`, `needs`). Frame newly added child topics as "unlocked" branches to explore, never as a score drop.
-   - **Backwards prerequisite diagnosis**: Long-term goals are ordinary topics and prerequisite routes are `needs` edges (`source` needs `target`). When a learner targets an advanced topic or hits a prerequisite gap, the tutor diagnoses backwards along `needs` edges with a short quiz plus confidence check until reaching solid ground, with no depth limit, capping diagnosis at roughly 10–15 questions per sitting and resuming later.
+   - **Topic index & deduplication**: Before creating topics, inspect the topic index or run a similar-title search so existing topics are reused and connected rather than duplicated.
+   - **Subtopics & unlocking**: Both Home and Topic chats can create subtopics and edges (`subtopic`, `related`, `prerequisite`). Frame newly added subtopics as "unlocked" branches to explore, never as a score drop.
+   - **Backwards prerequisite diagnosis**: Long-term goals are ordinary topics and prerequisite routes are `prerequisite` edges (`source` has `target` as a prerequisite). When a learner targets an advanced topic or hits a prerequisite gap, the tutor diagnoses backwards along `prerequisite` edges with a short quiz plus asking how sure the learner is until reaching solid ground, with no depth limit, capping diagnosis at roughly 10–15 questions per sitting and resuming later.
 2. **Socratic tutoring in `learnTopicPrompt`**:
    - Keep turns short and phone-sized: one focused concept or question at a time.
    - Attempt-first on checks: ask for a prediction, explanation, or small example before revealing the answer.
@@ -240,36 +249,35 @@ Dedicated `LearnService` on `EngineAdapters`: one lightweight native session per
 
 ### MCP tools (`src/mcp/learn-tools.ts`, served at `/mcp/learn`)
 
-| Tool (`noun_verb`)  | Scope       | Purpose                                                                                                             |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| `topic_list`        | Home, Topic | Topic index (`id`, `title`, `parents`, `related`, `needs`, `tags`, `score`/`coverage`/`strength`, `due`).           |
-| `topic_search`      | Home, Topic | Similar-title search against the normalized topic index to check for existing or near-duplicate topics.             |
-| `topic_get`         | Home, Topic | Full topic details: `objectives`, `notes`, neighbors, `selfAssessed`, and recent `learn_objective_events`.          |
-| `topic_create`      | Home, Topic | Create a topic (or batch of up to 8 topics) or return the existing topic if the normalized title already matches.   |
-| `topic_update`      | Home, Topic | Update topic metadata (`title`, `tags`, `selfAssessed`, or `notes`).                                                |
-| `edge_create`       | Home, Topic | Add a `parent` (cycle-checked), `related` (canonicalized), or `needs` (cycle-checked) edge between existing topics. |
-| `edge_delete`       | Home, Topic | Remove an existing `parent`, `related`, or `needs` edge.                                                            |
-| `topic_note_update` | Topic       | Replace the current topic's short tutor `notes` (max 2,000 chars).                                                  |
-| `objectives_set`    | Topic       | Initialize or update the leaf topic's 3–8 objectives (`label` + one-line `pass_bar`).                               |
-| `objective_update`  | Topic       | Update one objective's state (`0–3`) with required `quote`, `rationale`, and optional `placement` flag.             |
+| Tool (`noun_verb`)  | Scope       | Purpose                                                                                                                      |
+| ------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `topic_list`        | Home, Topic | Topic index (`id`, `title`, `parents`, `subtopics`, `related`, `prerequisites`, `tags`, `score`/`breadth`/`depth`, `due`).   |
+| `topic_search`      | Home, Topic | Similar-title search against the normalized topic index to check for existing or near-duplicate topics.                      |
+| `topic_get`         | Home, Topic | Full topic details: `objectives`, `notes`, neighbors, `selfAssessed`, and recent `learn_objective_events`.                   |
+| `topic_create`      | Home, Topic | Create a topic (or batch of up to 8 topics) or return the existing topic if the normalized title already matches.            |
+| `topic_update`      | Home, Topic | Update topic metadata (`title`, `tags`, `selfAssessed`, or `notes`).                                                         |
+| `edge_create`       | Home, Topic | Add a `subtopic` (cycle-checked), `related` (canonicalized), or `prerequisite` (cycle-checked) edge between existing topics. |
+| `edge_delete`       | Home, Topic | Remove an existing `subtopic`, `related`, or `prerequisite` edge.                                                            |
+| `topic_note_update` | Topic       | Replace the current topic's short tutor `notes` (max 2,000 chars).                                                           |
+| `objectives_set`    | Topic       | Initialize or update the leaf topic's 3–8 objectives (`label` + one-line `pass_bar`).                                        |
+| `objective_update`  | Topic       | Update one objective's state (`'untested' \| 'limited' \| 'proficient'`) with `quote`, `rationale`, and `quickCheck?`.       |
 
 ### Objective scoring and anti-inflation rules (`src/learn/scoring.ts`)
 
 Instead of picking raw `0–100` numbers, the tutor grades explicit criteria while the server computes the score and enforces anti-inflation rules:
 
-1. **3–8 objectives per leaf topic**: Each objective has a concise `label`, a one-line `pass_bar`, and a state in `0..3`:
-   - `0` (`not shown`, worth `0`)
-   - `1` (`with help`, worth `1/3`)
-   - `2` (`unaided`, worth `2/3`)
-   - `3` (`retained`, worth `1`)
-   - Server computes leaf `score = Math.round(mean(state / 3) * 100)`.
+1. **3–8 objectives per leaf topic**: Each objective has a concise `label`, a one-line `pass_bar`, and a state in `'untested' | 'limited' | 'proficient'`:
+   - `'untested'` (worth `0`)
+   - `'limited'` (worth `1/2`)
+   - `'proficient'` (worth `1`)
+   - Server computes leaf `score = Math.round(mean(value) * 100)`.
 2. **Server-enforced `checkObjectiveUpdate` rules** (returning clear error messages to the tutor):
-   - **Leaf-only**: Only leaf topics (topics without children via `parent` edges) have objectives and leaf scores.
-   - **Quote from current user message**: Any state increase (`nextState > previousState`) requires a non-empty `quote` that appears as a case- and whitespace-insensitive substring of the user's current message.
-   - **At most one step up per objective per turn**: An objective may increase at most once per turn and by at most `+1` state (`0 → 1`, `1 → 2`, `2 → 3`), except during placement checks.
-   - **Placement check exception**: During prerequisite diagnosis (`placement = true`), an objective may jump straight to at most state `2` (`0 → 2` or `1 → 2`), never state `3`.
-   - **24-hour retention gate for state `3`**: Advancing to state `3` (`retained`) requires `unaided_at` to be recorded at least 24 hours earlier on the server clock (`now - unaided_at >= 24h`).
-   - **Decreases always allowed**: Dropping an objective's state (`nextState < previousState`) is always allowed without a step cap; dropping below state `2` clears `unaided_at`.
+   - **Leaf-only**: Only leaf topics (topics without subtopics via `subtopic` edges) have objectives and leaf scores.
+   - **Quote from current user message**: Any state increase (`nextRank > previousRank`) requires a non-empty `quote` that appears as a case- and whitespace-insensitive substring of the user's current message.
+   - **At most one step up per objective per turn**: An objective may increase at most once per turn and by at most `+1` state (`'untested' → 'limited'`, `'limited' → 'proficient'`), except during a quick check.
+   - **Quick check exception**: During a prerequisite quick check (`quickCheck = true`), an objective may jump straight from `'untested'` to `'proficient'`.
+   - **Decreases always allowed**: Dropping an objective's state (`nextRank < previousRank`) or re-confirming the current state on a review is always allowed without a step cap.
+   - **No time gate**: Reaching `'proficient'` has no server wall-clock waiting requirement; spaced retention is handled by review scheduling after an objective is `'proficient'`.
    - **Self-assessed topics**: Topics for physical or performative skills (`self_assessed = 1`) use the same structure while flagging that evidence relies on user self-report.
 
 ---
@@ -278,53 +286,54 @@ Instead of picking raw `0–100` numbers, the tutor grades explicit criteria whi
 
 When the user asks to learn a subject in Home chat or splits a topic in Topic chat:
 
-1. The tutor checks `topic_list` / `topic_search` to find relevant root categories (`Computing & Information`, `Science`, etc.) and any existing similar topics.
+1. The tutor checks `topic_list` / `topic_search` to find relevant areas (`Computing & Information`, `Science`, etc.) and any existing similar topics.
 2. When `topic_create` is called, `LearnStore` normalizes the title (`normalizeTopicTitle`: lowercase, punctuation stripped, whitespace collapsed, leading `"the"` removed, simple plurals singularized). If a topic with the same normalized title already exists, `LearnStore` returns the existing topic rather than duplicating it.
-3. New subtopics are wired to their parents via `parent` edges, cross-linked via `related` edges, and optionally linked to prerequisites via `needs` edges (both `parent` and `needs` are cycle-checked).
-4. Adding new child topics under a leaf converts that node into a parent showing `coverage` and `strength` over its descendant leaves, or expands an existing parent's leaf set — framed in chat as unlocking new subtopics rather than losing score.
+3. New subtopics are wired to their parent topics via `subtopic` edges, cross-linked via `related` edges, and optionally linked to prerequisites via `prerequisite` edges (both `subtopic` and `prerequisite` are cycle-checked).
+4. Adding new subtopics under a leaf converts that topic into a parent showing `breadth` and `depth` over its descendant leaves, or expands an existing parent's leaf set — framed in chat as unlocking new subtopics rather than losing score.
 
 ---
 
 ## 6. Review scheduling
 
-Keep scheduling small and deterministic in `src/learn/schedule.ts` — driven directly by objective state changes, with no review quotas, no background auto-turns, and no push notifications:
+Keep scheduling small and deterministic in `src/learn/schedule.ts` — driven directly by objective assessments, with no review quotas, no background auto-turns, and no push notifications:
 
-- Only **leaf topics** have `next_review_at` and `due` (`next_review_at !== null && Date.parse(next_review_at) <= now`). Parent hubs always have `next_review_at = null` and `due = false`.
-- On every `objective_update` transition `(previousState → state)` at server timestamp `now`:
-  - **Any drop (`state < previousState`)**: reset `review_streak = 0`, set `last_reviewed_at = now` and `next_review_at = now + 1 day`.
-  - **Reaching `unaided` (`state === 2` from `< 2`)**: set `last_reviewed_at = now` and `next_review_at = now + 1 day` (scheduling the 24-hour retention check for state `3`).
-  - **Reaching or confirming `retained` (`state === 3`)**:
-    - Increment `review_streak += 1` if `review_streak === 0`, if the topic was currently due (`next_review_at <= now`), or if at least 24 hours elapsed since `last_reviewed_at` (so completing several objectives in one sitting does not advance the streak multiple times).
-    - Pick the interval from `[3, 7, 14, 30]` days by `Math.min(review_streak - 1, 3)`.
-    - Set `last_reviewed_at = now` and `next_review_at = now + days`.
-  - **`with help` (`0 → 1`)**: leaves the existing schedule unchanged until an objective reaches `unaided`.
+- Every time the tutor assesses an objective (`objective_update`), its `last_tested_at` is set to the server timestamp `now` (including when re-confirming the same state on a review).
+- **Reaching `'proficient'` (`previousState !== 'proficient'` → `state === 'proficient'`)**:
+  - Sets `review_streak = 0` and schedules the first review at `next_review_at = last_tested_at + 1 day` (`REVIEW_DAYS[0]`).
+- **Passing a review of a `'proficient'` objective (`previousState === 'proficient'` → `state === 'proficient'`)**:
+  - Increments `review_streak += 1` only if the objective was due (`previousNextReviewAt <= now`) or at least 24 hours elapsed since the previous `last_tested_at` (same-sitting guard so several checks in one evening do not count as multiple passes).
+  - Picks the interval from `REVIEW_DAYS = [1, 3, 7, 14, 30]` days by `Math.min(review_streak, 4)`.
+  - Sets `next_review_at = last_tested_at + days`.
+- **Failed review or non-proficient state (`state === 'limited'` or `'untested'`)**:
+  - Resets `review_streak = 0` and clears `next_review_at = null`. `'limited'` and `'untested'` objectives are never due.
+- **Topic due status**: A leaf topic is `due` if any of its `'proficient'` objectives is due (`next_review_at <= now`), and its `nextReviewAt` is the earliest `next_review_at` among its `'proficient'` objectives. Parent topics always have `due = false` and `nextReviewAt = null`.
 - The UI renders a subtle due marker only (`TopicGraph` ring, `TopicList` dot, `TopicChat` badge).
 
 ---
 
 ## 7. Smallest launchable scope vs. later, and phased build plan
 
-| Launch (v1)                                                                     | Later (post-launch)                                   |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| v6 SQLite tables + lossless upgrade from v5 + 10 seeded root topics             | Score/objective history popover or timeline UI        |
-| Objective scoring (`0..3`), server leaf score + parent `coverage` / `strength`  | Topic rename / merge / delete UI controls             |
-| `needs` prerequisite edges + backwards diagnosis + `parent`/`needs` cycle check | Toggle to reveal `needs` prerequisite routes on graph |
-| Normalized topic index + auto-dedupe on create + similar-title search           | Import/export topic graph JSON or curated packs       |
-| `LearnService` on all 3 engines (`claude`, `codex`, `agy`) + web search         | Streaming partial tokens while tutor replies          |
-| `/mcp/learn` tools for Home and Topic chats + quote/24h server guardrails       | Per-topic model override                              |
-| Simple objective-driven review scheduling + subtle due marker                   | Safe interactive topic widgets (beyond Mermaid/GFM)   |
+| Launch (v1)                                                                                         | Later (post-launch)                                 |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| v6 SQLite tables + lossless upgrade from v5 + 10 seeded areas                                       | Score/objective history popover or timeline UI      |
+| Objective scoring (`untested`/`limited`/`proficient`), server leaf score + parent `breadth`/`depth` | Topic rename / merge / delete UI controls           |
+| `prerequisite` edges + backwards quick check diagnosis + `subtopic`/`prerequisite` cycle check      | Toggle to reveal `prerequisite` routes on graph     |
+| Normalized topic index + auto-dedupe on create + similar-title search                               | Import/export topic graph JSON or curated packs     |
+| `LearnService` on all 3 engines (`claude`, `codex`, `agy`) + web search                             | Streaming partial tokens while tutor replies        |
+| `/mcp/learn` tools for Home and Topic chats + server quote/step guardrails                          | Per-topic model override                            |
+| Objective-level spaced review scheduling (`1, 3, 7, 14, 30` days) + subtle due marker               | Safe interactive topic widgets (beyond Mermaid/GFM) |
 
 ### Phased build plan
 
-1. **Phase 1 — Schema v6, contracts, `LearnStore`, `scoring.ts`, `topic-index.ts`, and `schedule.ts`**
-   - Add `src/contracts/learn.ts`, `src/db/schema.ts` v6 + `upgrades[6]` (with 10 seeded roots), `src/learn/scoring.ts`, `src/learn/topic-index.ts`, `src/learn/schedule.ts`, `src/learn/store.ts`, and `eslint.config.js` boundary entry.
-   - _Tests_: `src/db/database.test.ts` (v5→v6 keeps existing data and seeds roots), `src/learn/scoring.test.ts` (leaf score math, parent coverage/strength, every objective rule), `src/learn/topic-index.test.ts` (normalization and similar-title search), `src/learn/schedule.test.ts` (unaided → 1d, retained → 3/7/14/30d by streak, drop → 1d), `src/learn/store.test.ts` (CRUD, multi-parent coverage/strength, cycle rejection for `parent` and `needs`, dedupe on create, objectives 3–8 and updates, turn lifecycle & reconciliation).
+1. **Phase 1 — Schema v6, contracts, `LearnStore`, `scoring.ts`, `topic-index.ts`, `schedule.ts`, and `rows.ts`**
+   - Add `src/contracts/learn.ts`, `src/db/schema.ts` v6 + `upgrades[6]` (with 10 seeded areas), pure `src/learn/scoring.ts`, pure `src/learn/topic-index.ts`, pure `src/learn/schedule.ts`, store-side `src/learn/rows.ts` and `src/learn/store.ts`, and `eslint.config.js` boundary entry.
+   - _Tests_: `src/db/database.test.ts` (v5→v6 keeps existing data and seeds areas), `src/learn/scoring.test.ts` (leaf score math, parent breadth/depth, every objective rule), `src/learn/topic-index.test.ts` (normalization and similar-title search), `src/learn/schedule.test.ts` (proficient intervals `1/3/7/14/30` days, same-sitting guard, failed review reset, topic due aggregation), `src/learn/store.test.ts` (CRUD, multi-parent breadth/depth, cycle rejection for `subtopic` and `prerequisite`, dedupe on create, objectives 3–8 and updates, turn lifecycle & reconciliation).
 2. **Phase 2 — `LearnService`, `/mcp/learn`, prompts, and `ClawAdapter` MCP isolation**
    - Add `src/learn/prompt.ts`, `src/learn/service.ts`, `src/mcp/learn-tools.ts`, `/mcp/learn` routing in `src/mcp/server.ts`, `moxy-learn-` prefix + separate `learn-mcp.json` in `src/engines/adapters/claw/`, `learnWorkspace` in `src/shared/paths.ts`, and wiring in `src/app.ts`.
 3. **Phase 3 — Web API, Snapshot, and upload retention**
    - Extend `Snapshot` in `src/contracts/api.ts`; add `src/web/learn-routes.ts`, wire in `src/web/server.ts` and `src/web/route-error.ts`; include Learn attachments in `Uploads.initialize`.
 4. **Phase 4 — Frontend wiring, `#/learn/<id>` routing, Preview parity, and end-to-end verification**
-   - Generalize `Composer` and `Conversation` with a `transport` prop; wire `Learn`, `TopicChat`, `TopicGraph`, `TopicList`, `App.tsx`, `Header`, `route.ts` (`#/learn/<id>`), `api.ts`; display parent `coverage`/`strength` and leaf `score` + objectives; move preview mocks into `web/src/preview/` and delete `web/src/lib/learn-data.ts`.
+   - Generalize `Composer` and `Conversation` with a `transport` prop; wire `Learn`, `TopicChat`, `TopicGraph`, `TopicList`, `App.tsx`, `Header`, `route.ts` (`#/learn/<id>`), `api.ts`; display parent `breadth`/`depth` and leaf `score` + objectives; move preview mocks into `web/src/preview/` and delete `web/src/lib/learn-data.ts`.
 
 ---
 
