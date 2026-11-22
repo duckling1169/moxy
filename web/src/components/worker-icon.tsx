@@ -16,12 +16,15 @@ const OLDER_ENGINE_OPACITY = [0.55, 0.35, 0.2]
 export function TaskEngines({ workers, small }: { workers: readonly Worker[]; small?: boolean }) {
   const newestFirst = [...workers].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const [newest = null, ...older] = [...new Set(newestFirst.map(worker => worker.engine))]
+  const visibleOlder = older.slice(0, OLDER_ENGINE_OPACITY.length)
   const running = (engine: string | null) =>
     workers.some(worker => worker.status === 'in_progress' && (!engine || worker.engine === engine))
   return (
-    <span className="relative isolate inline-flex flex-none">
-      {older
-        .slice(0, OLDER_ENGINE_OPACITY.length)
+    <span
+      className="relative isolate inline-flex flex-none"
+      style={visibleOlder.length > 0 ? { paddingRight: `${visibleOlder.length * 0.4}rem` } : undefined}
+    >
+      {visibleOlder
         .map((engine, index) => (
           <span
             key={engine}

@@ -6,6 +6,7 @@ import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { TopicGraph } from '@/components/topic-graph'
 import { Button } from '@/components/ui/button'
+import { PanelHeader } from '@/components/ui/panel-header'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { Segmented } from '@/components/ui/segmented'
@@ -203,17 +204,17 @@ function TopicChat({
   return (
     <>
       {topic && (
-        <header className="flex shrink-0 items-center gap-2 px-4 py-1.5">
-          <Button variant="ghost" className="shrink-0 text-xs" onClick={onBack}>
-            Back to home
-          </Button>
-          <Text as="h1" size="sm" weight="medium" className="min-w-0 truncate">
-            {topic.title}
-          </Text>
-          <Text size="xs" tone="muted" className="ml-auto shrink-0">
-            {topicScore(topic, topics)}/100
-          </Text>
-        </header>
+        <PanelHeader
+          title={topic.title}
+          as="h1"
+          onBack={onBack}
+          backLabel="Back to home"
+          trailing={
+            <Text size="xs" tone="muted" className="shrink-0 py-1 tabular-nums">
+              {topicScore(topic, topics)}/100
+            </Text>
+          }
+        />
       )}
       <Conversation entries={entries} offline={false} onError={setError} localFiles={files} emptyMessage={null}>
         {topic?.id === 'bayes' && <BayesVisualization />}

@@ -1,4 +1,4 @@
-import type { Turn, TurnStatus, Worker } from '../contracts/api.js'
+import type { Turn, TurnSender, TurnStatus, Worker } from '../contracts/api.js'
 import type { Engine } from '../contracts/engines.js'
 import type { Database } from '../db/database.js'
 import { textOrNull, turnFields } from '../db/rows.js'
@@ -51,17 +51,17 @@ export class WorkerStore {
           worker.repo?.baseCommit ?? null,
           now(),
         )
-      this.insertTurn({ workerId: worker.id, number: 1 }, worker, input)
+      this.insertTurn({ workerId: worker.id, number: 1 }, worker, { input, sender: 'moxy' })
     })
     return this.mustGet(worker.id)
   }
 
-  startTurn(workerId: string, input: string): number {
+  startTurn(workerId: string, input: string, sender: TurnSender = 'moxy'): number {
     return this.database.transaction(() => {
       const worker = this.mustGet(workerId)
       if (worker.status === 'in_progress') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
       const number = worker.turnCount + 1
-      this.insertTurn({ workerId, number }, worker, input)
+      this.insertTurn({ workerId, number }, worker, { input, sender })
       return number
     })
   }
@@ -129,12 +129,12 @@ export class WorkerStore {
     return toTurn(row)
   }
 
-  private insertTurn(ref: TurnRef, settings: Pick<Worker, 'model' | 'effort'>, input: string): void {
+  private insertTurn(ref: TurnRef, settings: Pick<Worker, 'model' | 'effort'>, turn: { input: string; sender: TurnSender }): void {
     this.database
       .prepare(
-        `INSERT INTO worker_turns (worker_id, number, model, effort, input, status, started_at) VALUES (?, ?, ?, ?, ?, 'in_progress', ?)`,
+        `INSERT INTO worker_turns (worker_id, number, model, effort, input, sender, status, started_at) VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?)`,
       )
-      .run(ref.workerId, ref.number, settings.model, settings.effort, input, now())
+      .run(ref.workerId, ref.number, settings.model, settings.effort, turn.input, turn.sender, now())
   }
 
   private endRunning(status: EndedTurnStatus, error: string | null, filter?: { workerId: string }): TurnRef[] {
@@ -182,5 +182,5 @@ function toWorker(row: Row): Worker {
 }
 
 function toTurn(row: Row): Turn {
-  return { ...turnFields(row), number: Number(row.number), input: String(row.input) }
+  return { ...turnFields(row), number: Number(row.number), input: String(row.input), sender: row.sender === 'user' ? 'user' : 'moxy' }
 }

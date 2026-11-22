@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
 import { disableNotifications, enableNotifications, notificationTestMessage, readNotificationState } from '@/lib/notifications'
@@ -75,9 +76,7 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
   const statusText = notificationStatusText(offline, state, error)
   return (
     <section aria-label="Notifications">
-      <Text as="h2" size="xs" tone="faint" weight="semibold" className="mb-1.5">
-        Notifications
-      </Text>
+      <SectionTitle className="mb-1.5">Notifications</SectionTitle>
       <Text as="p" size="xs" tone="faint">
         Get a notification when Moxy finishes a task. Notifications contain titles only.
       </Text>

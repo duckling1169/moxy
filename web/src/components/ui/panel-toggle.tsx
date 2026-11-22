@@ -20,8 +20,9 @@ export function PanelToggle({
 }) {
   return (
     <Button
-      variant="ghost"
-      className={cn('p-1.25 text-faint [&_svg]:size-4', on && 'text-muted-foreground', className)}
+      variant="icon"
+      size="icon"
+      className={cn('size-7 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-4', on && 'bg-accent text-primary', className)}
       aria-label={label}
       title={label}
       aria-pressed={on}

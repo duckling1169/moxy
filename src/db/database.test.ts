@@ -266,17 +266,17 @@ describe('Database', () => {
     const upgraded = Database.open(v3Path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
     expect(existsSync(`${v3Path}.v3.bak`)).toBe(true)
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(4)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(5)
     expect(upgraded.prepare('SELECT id, status FROM tasks ORDER BY id').all()).toEqual([
       { id: 't1', status: 'in_progress' },
       { id: 't2', status: 'completed' },
     ])
-    expect(upgraded.prepare('SELECT number, status FROM worker_turns ORDER BY number').all()).toEqual([
-      { number: 1, status: 'in_progress' },
-      { number: 2, status: 'completed' },
-      { number: 3, status: 'failed' },
-      { number: 4, status: 'cancelled' },
-      { number: 5, status: 'cancelled' },
+    expect(upgraded.prepare('SELECT number, status, sender FROM worker_turns ORDER BY number').all()).toEqual([
+      { number: 1, status: 'in_progress', sender: 'moxy' },
+      { number: 2, status: 'completed', sender: 'moxy' },
+      { number: 3, status: 'failed', sender: 'moxy' },
+      { number: 4, status: 'cancelled', sender: 'moxy' },
+      { number: 5, status: 'cancelled', sender: 'moxy' },
     ])
     expect(upgraded.prepare('SELECT id, status FROM merges ORDER BY id').all()).toEqual([
       { id: 1, status: 'in_progress' },

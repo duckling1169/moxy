@@ -102,6 +102,7 @@ export const api = {
       {
         number: 1,
         input: 'Illustrative worker; no worker is running.',
+        sender: 'moxy',
         model: 'preview',
         effort: 'medium',
         status: worker(id).status,

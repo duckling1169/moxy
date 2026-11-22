@@ -38,6 +38,7 @@ const CREATE_WORKER_TURNS = `CREATE TABLE worker_turns (
       model TEXT,
       effort TEXT,
       input TEXT NOT NULL,
+      sender TEXT NOT NULL DEFAULT 'moxy' CHECK (sender IN ('moxy', 'user')),
       output TEXT,
       status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
       error TEXT,
@@ -197,8 +198,19 @@ const UPGRADE_V3_TO_V4: readonly string[] = [
   CREATE_FOLLOW_UPS_DUE,
 ]
 
+const UPGRADE_V4_TO_V5: readonly string[] = [
+  `DROP INDEX IF EXISTS worker_turns_in_progress`,
+  `ALTER TABLE worker_turns RENAME TO worker_turns_v4`,
+  CREATE_WORKER_TURNS,
+  `INSERT INTO worker_turns (worker_id, number, model, effort, input, sender, output, status, error, started_at, ended_at)
+   SELECT worker_id, number, model, effort, input, 'moxy', output, status, error, started_at, ended_at
+   FROM worker_turns_v4`,
+  `DROP TABLE worker_turns_v4`,
+  CREATE_WORKER_TURNS_IN_PROGRESS,
+]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 4,
+  version: 5,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -224,5 +236,6 @@ export const MOXY_SCHEMA: Schema = {
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
     4: UPGRADE_V3_TO_V4,
+    5: UPGRADE_V4_TO_V5,
   },
 }

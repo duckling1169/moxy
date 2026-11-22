@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import type { Turn, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorktreeDiff } from '../contracts/api.js'
+import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorktreeDiff } from '../contracts/api.js'
 import { isEngine, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
@@ -111,13 +111,13 @@ export class Workers {
     return this.store.mustGet(id)
   }
 
-  message(id: string, text: string): Worker {
+  message(id: string, text: string, sender: TurnSender = 'moxy'): Worker {
     const message = text.trim()
     if (!message) throw new Error('message is empty')
     if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn`)
     const existing = this.store.mustGet(id)
     if (!isEngine(existing.engine)) throw new Error(`engine "${String(existing.engine)}" is no longer supported`)
-    const number = this.store.startTurn(id, message)
+    const number = this.store.startTurn(id, message, sender)
     this.runInBackground(this.store.mustGet(id), { workerId: id, number }, message)
     return this.store.mustGet(id)
   }

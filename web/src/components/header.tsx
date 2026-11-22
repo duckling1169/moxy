@@ -1,33 +1,32 @@
-import { PanelBottom, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, PanelBottom, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
 
 import type { HiddenLearnPane } from '@/components/learn'
 import { Button } from '@/components/ui/button'
 import { PanelToggle } from '@/components/ui/panel-toggle'
-import { Text } from '@/components/ui/text'
 import type { Connection } from '@/hooks/use-live-state'
 import type { Route } from '@/lib/route'
 import { cn } from '@/lib/utils'
 
 export function Header({
-  host,
   connection,
   route,
   learnPreview,
   learnHidden,
   onToggleLearn,
   onNavigate,
+  onToggleView,
   taskListOpen,
   onToggleTaskList,
   detailsOpen,
   onToggleDetails,
 }: {
-  host: string
   connection: Connection
   route: Route
   learnPreview: boolean
   learnHidden: HiddenLearnPane
   onToggleLearn: (pane: 'map' | 'chat') => void
   onNavigate: (route: Route) => void
+  onToggleView: (view: 'quota' | 'settings') => void
   taskListOpen: boolean
   onToggleTaskList: () => void
   detailsOpen: boolean
@@ -36,16 +35,15 @@ export function Header({
   const offline = connection === 'offline'
   const reconnecting = connection === 'reconnecting'
   const learning = route.kind === 'learn'
+  const onMoxy = route.kind === 'moxy' || route.kind === 'tasks' || route.kind === 'task' || route.kind === 'worker'
   const canShowDetails = route.kind === 'task' || route.kind === 'worker'
-  let hostTip = host
-  if (offline) hostTip = `${host} is offline`
-  else if (reconnecting) hostTip = `Reconnecting to ${host}`
+
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
       <Button
         variant="ghost"
-        className={cn('px-2 text-sm font-semibold', learning && 'text-muted-foreground')}
-        aria-current={!learning || undefined}
+        className={cn('px-2 text-sm', onMoxy ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
+        aria-current={onMoxy ? 'page' : undefined}
         onClick={() => onNavigate({ kind: 'moxy' })}
       >
         Moxy
@@ -53,24 +51,31 @@ export function Header({
       {learnPreview && (
         <Button
           variant="ghost"
-          className={cn('px-2 text-sm', !learning && 'text-muted-foreground')}
-          aria-current={learning || undefined}
+          className={cn('px-2 text-sm', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
+          aria-current={learning ? 'page' : undefined}
           onClick={() => onNavigate({ kind: 'learn' })}
         >
           Learn
         </Button>
       )}
-      <Text size="xs" tone="muted" className="inline-flex items-center gap-1.5 px-1" title={hostTip}>
-        {(offline || reconnecting) && (
+      {(offline || reconnecting) && (
+        <span
+          role="status"
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
+            offline ? 'bg-destructive/12 text-destructive' : 'bg-warning/12 text-warning',
+          )}
+        >
           <span
             className={cn(
-              'size-1.75 flex-none rounded-full',
+              'size-1.5 flex-none rounded-full',
               offline ? 'bg-destructive' : 'animate-pulse bg-warning motion-reduce:animate-none',
             )}
             aria-hidden="true"
           />
-        )}
-      </Text>
+          {offline ? 'Offline' : 'Reconnecting…'}
+        </span>
+      )}
       <span className="flex-1" />
       <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
         <PanelToggle
@@ -113,14 +118,15 @@ export function Header({
           <PanelRight />
         </PanelToggle>
       </div>
-      <PanelToggle
-        className="max-md:hidden"
-        label="Settings"
-        on={route.kind === 'settings'}
-        onClick={() => onNavigate({ kind: 'settings' })}
-      >
-        <SettingsIcon />
-      </PanelToggle>
+      <span className="mx-0.5 h-4 w-px bg-border max-md:hidden" aria-hidden="true" />
+      <div className="flex items-center gap-0.5 max-md:hidden">
+        <PanelToggle label="Limits" on={route.kind === 'quota'} onClick={() => onToggleView('quota')}>
+          <Gauge />
+        </PanelToggle>
+        <PanelToggle label="Settings" on={route.kind === 'settings'} onClick={() => onToggleView('settings')}>
+          <SettingsIcon />
+        </PanelToggle>
+      </div>
     </header>
   )
 }

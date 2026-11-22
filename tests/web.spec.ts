@@ -86,18 +86,18 @@ test('engine changes apply to the next turn and can switch and retry a limit fai
   await page.getByRole('menuitemradio', { name: 'Claude', exact: true }).click()
 })
 
-test('an interrupted worker keeps its status tint on hover and selection', async ({ page }) => {
+test('an interrupted worker distinguishes hover and selection while keeping its status tint', async ({ page }) => {
   test.skip(isMobile(page), 'Selection opens a separate page on mobile')
   await page.goto('/')
   const worker = page.getByRole('button', { name: 'Profile cold start' })
   const background = () => worker.evaluate(element => getComputedStyle(element).backgroundColor)
   const resting = await background()
   await worker.hover()
-  expect.soft(await background()).toBe(resting)
+  expect.soft(await background()).not.toBe(resting)
   await worker.click()
   await expect(worker).toHaveAttribute('aria-current', 'true')
   await page.getByRole('button', { name: 'Close details' }).hover()
-  expect(await background()).toBe(resting)
+  expect(await background()).not.toBe(resting)
 })
 
 test('tasks sit under In progress until the orchestrator completes them', async ({ page }) => {
@@ -220,8 +220,7 @@ test('a task opens in the inspector and leads to its workers', async ({ page }) 
   await expect(running.getByText('Run the pager tests')).toBeVisible()
   await details.getByRole('button', { name: /Pagination URL state/ }).click()
   await expect(details.getByText('is not assignable to type')).toBeVisible()
-  await details.getByRole('tab', { name: 'Changes' }).click()
-  await expect(details.getByText('no diff')).toBeVisible()
+  await expect(details.getByRole('radiogroup', { name: 'Worker detail' })).toHaveCount(0)
   if (isMobile(page)) {
     await details.getByRole('button', { name: 'Back' }).click()
     await expect(details.getByText('20 rows a page')).toBeVisible()

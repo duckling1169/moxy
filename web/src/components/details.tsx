@@ -1,15 +1,19 @@
-import { ArrowLeft, X } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Merge, Task, Worker, WorkerActivity } from '@contracts/api'
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { Elapsed } from '@/components/ui/elapsed'
+import { EmptyState } from '@/components/ui/empty-state'
+import { PanelHeader } from '@/components/ui/panel-header'
+import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
-import { clockTime, elapsed, folderName } from '@/lib/format'
+import { clockTime, folderName } from '@/lib/format'
 import type { Route } from '@/lib/route'
 import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS } from '@/lib/status'
 import { meta, rowLabel, rows, stack } from '@/lib/styles'
@@ -29,7 +33,7 @@ export type DetailsProps = {
   onError: (message: string) => void
 }
 
-export function ActivityLines({ worker, activity, className }: { worker: Worker; activity: WorkerActivity | null; className?: string }) {
+function ActivityLines({ worker, activity, className }: { worker: Worker; activity: WorkerActivity | null; className?: string }) {
   if (!activity) return null
   const step = worker.status === 'in_progress' ? activity.step : null
   const count = activity.changedFiles.length
@@ -64,11 +68,15 @@ export function modelLine(worker: Worker): string {
   return [engineName(worker.engine), worker.model, worker.effort].filter(Boolean).join(' · ')
 }
 
-export function timing(worker: Worker): string {
+function WorkerTiming({ worker }: { worker: Worker }) {
   const started = `Started ${clockTime(worker.createdAt)}`
-  if (worker.status !== 'in_progress') return started
+  if (worker.status !== 'in_progress') return <span title={worker.createdAt}>{started}</span>
   const turn = worker.turnCount > 1 ? `turn ${worker.turnCount} running` : 'running'
-  return `${started} · ${turn} ${elapsed(worker.turnStartedAt, null)}`
+  return (
+    <span title={worker.createdAt}>
+      {started} · {turn} <Elapsed from={worker.turnStartedAt} />
+    </span>
+  )
 }
 
 export function DetailsHead({
@@ -78,32 +86,30 @@ export function DetailsHead({
   onClose,
 }: { title: string; children?: ReactNode } & Pick<DetailsProps, 'onBack' | 'onClose'>) {
   return (
-    <div className="flex flex-col gap-1 border-b py-3 pr-3.5 pl-4">
-      <div className="flex items-start gap-1.5">
-        <Button variant="ghost" className="md:hidden" aria-label="Back" onClick={onBack}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <Text size="base" weight="semibold" className="min-w-0 flex-1 pt-0.75 leading-snug">
-          {title}
-        </Text>
-        <Button variant="ghost" className="max-md:hidden" aria-label="Close details" onClick={onClose}>
-          <X className="size-4" />
-        </Button>
-      </div>
+    <PanelHeader title={title} as="h2" onBack={onBack} backMobileOnly onClose={onClose} closeLabel="Close details" closeDesktopOnly>
       {children}
-    </div>
+    </PanelHeader>
   )
 }
 
-export function DetailsPlaceholder({ error, ...props }: DetailsProps & { error: string | null }) {
+export function DetailsPlaceholder({ error, onRetry, ...props }: DetailsProps & { error: string | null; onRetry?: () => void }) {
   return (
     <>
       <DetailsHead title="" {...props} />
       <div className={DETAILS_BODY}>
         {error ? (
-          <Text as="div" tone="destructive" className="whitespace-pre-wrap">
-            {error}
-          </Text>
+          <div className={stack}>
+            <Text as="div" tone="destructive" className="whitespace-pre-wrap" role="alert">
+              {error}
+            </Text>
+            {onRetry && (
+              <div>
+                <Button variant="outline" size="sm" disabled={props.offline} onClick={onRetry}>
+                  Retry
+                </Button>
+              </div>
+            )}
+          </div>
         ) : (
           <Text as="div" tone="faint">
             Loading…
@@ -115,8 +121,8 @@ export function DetailsPlaceholder({ error, ...props }: DetailsProps & { error: 
 }
 
 export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
-  const { data, error } = useFetched(signal => api.task(id, signal), [id, props.revision])
-  if (!data || data.task.id !== id) return <DetailsPlaceholder error={error} {...props} />
+  const { data, error, reload } = useFetched(signal => api.task(id, signal), [id, props.revision])
+  if (!data || data.task.id !== id) return <DetailsPlaceholder error={error} onRetry={reload} {...props} />
   const { task, workers, merges } = data
   return (
     <>
@@ -140,9 +146,9 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
         <Field label="Notes" text={task.notes} />
         <Field label="Testing" text={task.testing} />
         <div>
-          <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+          <SectionTitle as="h3" className="mb-1">
             Workers
-          </Text>
+          </SectionTitle>
           {workers.length ? (
             <div className={rows}>
               {workers.map(worker => (
@@ -150,9 +156,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
               ))}
             </div>
           ) : (
-            <Text as="div" tone="faint">
-              No workers.
-            </Text>
+            <EmptyState description="No workers." />
           )}
         </div>
         {merges.length > 0 && <Merges merges={merges} />}
@@ -168,7 +172,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
       variant="row"
       size="row"
       tone={rowTone(worker.status) ?? 'default'}
-      className="flex-col items-stretch gap-0.5"
+      className="flex-col items-stretch gap-0.5 py-2"
       title={`${worker.title} · ${STATUS_LABELS[worker.status]}`}
       onClick={onOpen}
     >
@@ -178,10 +182,11 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
         <Text size="xs" tone="faint" className="flex-none whitespace-nowrap">
           {STATUS_LABELS[worker.status]}
         </Text>
+        <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
       </span>
       <span className={cn(meta, 'pl-6')}>
         <span>{modelLine(worker)}</span>
-        <span>{timing(worker)}</span>
+        <WorkerTiming worker={worker} />
       </span>
       <ActivityLines worker={worker} activity={activity} className="pl-6" />
     </Button>
@@ -191,9 +196,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
 function Delivery({ task }: { task: Task }) {
   return (
     <div className={cn(stack, 'rounded-md border bg-background px-3 py-2.5')}>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
-        How to try it
-      </Text>
+      <SectionTitle as="h3">How to try it</SectionTitle>
       <Markdown text={task.howToTry ?? ''} />
       {(task.revision || task.supersededBy) && (
         <div className={meta}>
@@ -211,19 +214,25 @@ function Delivery({ task }: { task: Task }) {
   )
 }
 
+function mergeTone(status: Merge['status']): 'destructive' | 'faint' | 'default' {
+  if (status === 'failed') return 'destructive'
+  if (status === 'cancelled') return 'faint'
+  return 'default'
+}
+
 function Merges({ merges }: { merges: Merge[] }) {
   return (
     <div>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="h3" className="mb-1">
         Merges
-      </Text>
+      </SectionTitle>
       <div className={cn(stack, 'text-xs')}>
         {[...merges].reverse().map(merge => (
           <div key={merge.id} className="flex items-baseline gap-2">
             <Text size="xs" tone="faint" className="flex-none tabular-nums">
               {clockTime(merge.startedAt)}
             </Text>
-            <Text size="xs" tone={merge.status === 'failed' || merge.status === 'cancelled' ? 'destructive' : 'default'}>
+            <Text size="xs" tone={mergeTone(merge.status)}>
               {mergeText(merge)}
             </Text>
           </div>
@@ -252,9 +261,9 @@ function Field({ label, text }: { label: string; text: string }) {
   if (!text.trim()) return null
   return (
     <div>
-      <Text as="div" size="2xs" tone="faint" weight="semibold" className="mb-1">
+      <SectionTitle as="h3" className="mb-1">
         {label}
-      </Text>
+      </SectionTitle>
       <Markdown text={text} />
     </div>
   )

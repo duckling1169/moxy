@@ -1,5 +1,5 @@
-import { Check, CircleAlert, Copy, RotateCw } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
@@ -7,17 +7,19 @@ import { LocalMessageAttachment, MessageAttachments } from '@/components/attachm
 import { engineName } from '@/components/engine-icon'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Elapsed } from '@/components/ui/elapsed'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
 import { api } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
-import { clockTime, elapsed } from '@/lib/format'
+import { clockTime } from '@/lib/format'
 import { readingColumn, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const MOXY_MESSAGE = 'group/turn flex min-w-0 flex-col gap-1'
-const USER_BUBBLE = 'max-w-4/5 self-end rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-5/6'
-const AFTER_USER = '-mt-4 flex items-center gap-2.5 self-end text-xs'
+const USER_BUBBLE = 'max-w-4/5 rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-5/6'
+const AFTER_USER = 'flex flex-wrap items-center justify-end gap-2 text-xs'
 
 type UserEntry = Extract<Message, { role: 'user' }>
 type Retry = (turnId: number, settings?: ModelChoice) => void
@@ -97,6 +99,7 @@ export function Conversation({
                 key={`moxy-${turn.id}`}
                 turn={turn}
                 offline={offline}
+                onError={onError}
                 onRetry={settings => void act(() => api.retry(turn.id, settings))}
               />
             )
@@ -139,45 +142,39 @@ function UserMessage({
   onSendNow: () => void
   localFiles?: File[]
 }) {
-  const bubble = (
-    <div
-      className={cn(USER_BUBBLE, failed && 'min-w-0 max-w-none max-md:max-w-none')}
-      data-testid="user-message"
-      title={clockTime(entry.at)}
-    >
-      {entry.attachments?.length ? (
-        <div className="flex flex-col gap-2">
-          {entry.text && <div>{entry.text}</div>}
-          <MessageAttachments files={entry.attachments} />
-        </div>
-      ) : (
-        entry.text
-      )}
-      {localFiles?.map((file, index) => (
-        <LocalMessageAttachment key={index} file={file} />
-      ))}
-    </div>
-  )
+  const hasAttachments = Boolean(entry.attachments?.length || localFiles?.length)
   return (
-    <>
-      {failed ? (
-        <div className="flex max-w-5/6 items-center gap-1.5 self-end" data-testid="failed-message">
-          {bubble}
+    <div className="group/user flex flex-col items-end gap-1" data-testid={failed ? 'failed-message' : undefined}>
+      <div className={cn(USER_BUBBLE, failed && 'min-w-0 max-w-none max-md:max-w-none')} data-testid="user-message">
+        {hasAttachments ? (
+          <div className="flex flex-col gap-2">
+            {entry.text && <div>{entry.text}</div>}
+            {entry.attachments && entry.attachments.length > 0 && <MessageAttachments files={entry.attachments} />}
+            {localFiles?.map((file, index) => (
+              <LocalMessageAttachment key={index} file={file} />
+            ))}
+          </div>
+        ) : (
+          entry.text
+        )}
+      </div>
+      {failed && (
+        <div className={cn(AFTER_USER, 'text-destructive')}>
+          <span className="inline-flex items-center gap-1">
+            <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{failed.error ?? 'Moxy could not reply'}</span>
+          </span>
           <Button
-            variant="ghost"
-            size="icon"
-            className="group/mark flex-none rounded-full text-destructive hover:bg-destructive/5 [&_svg]:size-4.5"
+            variant="link"
+            size="inline"
+            className="text-destructive max-md:min-h-8"
             aria-label="Failed. Retry"
-            title={`Failed: ${failed.error ?? 'Moxy could not reply'}. Click to retry.`}
             disabled={offline}
             onClick={() => onRetry(failed.id)}
           >
-            <CircleAlert className="block group-hover/mark:hidden group-focus-visible/mark:hidden" />
-            <RotateCw className="hidden group-hover/mark:block group-focus-visible/mark:block" />
+            Retry
           </Button>
         </div>
-      ) : (
-        bubble
       )}
       {failed?.recovery && (
         <div className={AFTER_USER}>
@@ -200,11 +197,32 @@ function UserMessage({
           </Button>
         </div>
       )}
-    </>
+      {!failed && !queued && (
+        <Text
+          as="time"
+          size="2xs"
+          tone="faint"
+          dateTime={entry.at}
+          className="opacity-0 transition-opacity group-focus-within/user:opacity-100 group-hover/user:opacity-100 max-md:opacity-100"
+        >
+          {clockTime(entry.at)}
+        </Text>
+      )}
+    </div>
   )
 }
 
-function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline: boolean; onRetry: (settings?: ModelChoice) => void }) {
+function MoxyTurn({
+  turn,
+  offline,
+  onError,
+  onRetry,
+}: {
+  turn: OrchestratorTurn
+  offline: boolean
+  onError: (message: string) => void
+  onRetry: (settings?: ModelChoice) => void
+}) {
   if (turn.status === 'in_progress') return <Working turn={turn} />
   if (turn.status === 'failed')
     return (
@@ -221,9 +239,9 @@ function MoxyTurn({ turn, offline, onRetry }: { turn: OrchestratorTurn; offline:
   if (!turn.output) return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   return (
     <div className={MOXY_MESSAGE} data-testid="moxy-message">
-      <Markdown text={turn.output} />
+      <Markdown text={turn.output} onError={onError} />
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
-      <Byline turn={turn} text={turn.output} />
+      <Byline turn={turn} text={turn.output} onError={onError} />
     </div>
   )
 }
@@ -258,42 +276,25 @@ function TurnRecovery({ recovery, offline, onRetry }: { recovery: Recovery; offl
 }
 
 function Working({ turn }: { turn: OrchestratorTurn }) {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const timer = setInterval(() => tick(value => value + 1), 1000)
-    return () => clearInterval(timer)
-  }, [])
   return (
     <div className={working} role="status">
       <WorkerIcon engine={turn.engine} running small />
-      <span>Moxy is working · {elapsed(turn.startedAt, null)}</span>
+      <span>
+        Moxy is working · <Elapsed from={turn.startedAt} />
+      </span>
     </div>
   )
 }
 
-function Byline({ turn, text }: { turn: OrchestratorTurn; text: string }) {
-  const [copied, setCopied] = useState(false)
+function Byline({ turn, text, onError }: { turn: OrchestratorTurn; text: string; onError: (message: string) => void }) {
   const model = [turn.model ?? engineName(turn.engine), turn.effort].filter(Boolean).join(' ')
   return (
-    <div className="flex min-h-5.5 items-center gap-1.5 text-xs text-faint opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 max-md:opacity-100">
+    <div className="flex min-h-6 items-center gap-1.5 text-xs text-faint opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 max-md:opacity-100">
       <WorkerIcon engine={turn.engine} small />
       <span>
         {model} · {clockTime(turn.endedAt ?? turn.startedAt)}
       </span>
-      <Button
-        variant="icon"
-        size="icon"
-        aria-label="Copy response"
-        title="Copy"
-        onClick={() =>
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1200)
-          })
-        }
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </Button>
+      <CopyButton text={text} label="Copy response" onError={onError} />
     </div>
   )
 }

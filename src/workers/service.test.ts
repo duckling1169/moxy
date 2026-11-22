@@ -199,9 +199,12 @@ describe('Workers', () => {
 
     adapter.answer(sessionName(worker.id), { output: 'Started.', nativeSessionId: 'native-1' })
     await workers.settled(worker.id)
-    expect(workers.message(worker.id, 'Continue')).toMatchObject({ status: 'in_progress', turnCount: 2 })
+    expect(workers.message(worker.id, 'Continue', 'user')).toMatchObject({ status: 'in_progress', turnCount: 2 })
     await adapter.turnStarted(sessionName(worker.id))
     expect(adapter.records[1]?.resumeSessionId).toBe('native-1')
+    adapter.answer(sessionName(worker.id), { output: 'Continued.' })
+    await workers.settled(worker.id)
+    expect((await workers.result(worker.id)).turns.map(turn => turn.sender)).toEqual(['moxy', 'user'])
   })
 
   it('stops a running turn and keeps it cancelled', async () => {

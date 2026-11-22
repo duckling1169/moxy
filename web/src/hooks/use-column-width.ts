@@ -1,11 +1,26 @@
 import { useStoredState } from '@/hooks/use-stored-state'
+import { clampPaneSize } from '@/lib/pane-layout'
 
-export type ColumnWidth = ReturnType<typeof useColumnWidth>
+export type ColumnWidth = {
+  width: number
+  min: number
+  max: number
+  setWidth: (value: number) => void
+}
 
-export function useColumnWidth(key: string, { initial, min, max }: { initial: number; min: number; max: number }) {
-  const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)))
-  const [width, setWidth] = useStoredState(key.startsWith('preview:') ? key : `width:${key}`, stored =>
-    Number(stored) ? clamp(Number(stored)) : initial,
+export function useColumnWidth(
+  key: string,
+  { initial, min, max, availableMax }: { initial: number; min: number; max: number; availableMax?: number },
+): ColumnWidth {
+  const effectiveMax = availableMax === undefined ? max : Math.max(min, Math.min(max, Math.floor(availableMax)))
+  const [storedWidth, setStoredWidth] = useStoredState(key.startsWith('preview:') ? key : `width:${key}`, stored =>
+    Number(stored) ? clampPaneSize(Number(stored), { min, max }) : initial,
   )
-  return { width, setWidth: (value: number) => setWidth(clamp(value)), min, max }
+  const width = clampPaneSize(storedWidth, { min, max: effectiveMax })
+  return {
+    width,
+    min,
+    max: effectiveMax,
+    setWidth: (value: number) => setStoredWidth(clampPaneSize(value, { min, max: effectiveMax })),
+  }
 }

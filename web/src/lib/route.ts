@@ -1,5 +1,6 @@
 export type Route =
   | { kind: 'moxy' }
+  | { kind: 'tasks' }
   | { kind: 'learn' }
   | { kind: 'task'; id: string }
   | { kind: 'worker'; id: string }
@@ -20,7 +21,7 @@ function decodeId(raw: string): string | null {
 function parseHashRoute(segments: readonly string[], learnEnabled: boolean): Route | null {
   if (segments.length === 1) {
     const [segment] = segments
-    if (segment === 'moxy' || segment === 'quota' || segment === 'settings') return { kind: segment }
+    if (segment === 'moxy' || segment === 'tasks' || segment === 'quota' || segment === 'settings') return { kind: segment }
     if (segment === 'learn' && learnEnabled) return { kind: 'learn' }
     return null
   }
@@ -50,6 +51,8 @@ export function formatRoute(route: Route): string {
   switch (route.kind) {
     case 'moxy':
       return '#/moxy'
+    case 'tasks':
+      return '#/tasks'
     case 'learn':
       return '#/learn'
     case 'task':
