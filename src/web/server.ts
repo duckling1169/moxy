@@ -198,7 +198,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       case 'GET activity':
         return workers.activity(id)
       case 'POST message':
-        return workers.message(id, (await body(req, WorkerMessageBody)).text)
+        return workers.message(id, (await body(req, WorkerMessageBody)).text, 'user')
       case 'POST stop':
         return workers.stop(id)
       default:

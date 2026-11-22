@@ -33,7 +33,7 @@ export type DetailsProps = {
   onError: (message: string) => void
 }
 
-export function ActivityLines({ worker, activity, className }: { worker: Worker; activity: WorkerActivity | null; className?: string }) {
+function ActivityLines({ worker, activity, className }: { worker: Worker; activity: WorkerActivity | null; className?: string }) {
   if (!activity) return null
   const step = worker.status === 'in_progress' ? activity.step : null
   const count = activity.changedFiles.length
@@ -68,7 +68,7 @@ export function modelLine(worker: Worker): string {
   return [engineName(worker.engine), worker.model, worker.effort].filter(Boolean).join(' · ')
 }
 
-export function WorkerTiming({ worker }: { worker: Worker }) {
+function WorkerTiming({ worker }: { worker: Worker }) {
   const started = `Started ${clockTime(worker.createdAt)}`
   if (worker.status !== 'in_progress') return <span title={worker.createdAt}>{started}</span>
   const turn = worker.turnCount > 1 ? `turn ${worker.turnCount} running` : 'running'

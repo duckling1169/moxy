@@ -72,7 +72,9 @@ export type TurnFields = {
   endedAt: string | null
 }
 
-export type Turn = TurnFields & { number: number; input: string }
+export type TurnSender = 'moxy' | 'user'
+
+export type Turn = TurnFields & { number: number; input: string; sender: TurnSender }
 
 export type FileChange = {
   path: string
