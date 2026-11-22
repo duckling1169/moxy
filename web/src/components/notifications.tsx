@@ -20,7 +20,7 @@ function notificationStatusText(offline: boolean, state: NotificationState | nul
     case 'on':
       return 'Notifications are enabled on this device.'
     case 'renew':
-      return 'Moxy’s notification key changed. Enable notifications again to renew this device.'
+      return "Moxy's notification key changed. Enable notifications again to renew this device."
     case 'off':
       return 'Notifications are off on this device.'
   }

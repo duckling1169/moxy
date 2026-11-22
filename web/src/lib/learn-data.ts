@@ -74,7 +74,7 @@ export const initialTopics: Topic[] = [
   topic('matrices', 'Matrices', { score: 71, parents: ['linear-algebra'] }),
   topic('eigenvalues', 'Eigenvalues', { score: 39, parents: ['linear-algebra'], due: true }),
   topic('probability', 'Probability', { parents: ['math'] }),
-  topic('bayes', 'Bayes’ theorem', {
+  topic('bayes', "Bayes' theorem", {
     score: 57,
     parents: ['probability'],
     due: true,

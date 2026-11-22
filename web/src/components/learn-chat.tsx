@@ -40,7 +40,7 @@ export function TopicChat({
     }
     setFiles(current => ({ ...current, [id]: attached }))
     const reply = sampleReply(
-      topic ? `Let’s explore ${topic.title}. What would you predict in a small example, and why?` : onCreate(text),
+      topic ? `Let's explore ${topic.title}. What would you predict in a small example, and why?` : onCreate(text),
       id,
       orchestrator,
     )
