@@ -7,7 +7,7 @@ import { listenOnLoopback, readJsonBody, sendJson } from '../../../shared/http.j
 import { temporaryHome } from '../../../testing/harness.js'
 import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../adapter.js'
 import type { SessionOptions } from '../adapter.js'
-import { ClawAdapter, ORCHESTRATOR_SESSION_PREFIX } from './adapter.js'
+import { ClawAdapter, LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX } from './adapter.js'
 import { ClawClient } from './client.js'
 import type { ClawEvent, ClawSendResult, ClawStatus, StartSessionOptions } from './client.js'
 
@@ -215,5 +215,34 @@ describe('ClawAdapter', () => {
     await s2.cancel()
     gate.resolve({ output: '', error: 'stopped' })
     expect(await pending).toMatchObject({ stopReason: 'cancelled', error: 'stopped' })
+  })
+
+  it('isolates Learn sessions with moxy-learn- prefix and a separate learn-mcp.json without clobbering orchestrator-mcp.json', async () => {
+    const { state, configPath, adapter } = await mockClawServer()
+    const learnConfigPath = join(configPath, '..', 'learn-mcp.json')
+    const learnMcp = { url: 'http://127.0.0.1:18797/mcp/learn/topic/science', token: 'learn-secret' }
+
+    const orchSession = await adapter.newSession(sessionOptions({ sessionKey: '1' }))
+    const learnSession = await adapter.newSession(
+      sessionOptions({
+        mcp: learnMcp,
+        sessionKey: `${LEARN_SESSION_PREFIX}7`,
+        allowedTools: ['mcp__moxy', 'WebSearch', 'WebFetch', 'Read'],
+      }),
+    )
+    await orchSession.close()
+    await learnSession.close()
+
+    expect(state.starts[0]?.name).toMatch(new RegExp(`^${ORCHESTRATOR_SESSION_PREFIX}1-`))
+    expect(state.starts[0]?.mcpConfig).toBe(configPath)
+    expect(state.starts[1]?.name).toMatch(new RegExp(`^${LEARN_SESSION_PREFIX}7-`))
+    expect(state.starts[1]?.mcpConfig).toBe(learnConfigPath)
+
+    expect(JSON.parse(await readFile(configPath, 'utf8'))).toEqual({
+      mcpServers: { moxy: { type: 'http', url: mcp.url, headers: { Authorization: 'Bearer secret' } } },
+    })
+    expect(JSON.parse(await readFile(learnConfigPath, 'utf8'))).toEqual({
+      mcpServers: { moxy: { type: 'http', url: learnMcp.url, headers: { Authorization: 'Bearer learn-secret' } } },
+    })
   })
 })

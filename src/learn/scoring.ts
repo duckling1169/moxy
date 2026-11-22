@@ -113,6 +113,32 @@ export function quoteMatchesMessage(quote: string, userMessage: string): boolean
   return normalizeForMatch(userMessage).includes(normalizedQuote)
 }
 
+export function checkQuickCheckScope(input: {
+  chatTopicId: string | null
+  objectiveTopicId: string
+  prerequisitesByTopic: ReadonlyMap<string, readonly string[]>
+}): ObjectiveUpdateVerdict {
+  if (input.chatTopicId === null) {
+    return {
+      ok: false,
+      error: 'quickCheck=true is not allowed in Home chat; direct the user to open the target topic chat to run a quick check.',
+    }
+  }
+  if (input.objectiveTopicId === input.chatTopicId) {
+    return {
+      ok: false,
+      error: 'quickCheck=true is only allowed for prerequisite topics reachable from this chat topic, never for the chat topic itself.',
+    }
+  }
+  if (!reachesTopic(input.prerequisitesByTopic, input.chatTopicId, input.objectiveTopicId)) {
+    return {
+      ok: false,
+      error: `quickCheck=true requires topic "${input.objectiveTopicId}" to be reachable from "${input.chatTopicId}" through prerequisite links; link it with edge_create(kind="prerequisite") first.`,
+    }
+  }
+  return { ok: true }
+}
+
 export function checkObjectiveUpdate(input: ObjectiveUpdateCheck): ObjectiveUpdateVerdict {
   if (input.isLeaf === false) {
     return { ok: false, error: 'Only leaf topics have objectives; parent topics derive breadth and depth from descendant leaves.' }

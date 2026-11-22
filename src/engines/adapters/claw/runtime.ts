@@ -32,6 +32,7 @@ export function clawPaths(home: string) {
     token: join(home, 'claw-token'),
     log: join(home, 'logs', 'claw.log'),
     mcpConfig: join(home, 'orchestrator-mcp.json'),
+    learnMcpConfig: join(home, 'learn-mcp.json'),
   }
 }
 
@@ -40,7 +41,7 @@ export async function startClawRuntime(options: ClawRuntimeOptions): Promise<Cla
   await mkdir(dirname(paths.log), { recursive: true })
   const port = options.port ?? DEFAULT_CLAW_PORT
   const client = new ClawClient(`http://127.0.0.1:${port}`, await loadOrCreateToken(paths.token))
-  const adapter = new ClawAdapter(client, paths.mcpConfig)
+  const adapter = new ClawAdapter(client, paths.mcpConfig, paths.learnMcpConfig)
   const claw = new ClawProcess({
     client,
     cliPath: options.cliPath ?? (await installedClawCli()),

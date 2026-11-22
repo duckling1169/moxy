@@ -117,6 +117,11 @@ export class LearnStore {
     return Rows.queryObjectives(this.database, topicId, this.clock())
   }
 
+  getObjective(objectiveId: number): Learn.LearnObjective | null {
+    const row = this.sql('SELECT * FROM learn_objectives WHERE id = ?').get(objectiveId) as Row | undefined
+    return row ? Rows.toObjective(row, this.clock()) : null
+  }
+
   objectiveEvents(topicId: string, limit?: number): Learn.LearnObjectiveEvent[] {
     this.mustGetTopicRow(topicId)
     const allSql = 'SELECT * FROM learn_objective_events WHERE topic_id = ? ORDER BY id'

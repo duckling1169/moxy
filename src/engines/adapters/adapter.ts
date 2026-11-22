@@ -52,3 +52,5 @@ export interface EngineAdapters {
 }
 
 export const ORCHESTRATOR_DISALLOWED_TOOLS = ['Agent', 'Task']
+export const LEARN_ALLOWED_TOOLS = ['WebSearch', 'WebFetch', 'Read']
+export const LEARN_DISALLOWED_TOOLS = [...ORCHESTRATOR_DISALLOWED_TOOLS, 'Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']

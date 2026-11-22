@@ -6,11 +6,12 @@ import { Database } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
 import type { EngineAdapters } from './engines/adapters/adapter.js'
 import { canRunOrchestrator, ORCHESTRATOR_SESSION_PREFIX, startEngineAdapters } from './engines/adapters/registry.js'
-import { CliLimitReaders } from './engines/limits/readers.js'
-import type { LimitReaders } from './engines/limits/readers.js'
+import { CliLimitReaders, type LimitReaders } from './engines/limits/readers.js'
 import { Limits } from './engines/limits/service.js'
 import { ModelCatalog } from './engines/models.js'
 import { isEngineInstalled } from './engines/specs.js'
+import { LearnService } from './learn/service.js'
+import { LearnStore } from './learn/store.js'
 import { DEFAULT_MCP_PORT, startMcpServer } from './mcp/server.js'
 import { ConversationHistory } from './memory/history.js'
 import { Memory } from './memory/memory.js'
@@ -22,8 +23,7 @@ import { orchestratorPrompt } from './orchestrator/prompt.js'
 import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
 import { KeepAwake } from './platform/keep-awake.js'
-import { PushNotifier } from './platform/push.js'
-import type { PushSender } from './platform/push.js'
+import { PushNotifier, type PushSender } from './platform/push.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
 import { knownRepos } from './repos/known.js'
@@ -32,10 +32,8 @@ import { Worktrees } from './repos/worktrees.js'
 import { loadConfig } from './shared/config.js'
 import { errorText } from './shared/errors.js'
 import { loadOrCreateToken } from './shared/files.js'
-import { fileLog } from './shared/log.js'
-import type { Log } from './shared/log.js'
-import { moxyPaths } from './shared/paths.js'
-import type { MoxyPaths } from './shared/paths.js'
+import { fileLog, type Log } from './shared/log.js'
+import { moxyPaths, type MoxyPaths } from './shared/paths.js'
 import { Settings } from './shared/settings.js'
 import { MOXY_VERSION } from './shared/version.js'
 import { Tasks } from './tasks/service.js'
@@ -71,6 +69,7 @@ export type Moxy = {
   database: Database
   workers: Workers
   tasks: Tasks
+  learn: LearnService
   orchestrator: Orchestrator
   conversation: ConversationStore
   loop: OrchestratorLoop
@@ -143,32 +142,55 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       workers,
       worktrees,
       merger: new Merger(),
-      onCompleted: task => {
+      onCompleted: task =>
         void push
           .ready(task)
-          .then(report => {
-            if (report.failed) log(`push: ${report.failed} of ${report.attempted} notifications failed`)
-          })
-          .catch((error: unknown) => log(`push failed: ${errorText(error)}`))
-      },
+          .then(r => (r.failed ? log(`push: ${r.failed} of ${r.attempted} notifications failed`) : undefined))
+          .catch((error: unknown) => log(`push failed: ${errorText(error)}`)),
     })
+
+    const mcpToken = await loadOrCreateToken(paths.mcpToken)
+    const timeoutMs = options.orchestratorTimeoutMs ?? ORCHESTRATOR_TURN_TIMEOUT_MS
+    const available = options.orchestratorAvailable ?? canRunOrchestrator
+    const recordTurnEnd = (label: string, turn: { id: number; engine: Engine; status: string; error: string | null }) => {
+      limits.afterTurn(turn.engine)
+      log(`${label} turn ${turn.id} ${turn.status}${turn.error ? `: ${turn.error}` : ''}`)
+    }
+    let mcpPort = options.mcpPort ?? DEFAULT_MCP_PORT
+    await mkdir(paths.learnWorkspace, { recursive: true })
+    const learn = new LearnService({
+      store: new LearnStore(database),
+      adapters: adaptersProxy,
+      mcp: () => ({ url: `http://127.0.0.1:${mcpPort}/mcp/learn`, token: mcpToken }),
+      cwd: paths.learnWorkspace,
+      modelChoice: () => orchestrator.state(),
+      configureModel: choice => orchestrator.configure(choice),
+      timeoutMs,
+      log,
+      limits: () => limits.snapshot(),
+      available,
+      onTurnEnded: turn => recordTurnEnd('learn', turn),
+    })
+    undo.push(() => learn.close())
 
     const reconcile = async (runtime: EngineAdapters) => {
       activeAdapters = runtime
-      const interruptedOrchestrator = conversation.interruptRunningTurn('Moxy restarted during this turn')
-      if (interruptedOrchestrator)
-        log(`marked orchestrator turn ${interruptedOrchestrator.id} interrupted; its messages will be delivered again`)
+      const interrupted = conversation.interruptRunningTurn('Moxy restarted during this turn')
+      if (interrupted) log(`marked orchestrator turn ${interrupted.id} interrupted; its messages will be delivered again`)
       await runtime.reconcileSessions(ORCHESTRATOR_SESSION_PREFIX)
       for (const merge of tasks.reconcile()) log(`merge of ${merge.branch} into ${merge.repoRoot} was interrupted`)
-      const { interruptedTurns, orphanedSessions } = await workers.reconcile()
-      if (interruptedTurns.length) log(`marked ${interruptedTurns.length} interrupted worker turn(s)`)
-      if (orphanedSessions.length) log(`stopped ${orphanedSessions.length} session(s) with no running worker turn`)
+      for (const [kind, r] of [
+        ['worker', await workers.reconcile()],
+        ['learn', await learn.reconcile()],
+      ] as const) {
+        if (r.interruptedTurns.length) log(`marked ${r.interruptedTurns.length} interrupted ${kind} turn(s)`)
+        if (r.orphanedSessions.length) log(`stopped ${r.orphanedSessions.length} ${kind} session(s) with no running turn`)
+      }
     }
 
     if (options.adapters) {
-      const provided = options.adapters
-      await reconcile(provided)
-      undo.push(() => provided.stop())
+      await reconcile(options.adapters)
+      undo.push(() => options.adapters?.stop())
     } else {
       const runtime = await startEngineAdapters({
         home: paths.home,
@@ -181,13 +203,14 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       undo.push(() => runtime.stop())
     }
 
-    const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const mcp = await startMcpServer({
       tools: { workers, tasks, limits, models, followUps, memory, notes, history },
+      learn,
       token: mcpToken,
-      port: options.mcpPort ?? DEFAULT_MCP_PORT,
+      port: mcpPort,
       version: MOXY_VERSION,
     })
+    mcpPort = mcp.port
     undo.push(() => mcp.close())
 
     const workspace = options.workspace ?? paths.orchestratorWorkspace
@@ -199,23 +222,17 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       cwd: workspace,
       systemPrompt: async engine =>
         orchestratorPrompt({ machine: hostname(), engine, repoFolders: config.repoFolders, repos: await knownRepos(config.repoFolders) }),
-      timeoutMs: options.orchestratorTimeoutMs ?? ORCHESTRATOR_TURN_TIMEOUT_MS,
+      timeoutMs,
       log,
       seed: turnId =>
         handoffContext(
           { tasks: tasks.list(), conversation: conversation.conversation(), memory: memory.read(), notes: notes.list() },
           turnId,
         ),
-      instructions: () => {
-        const instructions = memory.read().instructions
-        return instructions ? `[User standing instructions]\n${instructions}` : ''
-      },
+      instructions: () => (memory.read().instructions ? `[User standing instructions]\n${memory.read().instructions}` : ''),
       limits: () => limits.snapshot(),
-      available: options.orchestratorAvailable ?? canRunOrchestrator,
-      onTurnEnded: turn => {
-        limits.afterTurn(turn.engine)
-        log(`orchestrator turn ${turn.id} ${turn.status}${turn.error ? `: ${turn.error}` : ''}`)
-      },
+      available,
+      onTurnEnded: turn => recordTurnEnd('orchestrator', turn),
     })
     loop = activeLoop
     undo.push(() => activeLoop.close())
@@ -247,7 +264,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
 
     const keepAwake = options.keepAwake ?? new KeepAwake({ log })
     const workRunning = database.prepare(
-      `SELECT EXISTS (SELECT 1 FROM worker_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM orchestrator_turns WHERE status = 'in_progress') AS running`,
+      `SELECT EXISTS (SELECT 1 FROM worker_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM orchestrator_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM learn_turns WHERE status = 'in_progress') AS running`,
     )
     const stopFollowingWork = database.onChange(() => keepAwake.set(Number(workRunning.get()?.running) === 1))
 
@@ -264,10 +281,11 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         const pushClosed = push.close()
         const webClosed = web.close()
         const orchestratorClosed = activeLoop.close().catch((error: unknown) => log(`orchestrator stop failed: ${errorText(error)}`))
+        const learnClosed = learn.close().catch((error: unknown) => log(`learn stop failed: ${errorText(error)}`))
         workers.interruptAll()
         const mcpClosed = mcp.close()
         await adaptersProxy.stop()
-        await Promise.all([webClosed, orchestratorClosed, mcpClosed, workers.idle(), limitsClosed, pushClosed])
+        await Promise.all([webClosed, orchestratorClosed, learnClosed, mcpClosed, workers.idle(), limitsClosed, pushClosed])
         database.close()
       })().finally(markStopped))
     return {
@@ -275,6 +293,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       database,
       workers,
       tasks,
+      learn,
       orchestrator,
       conversation,
       loop: activeLoop,

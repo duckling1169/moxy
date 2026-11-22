@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { dirname, join } from 'node:path'
 
 import type { WorkerStep } from '../../../contracts/api.js'
 import { engineSpec } from '../../../contracts/engines.js'
@@ -12,6 +13,7 @@ import { replyText } from './client.js'
 import type { ClawEngine, ClawSessions } from './client.js'
 
 export const ORCHESTRATOR_SESSION_PREFIX = 'moxy-orchestrator-'
+export const LEARN_SESSION_PREFIX = 'moxy-learn-'
 const WORKER_SESSION_PREFIX = 'moxy-w-'
 
 const CLAW_ENGINES: Partial<Record<Engine, ClawEngine>> = {
@@ -19,10 +21,15 @@ const CLAW_ENGINES: Partial<Record<Engine, ClawEngine>> = {
 }
 
 export class ClawAdapter implements Adapter {
+  private readonly learnMcpConfigPath: string
+
   constructor(
     private readonly claw: ClawSessions,
     private readonly mcpConfigPath: string,
-  ) {}
+    learnMcpConfigPath?: string,
+  ) {
+    this.learnMcpConfigPath = learnMcpConfigPath ?? join(dirname(mcpConfigPath), 'learn-mcp.json')
+  }
 
   newSession(options: SessionOptions): Promise<AdapterSession> {
     return this.open(null, options)
@@ -49,8 +56,10 @@ export class ClawAdapter implements Adapter {
     const spec = engineSpec(options.engine)
     const clawEngine = CLAW_ENGINES[options.engine]
     if (!clawEngine) throw new Error(`${spec.name} does not use the Claw adapter`)
-    const name = sessionNameFor(options.sessionKey)
-    if (options.mcp) await writeFileAtomic(this.mcpConfigPath, mcpConfig(options.mcp), 0o600)
+    const isLearn = isLearnMcp(options.mcp) || Boolean(options.sessionKey?.startsWith(LEARN_SESSION_PREFIX))
+    const name = sessionNameFor(options.sessionKey, isLearn)
+    const configPath = isLearn ? this.learnMcpConfigPath : this.mcpConfigPath
+    if (options.mcp) await writeFileAtomic(configPath, mcpConfig(options.mcp), 0o600)
     await this.claw.startSession({
       name,
       cwd: options.cwd,
@@ -59,7 +68,7 @@ export class ClawAdapter implements Adapter {
       ...(options.model ? { model: options.model } : {}),
       ...(options.effort ? { effort: options.effort } : {}),
       ...(nativeSessionId ? { resumeSessionId: nativeSessionId } : {}),
-      ...(options.mcp ? { mcpConfig: this.mcpConfigPath } : {}),
+      ...(options.mcp ? { mcpConfig: configPath } : {}),
       ...(options.allowedTools?.length ? { allowedTools: [...options.allowedTools] } : {}),
       ...(options.disallowedTools?.length ? { disallowedTools: [...options.disallowedTools] } : {}),
       ...(options.systemPrompt ? { appendSystemPrompt: options.systemPrompt } : {}),
@@ -143,10 +152,22 @@ class ClawAdapterSession implements AdapterSession {
   }
 }
 
-function sessionNameFor(sessionKey?: string): string {
+function sessionNameFor(sessionKey?: string, isLearn = false): string {
   if (sessionKey?.startsWith(WORKER_SESSION_PREFIX)) return sessionKey
-  const key = sessionKey?.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
-  return `${ORCHESTRATOR_SESSION_PREFIX}${key ? `${key}-` : ''}${randomUUID()}`
+  const prefix = isLearn || sessionKey?.startsWith(LEARN_SESSION_PREFIX) ? LEARN_SESSION_PREFIX : ORCHESTRATOR_SESSION_PREFIX
+  const raw = sessionKey?.startsWith(prefix) ? sessionKey.slice(prefix.length) : sessionKey
+  const key = raw?.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+  return `${prefix}${key ? `${key}-` : ''}${randomUUID()}`
+}
+
+function isLearnMcp(mcp?: McpEndpoint): boolean {
+  if (!mcp) return false
+  try {
+    const { pathname } = new URL(mcp.url)
+    return pathname === '/mcp/learn' || pathname.startsWith('/mcp/learn/')
+  } catch {
+    return mcp.url.includes('/mcp/learn')
+  }
 }
 
 function mcpConfig(mcp: McpEndpoint): string {
