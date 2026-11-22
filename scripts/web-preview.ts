@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { publishPreview } from './preview-artifacts.js'
+import { seedPreviewLearn } from './preview-learn-seed.js'
 
 import { startMoxy } from '../src/app.js'
 import type { Limit } from '../src/contracts/api.js'
@@ -210,6 +211,7 @@ await moxy.limits.refresh(['claude', 'codex', 'agy'])
 
 const tasks = new TaskStore(moxy.database)
 const workers = new WorkerStore(moxy.database)
+seedPreviewLearn(moxy.database)
 const repoRoot = join(home, 'airport-sim')
 
 function worker(id: string, fields: Partial<NewWorker> & Pick<NewWorker, 'title' | 'engine'>, input: string) {

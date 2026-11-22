@@ -2,6 +2,7 @@ import type { Message, ModelChoice } from '@contracts/api'
 import type { LearnObjective, LearnObjectiveState, LearnTopic } from '@contracts/learn'
 
 const SAMPLE_AT = '2026-11-20T12:00:00.000Z'
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
 type SampleSpec = {
   score?: number
@@ -10,6 +11,7 @@ type SampleSpec = {
   related?: string[]
   prerequisites?: string[]
   due?: boolean
+  lastChatAt?: string | null
   history?: [string, string]
 }
 
@@ -27,24 +29,24 @@ const RAW_SAMPLES: RawSample[] = [
     ],
   }),
   sample('pandas', 'pandas', { parents: ['python'], tags: ['data analysis'] }),
-  sample('dataframes', 'DataFrames', { score: 78, parents: ['pandas'], tags: ['data analysis'] }),
-  sample('groupby', 'groupby', { score: 48, parents: ['pandas'], tags: ['data analysis'], due: true }),
+  sample('dataframes', 'DataFrames', { score: 78, parents: ['pandas'], tags: ['data analysis'], lastChatAt: hoursAgo(6) }),
+  sample('groupby', 'groupby', { score: 48, parents: ['pandas'], tags: ['data analysis'], due: true, lastChatAt: hoursAgo(2) }),
   sample('joins', 'Merging and joins', { score: 62, parents: ['pandas'], tags: ['data analysis'], related: ['sql'] }),
   sample('tensorflow', 'TensorFlow', { parents: ['python', 'ai'] }),
-  sample('tf-data', 'tf.data pipelines', { score: 18, parents: ['tensorflow'] }),
+  sample('tf-data', 'tf.data pipelines', { score: 0, parents: ['tensorflow'], lastChatAt: hoursAgo(18) }),
   sample('keras', 'Keras layers', { score: 32, parents: ['tensorflow'] }),
   sample('decorators', 'Decorators', { score: 72, parents: ['python'] }),
   sample('generators', 'Generators', { score: 80, parents: ['python'] }),
-  sample('typing', 'Typing', { score: 88, parents: ['python'], related: ['typescript'] }),
+  sample('typing', 'Typing', { score: 100, parents: ['python'], related: ['typescript'], lastChatAt: hoursAgo(30) }),
   sample('typescript', 'TypeScript', { parents: ['programming'] }),
   sample('generics', 'Generics', { score: 85, parents: ['typescript'] }),
-  sample('unions', 'Discriminated unions', { score: 92, parents: ['typescript'] }),
+  sample('unions', 'Discriminated unions', { score: 100, parents: ['typescript'], lastChatAt: hoursAgo(12) }),
   sample('react', 'React', { parents: ['typescript'] }),
-  sample('hooks', 'Hooks', { score: 90, parents: ['react'] }),
+  sample('hooks', 'Hooks', { score: 100, parents: ['react'] }),
   sample('rendering', 'Rendering and state', { score: 76, parents: ['react'] }),
   sample('systems', 'Systems', { parents: ['programming'] }),
   sample('concurrency', 'Concurrency', { score: 56, parents: ['systems'] }),
-  sample('memory', 'Memory ownership', { score: 22, parents: ['systems'] }),
+  sample('memory', 'Memory ownership', { score: 0, parents: ['systems'] }),
   sample('ai', 'AI'),
   sample('pytorch', 'PyTorch', {
     parents: ['ai', 'python'],
@@ -72,25 +74,26 @@ const RAW_SAMPLES: RawSample[] = [
     parents: ['probability'],
     prerequisites: ['conditional'],
     due: true,
+    lastChatAt: hoursAgo(1),
     history: [
       'Why does the prior matter?',
       'A rare condition can produce fewer true positives than false positives. Compare both groups with a concrete base rate.',
     ],
   }),
   sample('conditional', 'Conditional probability', { score: 65, parents: ['probability'] }),
-  sample('markov', 'Markov chains', { score: 33, parents: ['probability'], related: ['eigenvalues'] }),
+  sample('markov', 'Markov chains', { score: 0, parents: ['probability'], related: ['eigenvalues'] }),
   sample('statistics', 'Statistics', { parents: ['math', 'probability'] }),
   sample('distributions', 'Distributions', { score: 69, parents: ['statistics'] }),
-  sample('inference', 'Statistical inference', { score: 27, parents: ['statistics'], related: ['bayes'] }),
+  sample('inference', 'Statistical inference', { score: 0, parents: ['statistics'], related: ['bayes'] }),
   sample('calculus', 'Calculus', { parents: ['math'] }),
   sample('gradients', 'Gradients', { score: 60, parents: ['calculus'], related: ['autograd'] }),
   sample('optimization', 'Optimization', { score: 44, parents: ['calculus'], related: ['training'] }),
   sample('databases', 'Databases', { parents: ['programming'] }),
-  sample('sql', 'SQL', { score: 84, parents: ['databases'] }),
+  sample('sql', 'SQL', { score: 100, parents: ['databases'], lastChatAt: hoursAgo(48) }),
   sample('indexes', 'Indexes', { score: 63, parents: ['databases'] }),
   sample('networks', 'Networks', { parents: ['systems'] }),
-  sample('http', 'HTTP', { score: 88, parents: ['networks'] }),
-  sample('tcp', 'TCP', { parents: ['networks'] }),
+  sample('http', 'HTTP', { score: 100, parents: ['networks'] }),
+  sample('tcp', 'TCP', { parents: ['networks'], lastChatAt: hoursAgo(5) }),
 ]
 
 const SAMPLE_HISTORIES = new Map<string, [string, string]>(
@@ -160,6 +163,7 @@ function deriveLearnTopics(raw: readonly RawSample[]): LearnTopic[] {
       nextReviewAt: due ? SAMPLE_AT : null,
       notes: '',
       running: false,
+      lastChatAt: item.lastChatAt ?? null,
       createdAt: SAMPLE_AT,
       updatedAt: SAMPLE_AT,
     }
@@ -234,6 +238,7 @@ export function topicRequest(text: string, topics: readonly LearnTopic[]): { top
     related: item.related,
     prerequisites: item.prerequisites,
     due: item.due,
+    lastChatAt: item.lastChatAt,
   }))
   const addedRaw: RawSample[] = [
     sample(id, title, { parents: [parent] }),

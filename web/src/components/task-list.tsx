@@ -1,17 +1,14 @@
-import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Task, TaskStatus, Worker } from '@contracts/api'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { SectionTitle } from '@/components/ui/section-title'
-import { Text } from '@/components/ui/text'
+import { SidebarSection } from '@/components/ui/sidebar-section'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
-import { useStoredFlag } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
-import { rowLabel, rows } from '@/lib/styles'
+import { rowLabel } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
@@ -47,7 +44,7 @@ export function TaskList({
       {TASK_STATUSES.map(status => {
         const statusTasks = tasks.filter(task => task.status === status)
         return (
-          <Section key={status} id={status} label={TASK_STATUS_LABELS[status]} count={statusTasks.length}>
+          <SidebarSection key={status} storageKey={`section:${status}`} label={TASK_STATUS_LABELS[status]} count={statusTasks.length}>
             {statusTasks.map(task => {
               const taskWorkers = byTask.get(task.id) ?? []
               const latest = latestWorker(taskWorkers)
@@ -64,11 +61,11 @@ export function TaskList({
                 />
               )
             })}
-          </Section>
+          </SidebarSection>
         )
       })}
       {standaloneWorkers.length > 0 && (
-        <Section id="standalone-workers" label="Standalone workers" count={standaloneWorkers.length}>
+        <SidebarSection storageKey="section:standalone-workers" label="Standalone workers" count={standaloneWorkers.length}>
           {standaloneWorkers.map(worker => (
             <Row
               key={worker.id}
@@ -80,32 +77,9 @@ export function TaskList({
               onOpen={() => onNavigate({ kind: 'worker', id: worker.id })}
             />
           ))}
-        </Section>
+        </SidebarSection>
       )}
     </nav>
-  )
-}
-
-function Section({ id, label, count, children }: { id: string; label: string; count: number; children: ReactNode }) {
-  const [open, setOpen] = useStoredFlag(`section:${id}`, true)
-  return (
-    <div>
-      <Button variant="ghost" className="w-full px-1.5 py-1 max-md:min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', open && 'rotate-90')} aria-hidden="true" />
-        <SectionTitle as="span">{label}</SectionTitle>
-        <Text size="2xs" tone="faint" weight="medium" className="ml-auto tabular-nums">
-          {count}
-        </Text>
-      </Button>
-      {open &&
-        (count > 0 ? (
-          <div className={rows}>{children}</div>
-        ) : (
-          <Text as="div" size="xs" tone="faint" className="px-2 py-1">
-            None
-          </Text>
-        ))}
-    </div>
   )
 }
 
