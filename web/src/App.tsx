@@ -12,13 +12,14 @@ import { LimitsPanel } from '@/components/limits'
 import { Settings } from '@/components/settings'
 import { TaskList } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
+import { PanelHeader } from '@/components/ui/panel-header'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { Text } from '@/components/ui/text'
 import { WorkerDetails } from '@/components/worker-details'
-import { useColumnWidth } from '@/hooks/use-column-width'
 import type { ColumnWidth } from '@/hooks/use-column-width'
 import { useLiveState } from '@/hooks/use-live-state'
 import type { Connection } from '@/hooks/use-live-state'
+import { usePaneLayout } from '@/hooks/use-pane-layout'
 import { useRoute } from '@/hooks/use-route'
 import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
@@ -39,6 +40,7 @@ export function App() {
     value === 'map' || value === 'chat' ? value : '',
   )
   const [taskListOpen, setTaskListOpen] = useStoredFlag('task-list-open', true)
+  const [limitsOpen, setLimitsOpen] = useStoredFlag('limits-open', true)
   const [mobileTaskListOpen, setMobileTaskListOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useStoredFlag(
@@ -54,8 +56,10 @@ export function App() {
     [setDetailsOpen],
   )
   const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', learnPreview, onHistoryChange)
-  const taskListWidth = useColumnWidth('task-list', { initial: 264, min: 200, max: 420 })
-  const detailsWidth = useColumnWidth('details', { initial: 400, min: 320, max: 640 })
+  const hasDetails = route.kind === 'task' || route.kind === 'worker'
+  const showingDetails = hasDetails && detailsOpen
+  const { measureContainer, taskListWidth, detailsWidth, bothFit } = usePaneLayout({ taskListOpen, detailsOpen: showingDetails })
+  const effectiveTaskListOpen = taskListOpen && (bothFit || !showingDetails)
 
   useEffect(() => {
     if (!error) return
@@ -67,12 +71,23 @@ export function App() {
 
   const offline = connection === 'offline'
   const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
-  const hasDetails = route.kind === 'task' || route.kind === 'worker'
-  const showingDetails = hasDetails && detailsOpen
   const openRoute = (next: Route) => {
     setMobileTaskListOpen(false)
-    if (next.kind === 'task' || next.kind === 'worker') setDetailsOpen(true)
+    if (next.kind === 'task' || next.kind === 'worker') {
+      setDetailsOpen(true)
+      if (!bothFit) setTaskListOpen(false)
+    }
     navigate(next)
+  }
+  const toggleTaskList = () => {
+    const next = !effectiveTaskListOpen
+    setTaskListOpen(next)
+    if (next && !bothFit) setDetailsOpen(false)
+  }
+  const toggleDetails = () => {
+    const next = !detailsOpen
+    setDetailsOpen(next)
+    if (next && !bothFit) setTaskListOpen(false)
   }
   const back = () => {
     const worker = route.kind === 'worker' ? snapshot.workers.find(item => item.id === route.id) : undefined
@@ -102,17 +117,29 @@ export function App() {
         learnHidden={learnHidden}
         onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
         onNavigate={openRoute}
-        taskListOpen={taskListOpen}
-        onToggleTaskList={() => setTaskListOpen(!taskListOpen)}
+        taskListOpen={effectiveTaskListOpen}
+        onToggleTaskList={toggleTaskList}
         detailsOpen={showingDetails}
-        onToggleDetails={() => setDetailsOpen(!detailsOpen)}
+        onToggleDetails={toggleDetails}
       />
-      <div className="flex min-h-0 flex-1">
-        <Column className={cn('border-r', shown(taskListOpen, mobileTaskListOpen))} width={taskListWidth} label="Tasks and workers">
+      <div ref={measureContainer} className="flex min-h-0 flex-1">
+        <Column
+          className={cn('border-r', shown(effectiveTaskListOpen, mobileTaskListOpen))}
+          width={taskListWidth}
+          label="Tasks and workers"
+        >
+          <PanelHeader title="Tasks" as="h1" className="md:hidden" />
           <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
           {route.kind !== 'quota' && (
-            <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2.5 max-md:hidden">
-              <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} />
+            <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
+              <LimitsPanel
+                limits={snapshot.limits}
+                offline={offline}
+                onError={setError}
+                mode="compact"
+                open={limitsOpen}
+                onToggle={() => setLimitsOpen(!limitsOpen)}
+              />
             </div>
           )}
           <ResizeHandle column={taskListWidth} edge="right" label="Resize tasks" onCollapse={() => setTaskListOpen(false)} />
@@ -120,7 +147,7 @@ export function App() {
         <main
           className={cn(
             contentColumn,
-            'bg-background md:min-w-80',
+            'bg-background',
             shown(route.kind === 'moxy' || hasDetails, !mobileTaskListOpen && route.kind === 'moxy'),
           )}
         >
@@ -142,7 +169,7 @@ export function App() {
           )}
           aria-label="Limits"
         >
-          <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} />
+          <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} mode="page" />
         </section>
         <Settings
           className={shown(route.kind === 'settings', !mobileTaskListOpen && route.kind === 'settings')}
@@ -199,10 +226,10 @@ function Column({ className, width, label, children }: { className: string; widt
   return (
     <aside
       className={cn(
-        'relative min-h-0 flex-none flex-col bg-card md:min-w-40 md:flex-initial max-md:static max-md:w-full! max-md:border-0 max-md:bg-background',
+        'relative min-h-0 flex-none flex-col bg-card max-md:static max-md:min-w-0! max-md:w-full! max-md:border-0 max-md:bg-background',
         className,
       )}
-      style={{ width: width.width }}
+      style={{ width: width.width, minWidth: width.min }}
       aria-label={label}
     >
       {children}

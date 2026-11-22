@@ -73,6 +73,7 @@ export function ResizeHandle({
         const step = axis === 'vertical' ? 5 : horizontalStep
         if (event.key === (axis === 'vertical' ? 'ArrowUp' : 'ArrowLeft')) column.setWidth(column.width - step * direction)
         else if (event.key === (axis === 'vertical' ? 'ArrowDown' : 'ArrowRight')) column.setWidth(column.width + step * direction)
+        else if (event.key === 'Enter' || event.key === ' ') onCollapse()
         else return
         event.preventDefault()
       }}

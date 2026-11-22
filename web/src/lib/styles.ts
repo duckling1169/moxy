@@ -1,4 +1,4 @@
-export const contentColumn = 'min-w-0 flex-1 flex-col'
+export const contentColumn = 'min-w-0 flex-1 flex-col md:min-w-80'
 export const pane = 'min-h-0 flex-1 flex-col'
 export const stack = 'flex flex-col gap-1.5'
 export const meta = 'flex flex-wrap items-center gap-2 text-xs text-muted-foreground'

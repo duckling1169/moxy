@@ -1,4 +1,3 @@
-import { ArrowLeft, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Merge, Task, Worker, WorkerActivity } from '@contracts/api'
@@ -7,6 +6,7 @@ import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { Elapsed } from '@/components/ui/elapsed'
 import { EmptyState } from '@/components/ui/empty-state'
+import { PanelHeader } from '@/components/ui/panel-header'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
@@ -85,20 +85,9 @@ export function DetailsHead({
   onClose,
 }: { title: string; children?: ReactNode } & Pick<DetailsProps, 'onBack' | 'onClose'>) {
   return (
-    <div className="flex flex-col gap-1 border-b py-3 pr-3.5 pl-4">
-      <div className="flex items-start gap-1.5">
-        <Button variant="ghost" className="md:hidden" aria-label="Back" onClick={onBack}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <Text size="base" weight="semibold" className="min-w-0 flex-1 pt-0.75 leading-snug">
-          {title}
-        </Text>
-        <Button variant="ghost" className="max-md:hidden" aria-label="Close details" onClick={onClose}>
-          <X className="size-4" />
-        </Button>
-      </div>
+    <PanelHeader title={title} as="h2" onBack={onBack} backMobileOnly onClose={onClose} closeLabel="Close details" closeDesktopOnly>
       {children}
-    </div>
+    </PanelHeader>
   )
 }
 
