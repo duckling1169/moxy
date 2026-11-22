@@ -175,3 +175,40 @@ test('limits color-code low quota, retain readings offline, and show refresh err
   expect(warnColor).not.toBe(okColor)
   expect(lowColor).not.toBe(warnColor)
 })
+
+test('settings save validates limits refresh, avoids mobile zoom, and lets theme toggle in Learn preview', async ({ page }) => {
+  await page.goto('/?preview=learn')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  const nav = isMobile(page) ? page.getByRole('navigation', { name: 'Sections' }) : page.getByRole('banner')
+  await nav.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('region', { name: 'Settings', exact: true })
+  await expect(settings.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+
+  await settings.getByRole('radio', { name: 'Light', exact: true }).click()
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+  await settings.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+
+  const input = settings.getByRole('spinbutton', { name: 'Limits refresh minutes' })
+  const save = settings.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  if (isMobile(page)) {
+    const fontSize = await input.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+    expect(fontSize).toBeGreaterThanOrEqual(16)
+  }
+
+  await input.fill('1500')
+  await expect(save).toBeDisabled()
+  await expect(settings.getByRole('alert')).toContainText('0 to 1440')
+
+  await input.fill('0')
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(settings.getByText('Automatic refresh is off.')).toBeVisible()
+  await expect(save).toBeDisabled()
+
+  await input.fill('5')
+  await save.click()
+  await expect(settings.getByText(/every 5 minutes/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+})

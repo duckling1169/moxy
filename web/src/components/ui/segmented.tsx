@@ -10,6 +10,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   names,
+  itemClassName,
 }: {
   label: string
   options: readonly T[]
@@ -17,6 +18,7 @@ export function Segmented<T extends string>({
   value: T
   onChange: (value: T) => void
   names?: Partial<Record<T, string>>
+  itemClassName?: string
 }) {
   return (
     <div className="inline-flex gap-0.5 rounded-md border p-0.5" role="radiogroup" aria-label={label}>
@@ -26,7 +28,11 @@ export function Segmented<T extends string>({
           <Button
             key={option}
             variant="ghost"
-            className={cn('min-h-8 px-2.5 text-xs text-muted-foreground', option === value && 'bg-accent text-primary')}
+            className={cn(
+              'min-h-8 px-2.5 text-xs text-muted-foreground max-md:min-h-9',
+              option === value && 'bg-accent text-primary',
+              itemClassName,
+            )}
             role="radio"
             aria-label={accessibleName}
             title={accessibleName}

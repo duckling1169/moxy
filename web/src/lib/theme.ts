@@ -29,17 +29,21 @@ export function useAccent() {
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
-export function useTheme(forceDark = false) {
-  const [theme, setTheme] = useStoredState<Theme>('theme', stored => THEMES.find(value => value === stored) ?? 'system')
+export function useTheme(defaultDark = false) {
+  const fallback: Theme = defaultDark ? 'dark' : 'system'
+  const [theme, setTheme] = useStoredState<Theme>(
+    import.meta.env.MODE === 'sandbox' ? 'preview:theme' : 'theme',
+    stored => THEMES.find(value => value === stored) ?? fallback,
+  )
   useLayoutEffect(() => {
     const apply = () => {
-      const dark = forceDark || theme === 'dark' || (theme === 'system' && systemDark.matches)
+      const dark = theme === 'dark' || (theme === 'system' && systemDark.matches)
       document.documentElement.classList.toggle('dark', dark)
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a0a0a' : '#ffffff')
     }
     apply()
     systemDark.addEventListener('change', apply)
     return () => systemDark.removeEventListener('change', apply)
-  }, [theme, forceDark])
+  }, [theme])
   return [theme, setTheme] as const
 }
