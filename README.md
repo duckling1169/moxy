@@ -1,31 +1,40 @@
 # Moxy
 
-Moxy is a Windows coding coordinator for a developer who wants to manage work from a phone. One long-running AI conversation plans tasks and delegates them to coding-agent CLIs. Workers code in separate git worktrees; Moxy reviews and merges their work, then sends a notification with instructions for trying it.
+Moxy is a daemon that gives you one long-running conversation for getting coding work done. You tell the orchestrator what you want. It writes a task, starts workers on the coding CLIs you already have signed in, and each worker codes in its own git worktree. The orchestrator reviews the result, merges it and tells you how to try it.
 
-## How it works
+I built it to manage work from a phone. The daemon runs on a PC, Tailscale puts it on your tailnet, and the web app is installable from the home screen.
 
-1. Send a message from your phone.
-2. Moxy records a task and picks an engine, model and effort.
-3. A worker codes in its own git worktree.
-4. Moxy reviews and merges the work.
-5. You get a notification saying how to try it.
-
-Moxy drives the coding CLIs you already have signed in, using their own sign-ins. Moxy does not need provider API keys of its own.
+Moxy does not hold API keys. Each engine keeps its own login, and Moxy drives the CLI.
 
 ![Moxy desktop conversation, tasks and inspector](docs/images/desktop.png)
 
 ![Moxy mobile conversation, tasks and inspector](docs/images/mobile.png)
 
+## Features
+
+- **Task records.** Each task keeps its plan, notes, testing steps, workers and delivery. Tasks and worker results survive a restart.
+- **Workers in worktrees.** A worker in a git repository gets its own `<repo>-worktrees/<name>` checkout on a `moxy/` branch. Moxy merges it with `--no-ff` when the main checkout is clean.
+- **Engine limits.** Claude, Codex and Antigravity each have their own quota. Moxy shows what is left and when it resets. When a turn hits a limit, you can switch engine and retry.
+- **Follow-ups.** The orchestrator can set a timer, such as "retry when the limit resets at 15:00", and wakes up when it is due.
+- **History search.** The orchestrator can search and re-read earlier conversation instead of keeping it all in context.
+- **Project notes and memory.** Each repository has one short project note. Standing instructions and preferences apply to every task.
+- **Skills.** Four packaged skills (brainstorming and frontend design) are listed in the orchestrator's prompt. It reads them on demand and passes them to workers. See [skills/README.md](skills/README.md).
+- **Mermaid in chat.** Fenced `mermaid` blocks render as diagrams.
+- **Learn (early preview).** A topic map above a chat. It runs on sample data only and has no backend yet. See [Status and limits](#status-and-limits).
+
 ## Requirements
 
-- Windows 10 or 11, Node.js 24.11.0 or later, and Git with `user.name` and `user.email` configured.
-- Tailscale signed in on the PC and phone, with HTTPS enabled for Tailscale Serve.
-- At least one supported coding CLI installed, signed in and on PATH: Claude, Codex or Antigravity (`agy`). Claude leads by default.
-- For direct leader launches, `agy` needs a real `.exe` or `.com` on PATH. Workers launched through Claw can also use npm `.cmd` shims.
+- Node.js 24.11.0 or later.
+- Git, with `user.name` and `user.email` set.
+- At least one of these CLIs installed, signed in and on PATH: `claude`, `codex`, `agy` (Antigravity). Claude is the default orchestrator engine.
+- Tailscale signed in on the PC and on your phone, with HTTPS enabled for your tailnet.
+- Windows 10 or 11 for `moxy install`. See [Status and limits](#status-and-limits).
+
+`agy` has to be a real `.exe` or `.com` on PATH. Moxy launches it directly and does not support `.cmd` shims for that. Claude runs through [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator), which `moxy install` installs for you.
 
 ## Install and first run
 
-Open a normal, non-elevated PowerShell and run:
+Use a normal, non-elevated PowerShell:
 
 ```powershell
 git clone https://github.com/duckling1169/moxy.git
@@ -37,42 +46,94 @@ moxy install
 moxy status
 ```
 
-`moxy install` installs a supported [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) if needed, allows the signed-in Tailscale login, configures Serve when the HTTPS root is available, and registers a Windows logon task. If the root is already in use, follow the command printed by install. It starts Moxy unless it is already running.
+`moxy install` does four things:
 
-On your phone, open the PC's Tailscale Serve address, such as `https://your-pc.your-tailnet.ts.net/`. Add it to your home screen. On iPhone or iPad, open the home-screen app before enabling notifications in Settings. Enable notifications on each device where you want them. Try a first message such as: "In `C:\Code\my-project`, inspect the README and suggest one small improvement."
+1. Installs a supported Claw (`@enderfga/claw-orchestrator` `>=7.23.4 <8`) with `npm install -g` if it is missing.
+2. Adds the Tailscale login on this PC to `allowedLogins` in `~/.moxy/config.json`.
+3. Publishes Moxy with `tailscale serve`. If the HTTPS root already points somewhere else, it leaves it alone and prints the command to run yourself.
+4. Registers a Windows logon task and starts Moxy.
 
-To index repositories, add their parent folders to `repoFolders` in `~/.moxy/config.json`, for example `"repoFolders": ["C:\\Code"]`, then run `moxy restart`. Without that setting, give Moxy the repository path. `moxy say <text>` sends a message from the PC. `moxy stop`, `moxy restart`, `moxy upgrade-claw`, and `moxy uninstall` manage the local installation; uninstall keeps data, Claw and Serve configuration.
-
-## Quota checks
-
-Moxy checks Codex through app-server, Antigravity through `agy /usage`, and Claude with a small Haiku probe turn with tools disabled and no saved session. The automatic check runs every five minutes by default for Codex and Antigravity only; Claude is checked only when you press Recheck. Change the interval in Settings or set `limitsRefreshMinutes` in `~/.moxy/config.json` to a whole number from 1 to 1440. Set it to `0` to turn automatic checks off. Manual checks remain available. Codex and Antigravity also refresh after a turn, at most once per minute; Claude does not.
-
-## Security
-
-Remote access requires a Tailscale login listed in `allowedLogins`; an explicit empty list allows nobody. Writes check Host and Origin. Anything on the machine that can reach loopback is trusted. Workers run as your Windows user. Codex and agy workers have full access, so a worker can do anything your account can.
-
-## Limits
-
-Moxy is for one user and runs on Windows. It keeps worktrees rather than cleaning them up. Claw is a separate project. Notification delivery depends on the device and push service.
-
-## Architecture
-
-One daemon stores conversation and task state in SQLite. The leader receives messages and worker results through a durable inbox, delegates through Claw, and integrates work with Git. A loopback web server is exposed to your tailnet through Tailscale Serve. See [DESIGN.md](DESIGN.md) for behavior and boundaries and [IMPLEMENTATION.md](IMPLEMENTATION.md) for implementation details.
-
-## Development
+Then send a first message from the PC:
 
 ```powershell
-npm ci
-npm run check
-npm run web:preview
-npm run test:web
+moxy say "In C:\Code\my-project, read the README and suggest one small improvement."
 ```
 
-The preview at `http://localhost:18799` uses fake data and runs no models. Playwright tests desktop and mobile flows. Contributor instructions are in [AGENTS.md](AGENTS.md).
+### Commands
+
+| Command                          | What it does                                                            |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| `moxy install`                   | Set up Claw, Serve and the logon task, then start Moxy.                 |
+| `moxy uninstall`                 | Remove the logon task. Keeps your data, Claw and Serve.                 |
+| `moxy status`                    | Show whether Moxy runs, its logon task, Tailscale and Claw.             |
+| `moxy stop`, `moxy restart`      | Stop or restart Moxy once nothing is working. `--force` does it anyway. |
+| `moxy upgrade-claw`              | Stop Moxy, install the newest supported Claw, start Moxy again.         |
+| `moxy serve`                     | Run Moxy in this console instead of the logon task.                     |
+| `moxy say <text>`                | Send a message and print the reply.                                     |
+| `--home <folder>` or `MOXY_HOME` | Use another data folder instead of `~/.moxy`.                           |
+
+## Using it from a phone
+
+1. Install Tailscale on the phone and sign in to the same tailnet.
+2. Open the address `tailscale serve` published for the PC, such as `https://your-pc.your-tailnet.ts.net/`. `moxy status` shows the serve state.
+3. Add the page to your home screen.
+4. Turn on notifications in Settings on each device that should get them. On iPhone or iPad, open the home-screen app first.
+
+Moxy only listens on loopback. Tailscale Serve is the only way in. A request needs a Tailscale login that appears in `allowedLogins`, and writes are checked against Host and Origin. Notifications carry the task title and a link, not code or output.
+
+## Configuration
+
+Everything lives in `~/.moxy` (or the folder from `--home` or `MOXY_HOME`).
+
+| File or folder             | Holds                                                       |
+| -------------------------- | ----------------------------------------------------------- |
+| `config.json`              | Settings, described below.                                  |
+| `moxy.db`                  | Conversation, tasks, workers, notes, memory and follow-ups. |
+| `uploads/`                 | Chat attachments.                                           |
+| `limits.json`, `push.json` | Last engine limits and push subscriptions.                  |
+| `mcp-token`, `web-token`   | Local bearer tokens. Keep them private.                     |
+| `logs/moxy.log`            | The daemon log.                                             |
+
+`config.json` keys:
+
+| Key                    | Meaning                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowedLogins`        | Tailscale logins that may use Moxy. `moxy install` adds yours when the key is missing. An empty list allows nobody.                         |
+| `repoFolders`          | Absolute paths of folders whose repositories Moxy indexes, such as `["C:\\Code"]`. Without it, give Moxy a repository path in your message. |
+| `limitsRefreshMinutes` | Minutes between automatic limit checks, 1 to 1440. Default 5. `0` turns them off. Also available in Settings.                               |
+
+Run `moxy restart` after editing the file.
+
+Limit checks read Codex through its app-server and Antigravity through `agy /usage`. Claude is checked with a small Haiku turn with tools off, and only when you press Recheck.
+
+Moxy uses ports 18798 (web), 18797 (MCP, bearer token) and 18796 (Claw), all on loopback.
+
+## Status and limits
+
+Moxy is early and for one user.
+
+- It is built and used on Windows. `moxy install` and the logon task are Windows-only. Elsewhere you run `moxy serve` yourself, and you publish it with `tailscale serve` yourself. CI runs the unit tests on Windows and Linux, but nobody has run the full app on macOS or Linux.
+- Workers run as your user and have network access. Codex and Antigravity workers run with full access, and Claude runs in auto permission mode. A worktree separates changes, not permissions. Anything on the PC that can reach loopback is trusted.
+- Moxy keeps worktrees and does not clean them up. It does not copy `.env` files into them.
+- There is no overlap warning when two workers touch the same files, no fresh-worker retry, and no merge or acceptance screen. Feedback happens in the conversation.
+- The orchestrator's tools are reachable only by the orchestrator. Attaching an external host is not implemented.
+- Learn shows sample topics and scores in a force graph with a chat. It is reachable at `/#/learn` only in the fake-backed preview (`npm run web:preview`) or with `?preview=learn`. It does not teach anything yet. The design notes are in [docs/research/learn-mode.md](docs/research/learn-mode.md).
+- Claw is a separate project. Notification delivery depends on the device and its push service.
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): code layout, request flow, rules and glossary.
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks, code style, adding an engine or a schema upgrade.
+- [AGENTS.md](AGENTS.md): short rules for coding agents working in this repository.
 
 ## Credits
 
-[Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) by Enderfga runs workers. Moxy uses [SQLite](https://sqlite.org), [semver](https://github.com/npm/node-semver), [web-push](https://github.com/web-push-libs/web-push), [shadcn/ui](https://ui.shadcn.com), [Lucide](https://lucide.dev), and [Lobe Icons](https://github.com/lobehub/lobe-icons). More design credits are in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+- [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) by Enderfga runs Claude workers.
+- The [Agent Client Protocol SDK](https://github.com/agentclientprotocol/typescript-sdk) and `@agentclientprotocol/codex-acp` connect Codex and Antigravity.
+- The inbox, timers and memory design follows William Hu's [Building always-on agents](https://claude.com/resources/articles/building-always-on-agents) (Anthropic, 2026).
+- Review as an orchestrator turn or a reviewer worker follows [Roo Code](https://docs.roocode.com/features/boomerang-tasks) and [OpenHands](https://www.openhands.dev/blog/20260506-the-verification-stack).
+- The web app uses [shadcn/ui](https://ui.shadcn.com), [Lucide](https://lucide.dev), [Mermaid](https://mermaid.js.org) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.104.0, MIT).
+- Packaged skills and their sources are listed in [skills/README.md](skills/README.md).
 
 ## License
 
