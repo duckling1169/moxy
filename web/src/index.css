@@ -185,6 +185,14 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--app-accent) 24%, transparent);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--app-accent);
+  }
   body {
     @apply bg-background text-sm text-foreground antialiased;
     -webkit-tap-highlight-color: transparent;

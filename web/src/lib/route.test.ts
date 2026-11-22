@@ -7,6 +7,7 @@ describe('Route URL parsing and formatting', () => {
   it('round-trips every route kind', () => {
     const routes: Route[] = [
       { kind: 'moxy' },
+      { kind: 'tasks' },
       { kind: 'learn' },
       { kind: 'task', id: 'dark-mode' },
       { kind: 'worker', id: 'codex-pagination' },

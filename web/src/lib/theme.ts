@@ -32,8 +32,11 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)')
 export function useTheme(forceDark = false) {
   const [theme, setTheme] = useStoredState<Theme>('theme', stored => THEMES.find(value => value === stored) ?? 'system')
   useLayoutEffect(() => {
-    const apply = () =>
-      document.documentElement.classList.toggle('dark', forceDark || theme === 'dark' || (theme === 'system' && systemDark.matches))
+    const apply = () => {
+      const dark = forceDark || theme === 'dark' || (theme === 'system' && systemDark.matches)
+      document.documentElement.classList.toggle('dark', dark)
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a0a0a' : '#ffffff')
+    }
     apply()
     systemDark.addEventListener('change', apply)
     return () => systemDark.removeEventListener('change', apply)

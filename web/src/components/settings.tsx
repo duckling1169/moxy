@@ -123,6 +123,10 @@ export function Settings({
               <span className="flex-1">Signed in as</span>
               <Text tone="faint">{snapshot.login}</Text>
             </div>
+            <div className={settingRow}>
+              <span className="flex-1">Host</span>
+              <Text tone="faint">{snapshot.host}</Text>
+            </div>
           </div>
         </div>
       </div>
