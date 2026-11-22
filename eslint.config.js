@@ -96,6 +96,7 @@ export default defineConfig(
       'src/memory/**/*.ts',
       'src/engines/**/*.ts',
       'src/repos/**/*.ts',
+      'src/learn/**/*.ts',
       'src/db/**/*.ts',
       'src/shared/**/*.ts',
       'src/contracts/**/*.ts',
