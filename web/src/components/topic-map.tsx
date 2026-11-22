@@ -1,5 +1,5 @@
 import { Minus, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { matchesTopic } from '@contracts/learn'
 import type { LearnTopic } from '@contracts/learn'
@@ -7,6 +7,7 @@ import { MapTopic, PrerequisiteEdge } from '@/components/topic-map-items'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { connectedIds, linkOpacity, settleTopics } from '@/lib/topic-layout'
 import type { SettledTopic } from '@/lib/topic-layout'
+import { fitMapView, placeTopicLabels } from '@/lib/topic-view'
 
 type View = { x: number; y: number; scale: number }
 type Point = { x: number; y: number; startX: number; startY: number; topic?: SettledTopic; moved: boolean }
@@ -42,7 +43,7 @@ export function TopicMap({
     return () => observer.disconnect()
   }, [])
 
-  const fit = Math.min(size.width / (map.extentX * 2), size.height / (map.extentY * 2))
+  const { fit, offsetX, offsetY } = fitMapView(map.bounds, size)
   const scale = fit * view.scale
   const focus = hover ?? selected
   const hasQuery = query.trim() !== ''
@@ -54,12 +55,17 @@ export function TopicMap({
   const edgeVisible = (source: SettledTopic, target: SettledTopic) =>
     hasQuery ? bright(source) || bright(target) : bright(source) && bright(target)
 
-  const zoom = (factor: number, x: number, y: number) =>
-    setView(current => {
-      const next = Math.min(8, Math.max(0.5, current.scale * factor))
-      const ratio = next / current.scale
-      return { scale: next, x: x - (x - current.x) * ratio, y: y - (y - current.y) * ratio }
-    })
+  const zoom = useCallback(
+    (factor: number, x: number, y: number) =>
+      setView(current => {
+        const next = Math.min(8, Math.max(0.5, current.scale * factor))
+        const ratio = next / current.scale
+        const px = x - offsetX
+        const py = y - offsetY
+        return { scale: next, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio }
+      }),
+    [offsetX, offsetY],
+  )
 
   useEffect(() => {
     const element = svg.current
@@ -71,7 +77,22 @@ export function TopicMap({
     }
     element.addEventListener('wheel', wheel, { passive: false })
     return () => element.removeEventListener('wheel', wheel)
-  }, [])
+  }, [zoom])
+
+  const visibleLabelIds = new Set(
+    map.topics
+      .filter(
+        item =>
+          item.degree >= 4 ||
+          map.topics.length <= 15 ||
+          view.scale > 1.8 ||
+          hover === item.id ||
+          selectedNeighbours.has(item.id) ||
+          (hasQuery && matchesTopic(item.topic, query)),
+      )
+      .map(item => item.id),
+  )
+  const labels = placeTopicLabels(map.topics, visibleLabelIds, scale)
 
   return (
     <div role="region" aria-label="Topic map" className="relative min-h-0 flex-1 overflow-hidden bg-background">
@@ -136,7 +157,7 @@ export function TopicMap({
             <path d="M 0 1.5 L 7 4 L 0 6.5 z" fill="currentColor" />
           </marker>
         </defs>
-        <g transform={`translate(${view.x},${view.y}) scale(${scale})`}>
+        <g transform={`translate(${offsetX + view.x},${offsetY + view.y}) scale(${scale})`}>
           {map.links.map((link, index) => (
             <line
               key={index}
@@ -160,13 +181,6 @@ export function TopicMap({
               />
             ))}
           {map.topics.map(item => {
-            const showLabel =
-              item.degree >= 4 ||
-              map.topics.length <= 15 ||
-              view.scale > 1.8 ||
-              hover === item.id ||
-              selectedNeighbours.has(item.id) ||
-              (hasQuery && matchesTopic(item.topic, query))
             const dimOpacity = hasQuery ? 0.14 : 0.42
             return (
               <MapTopic
@@ -176,7 +190,7 @@ export function TopicMap({
                 scale={scale}
                 selected={selected === item.id}
                 opacity={bright(item) ? 1 : dimOpacity}
-                showLabel={showLabel}
+                label={labels.get(item.id)}
                 onHover={setHover}
                 onSelect={onSelect}
               />

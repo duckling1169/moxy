@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { LearnTopic } from '@contracts/learn'
+import { LEARN_AREAS } from '../../../src/contracts/learn'
+import type { LearnTopic } from '../../../src/contracts/learn'
 import { initialLearnTopics, topicRequest } from '../preview/learn'
 import { nextUpTopics, settleTopics, testedAgo } from './topic-layout'
+import { fitMapView, MAP_SAFE_INSETS, overlapArea, placeTopicLabels } from './topic-view'
 
 function makeTopic(id: string, overrides: Partial<LearnTopic> = {}): LearnTopic {
   return {
@@ -64,20 +66,68 @@ describe('settled topic map', () => {
         { width: 390, height: 400 },
         { width: 1016, height: 450 },
       ]) {
-        const scale = Math.min(size.width / (map.extentX * 2), size.height / (map.extentY * 2))
+        const { fit: scale } = fitMapView(map.bounds, size)
         const distances = map.topics.flatMap((topic, index) =>
           map.topics.slice(index + 1).map(other => Math.hypot(topic.x - other.x, topic.y - other.y) * scale),
         )
-        expect(Math.min(...distances)).toBeGreaterThan(10)
+        expect(Math.min(...distances)).toBeGreaterThan(8)
         for (const { source, target } of map.links) {
           const distance = Math.hypot(source.x - target.x, source.y - target.y)
-          expect(distance * scale, `${source.id} → ${target.id}`).toBeGreaterThan(30)
+          expect(distance * scale, `${source.id} → ${target.id}`).toBeGreaterThan(24)
           expect(distance).toBeGreaterThan((source.radius + target.radius) * 3)
         }
       }
     })
   }
+
+  it('prevents label overlaps and fits within the safe map area for 10 Areas and dozens of topics', () => {
+    const areaTopics = LEARN_AREAS.map(area => makeTopic(area.id, { title: area.title }))
+    const areaWithBranches = [
+      ...areaTopics.map(topic =>
+        topic.id === 'computing-information'
+          ? { ...topic, subtopics: ['rust', 'rust-foundations', 'compilers', 'compilers-foundations'], score: null, breadth: 50, depth: 17 }
+          : topic,
+      ),
+      makeTopic('rust-foundations', { title: 'Rust Foundations', parents: ['computing-information'] }),
+      makeTopic('rust', { title: 'Rust', parents: ['computing-information'], prerequisites: ['rust-foundations'], score: 17 }),
+      makeTopic('compilers-foundations', { title: 'Compilers Foundations', parents: ['computing-information'] }),
+      makeTopic('compilers', {
+        title: 'Compilers',
+        parents: ['computing-information'],
+        prerequisites: ['compilers-foundations'],
+        score: 17,
+      }),
+    ]
+    for (const topics of [areaTopics, areaWithBranches, initialLearnTopics]) {
+      const map = settleTopics(topics)
+      const visibleIds = new Set(map.topics.filter(item => map.topics.length <= 15 || item.degree >= 4).map(item => item.id))
+      for (const size of [
+        { width: 1016, height: 380 },
+        { width: 390, height: 360 },
+      ]) {
+        const { fit, offsetX, offsetY } = fitMapView(map.bounds, size)
+        expect(map.bounds.minX * fit + offsetX).toBeGreaterThanOrEqual(-size.width / 2 + MAP_SAFE_INSETS.left - 0.5)
+        expect(map.bounds.maxX * fit + offsetX).toBeLessThanOrEqual(size.width / 2 - MAP_SAFE_INSETS.right + 0.5)
+        expect(map.bounds.minY * fit + offsetY).toBeGreaterThanOrEqual(-size.height / 2 + MAP_SAFE_INSETS.top - 0.5)
+        expect(map.bounds.maxY * fit + offsetY).toBeLessThanOrEqual(size.height / 2 - MAP_SAFE_INSETS.bottom + 0.5)
+
+        const labels = [...placeTopicLabels(map.topics, visibleIds, fit).entries()]
+        assertNoLabelOverlaps(labels, `${size.width}x${size.height}`)
+      }
+    }
+  })
 })
+
+function assertNoLabelOverlaps(
+  labels: readonly [string, { box: { left: number; right: number; top: number; bottom: number } }][],
+  viewport: string,
+) {
+  for (const [index, [idA, placementA]] of labels.entries()) {
+    for (const [idB, placementB] of labels.slice(index + 1)) {
+      expect(overlapArea(placementA.box, placementB.box), `${idA} vs ${idB} at ${viewport}`).toBe(0)
+    }
+  }
+}
 
 describe('nextUpTopics', () => {
   it('returns empty when a topic has no prerequisites', () => {

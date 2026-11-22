@@ -9,6 +9,7 @@ import { publishPreview } from './preview-artifacts.js'
 
 import { startMoxy } from '../src/app.js'
 import type { Limit } from '../src/contracts/api.js'
+import { LEARN_AREAS } from '../src/contracts/learn.js'
 import type { LearnObjective, LearnTopic } from '../src/contracts/learn.js'
 import type { Adapter, AdapterSession, EngineAdapters, McpEndpoint, SessionOptions, TurnResult } from '../src/engines/adapters/adapter.js'
 import { inboxPart } from '../src/orchestrator/inbox.js'
@@ -36,10 +37,11 @@ async function callMcp<T>(client: Client, name: string, args: Record<string, unk
   return JSON.parse(text) as T
 }
 
-function areaForTitle(title: string): string {
-  if (/math|algebra|calculus|vaccine|biology|physics|quantum/i.test(title)) return 'science'
-  if (/history|geography/i.test(title)) return 'history-geography'
-  return 'computing-information'
+function areaForTitle(title: string) {
+  let id = 'computing-information'
+  if (/math|algebra|calculus|vaccine|biology|physics|quantum/i.test(title)) id = 'science'
+  else if (/history|geography/i.test(title)) id = 'history-geography'
+  return LEARN_AREAS.find(area => area.id === id) ?? LEARN_AREAS[0]
 }
 
 async function runLearnPreviewTurn(mcp: McpEndpoint, message: string): Promise<string> {
@@ -52,21 +54,21 @@ async function runLearnPreviewTurn(mcp: McpEndpoint, message: string): Promise<s
     if (mcp.url.endsWith('/home')) {
       const title = /(?:learn|study|explore|understand)\s+(.+?)[.!?]*$/i.exec(message)?.[1]?.trim().slice(0, 80)
       if (!title) return "What topic would you like to learn? Try 'I want to learn Rust'."
-      const areaId = areaForTitle(title)
+      const area = areaForTitle(title)
       const prereq = await callMcp<{ topic: LearnTopic }>(client, 'topic_create', {
         title: `${title} Foundations`,
-        parents: [areaId],
+        parents: [area.id],
         tags: ['fundamentals'],
       })
       await callMcp(client, 'objective_set', { topicId: prereq.topic.id, objectives: objectivesFor(prereq.topic.title) })
       const created = await callMcp<{ topic: LearnTopic }>(client, 'topic_create', {
         title,
-        parents: [areaId],
+        parents: [area.id],
         prerequisites: [prereq.topic.id],
         tags: ['core'],
       })
       await callMcp(client, 'objective_set', { topicId: created.topic.id, objectives: objectivesFor(created.topic.title) })
-      return `Added ${created.topic.title} under ${areaId}, with prerequisite ${prereq.topic.title}. Open ${created.topic.title} on the map to begin.`
+      return `Added ${created.topic.title} under ${area.title}, with prerequisite ${prereq.topic.title}. Open ${created.topic.title} on the map to begin.`
     }
     const detail = await callMcp<{ topic: LearnTopic; objectives: LearnObjective[] }>(client, 'topic_get', {})
     if (detail.topic.subtopics.length === 0) {
@@ -166,16 +168,13 @@ await cp(fileURLToPath(new URL('../web/dist', import.meta.url)), staticDir, { re
 await publishPreview(fileURLToPath(new URL('../web/preview-dist', import.meta.url)), staticDir)
 const previewAdapter = new PreviewAdapter()
 let claudeReads = 0
-const sampleLimits = (usedPercent: number, stale = false): Limit[] => [
-  { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt: new Date().toISOString() },
-  {
-    name: 'week',
-    usedPercent: 72,
-    resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
-    stale,
-    observedAt: new Date().toISOString(),
-  },
-]
+const sampleLimits = (usedPercent: number, stale = false): Limit[] => {
+  const observedAt = new Date().toISOString()
+  return [
+    { name: '5h', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString(), stale, observedAt },
+    { name: 'week', usedPercent: 72, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), stale, observedAt },
+  ]
+}
 const moxy = await startMoxy({
   staticDir,
   home,

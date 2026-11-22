@@ -15,6 +15,13 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   const pane = page.getByRole('region', { name: 'Learn', exact: true })
   const map = pane.getByRole('region', { name: 'Topic map' })
   await expect(page).toHaveURL(/#\/learn$/)
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-current', 'page')
+  if (testInfo.project.name === 'mobile') {
+    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true })).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  }
 
   for (const area of LEARN_AREAS) {
     await expect(map.getByRole('button', { name: area.title, exact: true })).toBeVisible()
@@ -34,10 +41,41 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   await composer.fill(`I want to learn ${topicTitle}`)
   await pane.getByRole('button', { name: 'Send', exact: true }).click()
 
-  await expect(pane.getByText(new RegExp(`Added ${topicTitle} under computing-information`))).toBeVisible({ timeout: 15_000 })
+  await expect(pane.getByText(new RegExp(`Added ${topicTitle} under Computing & Information`))).toBeVisible({ timeout: 15_000 })
+  await expect(pane.getByText(/computing-information/)).toHaveCount(0)
   const topicButton = map.getByRole('button', { name: topicTitle, exact: true })
   await expect(topicButton).toBeVisible()
   await expect(map.getByRole('button', { name: prereqTitle, exact: true })).toBeVisible()
+
+  const labelOverlap = await map.evaluate(container => {
+    const labels = [...container.querySelectorAll('[data-topic-label]')].map(el => ({
+      text: el.textContent,
+      box: el.getBoundingClientRect(),
+    }))
+    const overlaps: string[] = []
+    for (const [index, a] of labels.entries()) {
+      for (const b of labels.slice(index + 1)) {
+        if (a.box.left < b.box.right && a.box.right > b.box.left && a.box.top < b.box.bottom && a.box.bottom > b.box.top) {
+          overlaps.push(`${a.text} <> ${b.text}`)
+        }
+      }
+    }
+    const zoomGroup = container.querySelector('button[aria-label="Zoom in"]')?.parentElement?.getBoundingClientRect()
+    const underZoom = zoomGroup
+      ? labels
+          .filter(
+            item =>
+              item.box.left < zoomGroup.right &&
+              item.box.right > zoomGroup.left &&
+              item.box.top < zoomGroup.bottom &&
+              item.box.bottom > zoomGroup.top,
+          )
+          .map(item => item.text)
+      : []
+    return { overlaps, underZoom }
+  })
+  expect(labelOverlap.overlaps).toEqual([])
+  expect(labelOverlap.underZoom).toEqual([])
 
   await expect(map.locator('[data-prerequisite-link]')).toHaveCount(0)
   const prereqToggle = pane.getByRole('button', { name: 'Show prerequisites', exact: true })

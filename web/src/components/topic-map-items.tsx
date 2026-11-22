@@ -1,5 +1,6 @@
 import { prerequisiteSegment, renderRadius, topicFill, topicHitRadius, topicTooltip } from '@/lib/topic-layout'
 import type { SettledPrerequisite, SettledTopic } from '@/lib/topic-layout'
+import type { LabelPlacement } from '@/lib/topic-view'
 
 export function PrerequisiteEdge({ link, scale, opacity }: { link: SettledPrerequisite; scale: number; opacity: number }) {
   const segment = prerequisiteSegment(link, scale)
@@ -24,7 +25,7 @@ export function MapTopic({
   scale,
   selected,
   opacity,
-  showLabel,
+  label,
   onHover,
   onSelect,
 }: {
@@ -33,7 +34,7 @@ export function MapTopic({
   scale: number
   selected: boolean
   opacity: number
-  showLabel: boolean
+  label: LabelPlacement | undefined
   onHover: (id: string | null) => void
   onSelect: (id: string) => void
 }) {
@@ -89,10 +90,12 @@ export function MapTopic({
         strokeWidth={(selected ? 1.75 : 0.9) / scale}
         className="group-focus-visible:stroke-ring"
       />
-      {showLabel && (
+      {label && (
         <text
-          y={radius + 13 / scale}
-          textAnchor="middle"
+          data-topic-label={item.id}
+          x={label.dx / scale}
+          y={label.dy / scale}
+          textAnchor={label.anchor}
           fill="currentColor"
           fontSize={11 / scale}
           opacity={unexplored ? 0.72 : 0.88}

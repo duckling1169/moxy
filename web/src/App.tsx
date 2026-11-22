@@ -197,12 +197,7 @@ export function App() {
         )}
       </div>
       <nav className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
-        <TabButton
-          on={route.kind === 'moxy' || route.kind === 'learn'}
-          icon={<MessageSquare />}
-          label="Moxy"
-          onClick={() => openRoute({ kind: 'moxy' })}
-        />
+        <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
         <TabButton
           on={route.kind === 'tasks' || hasDetails}
           icon={<ListTodo />}

@@ -38,12 +38,74 @@ function buildRawLinks(
   return [...related, ...subtopics]
 }
 
+export type MapBounds = { minX: number; maxX: number; minY: number; maxY: number }
+
+export function estimatedLabelWidth(title: string): number {
+  return Math.max(44, title.length * 6.8 + 12)
+}
+
+function labelHalfWidth(title: string): number {
+  return estimatedLabelWidth(title) / 2
+}
+
+function separateLabeledPairs(labeled: readonly SettledTopic[], alpha: number): void {
+  for (let i = 0; i < labeled.length; i++) {
+    const a = labeled[i]
+    if (!a) continue
+    for (let j = i + 1; j < labeled.length; j++) {
+      const b = labeled[j]
+      if (!b) continue
+      nudgePair(a, b, alpha)
+    }
+  }
+}
+
+function nudgePair(a: SettledTopic, b: SettledTopic, alpha: number): void {
+  const padX = labelHalfWidth(a.topic.title) + labelHalfWidth(b.topic.title) + 16
+  const padY = a.radius + b.radius + 36
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const overlapX = padX - Math.abs(dx)
+  const overlapY = padY - Math.abs(dy)
+  if (overlapX <= 0 || overlapY <= 0) return
+  const step = Math.max(0.25, alpha) * 0.5
+  if (overlapY <= overlapX) {
+    const sign = dy >= 0 ? 1 : -1
+    const shift = overlapY * step
+    a.y -= sign * shift
+    b.y += sign * shift
+    return
+  }
+  const sign = dx >= 0 ? 1 : -1
+  const shift = overlapX * step
+  a.x -= sign * shift
+  b.x += sign * shift
+}
+
+function computeBounds(nodes: readonly SettledTopic[], alwaysLabeled: (node: SettledTopic) => boolean): MapBounds {
+  const xs = nodes.flatMap(node => {
+    const padX = alwaysLabeled(node) ? labelHalfWidth(node.topic.title) : node.radius + 16
+    return [node.x - padX, node.x + padX]
+  })
+  const ys = nodes.flatMap(node => {
+    const padBottom = alwaysLabeled(node) ? node.radius + 26 : node.radius + 16
+    return [node.y - node.radius - 16, node.y + padBottom]
+  })
+  return {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  }
+}
+
 export function settleTopics(topics: readonly LearnTopic[]) {
   if (topics.length === 0) {
     return {
       topics: [] as SettledTopic[],
       links: [] as SettledLink[],
       prerequisites: [] as SettledPrerequisite[],
+      bounds: { minX: -30, maxX: 30, minY: -30, maxY: 30 },
       extentX: 30,
       extentY: 30,
     }
@@ -55,6 +117,8 @@ export function settleTopics(topics: readonly LearnTopic[]) {
     const degree = links.filter(link => link.source === topic.id || link.target === topic.id).length
     return { id: topic.id, topic, x: NaN, y: NaN, degree, radius: degree < 3 ? 3 + degree : degree * 4 }
   })
+  const alwaysLabeled = (node: SettledTopic) => topics.length <= 15 || node.degree >= 4
+  const labeledNodes = nodes.filter(alwaysLabeled)
   forceSimulation(nodes)
     .force(
       'link',
@@ -73,6 +137,7 @@ export function settleTopics(topics: readonly LearnTopic[]) {
         .radius(node => node.radius + (node.degree >= 4 ? Math.hypot(node.topic.title.length * 7, 30) / 2 + 35 : 48))
         .iterations(3),
     )
+    .force('labelCollide', alpha => separateLabeledPairs(labeledNodes, alpha))
     .force('center', forceCenter(0, 0))
     .force('x', forceX(0).strength(0.015))
     .force('y', forceY(0).strength(0.015))
@@ -89,13 +154,15 @@ export function settleTopics(topics: readonly LearnTopic[]) {
       return source && source !== target ? [{ source, target }] : []
     })
   })
+  const bounds = computeBounds(nodes, alwaysLabeled)
 
   return {
     topics: nodes,
     links: links as SettledLink[],
     prerequisites,
-    extentX: Math.max(30, ...nodes.map(node => Math.abs(node.x) + node.radius + 30)),
-    extentY: Math.max(30, ...nodes.map(node => Math.abs(node.y) + node.radius + 30)),
+    bounds,
+    extentX: Math.max(30, (bounds.maxX - bounds.minX) / 2),
+    extentY: Math.max(30, (bounds.maxY - bounds.minY) / 2),
   }
 }
 
