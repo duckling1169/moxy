@@ -69,4 +69,6 @@ export const initialSnapshot: Snapshot = {
       turnStartedAt: at,
     },
   ],
+  learnTopics: [],
+  learnHomeRunning: false,
 }

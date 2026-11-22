@@ -4,26 +4,27 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 
 import type { PostedMessage, Snapshot } from '../contracts/api.js'
-import { MAX_ATTACHMENTS } from '../contracts/attachments.js'
-import { isEngine, ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
+import { isEngine } from '../contracts/engines.js'
 import { MoxySettingsBody } from '../contracts/settings.js'
 import { LIMIT_ENGINES } from '../engines/limits/readers.js'
 import type { Limits } from '../engines/limits/service.js'
 import type { ModelCatalog } from '../engines/models.js'
+import type { LearnService } from '../learn/service.js'
 import type { OrchestratorLoop } from '../orchestrator/loop.js'
 import type { Orchestrator } from '../orchestrator/service.js'
 import type { PushNotifier } from '../platform/push.js'
 import { errorText } from '../shared/errors.js'
-import { HttpError, listenOnLoopback, readJsonBody, sendJson } from '../shared/http.js'
+import { HttpError, listenOnLoopback, sendJson } from '../shared/http.js'
 import type { LoopbackServer } from '../shared/http.js'
 import type { Settings } from '../shared/settings.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { Identity } from './identity.js'
 import { identify, writeCheck } from './identity.js'
+import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './learn-routes.js'
 import { routeError } from './route-error.js'
 import { serveStatic } from './static.js'
-import { UPLOAD_ID, UPLOAD_TYPE, Uploads } from './uploads.js'
+import { UPLOAD_TYPE, Uploads } from './uploads.js'
 
 export const DEFAULT_WEB_PORT = 18798
 const HEARTBEAT_MS = 25_000
@@ -39,6 +40,7 @@ export type WebServerOptions = {
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
   tasks: Pick<Tasks, 'list' | 'get'>
   workers: Pick<Workers, 'list' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'>
+  learn: LearnService
   changes: ChangeFeed
   allowedLogins: readonly string[]
   token: string
@@ -53,22 +55,6 @@ export type WebServerOptions = {
   shutdown: () => void
 }
 
-const MessageBody = z
-  .object({
-    text: z.string().trim().default(''),
-    id: z.string().min(1).optional(),
-    attachments: z
-      .array(z.string().regex(UPLOAD_ID, 'Invalid attachment ID'))
-      .max(MAX_ATTACHMENTS, `Attach up to ${MAX_ATTACHMENTS} files`)
-      .default([]),
-  })
-  .refine(message => message.text.length > 0 || message.attachments.length > 0, { path: ['text'], message: 'text is required' })
-const ChoiceBody = z.object({
-  engine: z.enum(ORCHESTRATOR_ENGINES),
-  model: z.string().min(1).nullable(),
-  effort: z.string().min(1).nullable(),
-})
-const RetryBody = z.object({ turnId: z.number().int(), settings: ChoiceBody.optional() })
 const WorkerMessageBody = z.object({ text: z.string().trim().min(1, 'text is required') })
 const PushDeviceBody = z.object({ endpoint: z.url().max(4096) })
 const PushSubscribeBody = z.object({
@@ -78,18 +64,11 @@ const PushSubscribeBody = z.object({
   }),
 })
 
-async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse((await readJsonBody(req)) ?? {})
-  if (!parsed.success)
-    throw new HttpError(400, parsed.error.issues.map(issue => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; '))
-  return parsed.data
-}
-
 export async function startWebServer(options: WebServerOptions): Promise<LoopbackServer> {
-  const { orchestrator, loop, tasks, workers, changes, limits, models, settings, push } = options
+  const { orchestrator, loop, tasks, workers, learn, changes, limits, models, settings, push } = options
   const streams = new Map<ServerResponse, string>()
   const uploads = new Uploads(options.uploadsDir)
-  const referenced = new Set<string>()
+  const referenced = learn.referencedUploadIds()
   for (const entry of orchestrator.conversation()) {
     if (entry.role === 'user') for (const attachment of entry.attachments ?? []) referenced.add(attachment.id)
   }
@@ -109,6 +88,8 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       conversation: orchestrator.conversation(),
       tasks: tasks.list(),
       workers: workers.list(),
+      learnTopics: learn.listTopics(),
+      learnHomeRunning: learn.homeRunning(),
     }
   }
 
@@ -138,7 +119,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   }
 
   const postMessage = async (req: IncomingMessage): Promise<PostedMessage> => {
-    const { text, id, attachments } = await body(req, MessageBody)
+    const { text, id, attachments } = await parseBody(req, MessageBody)
     const result = await uploads.attach(attachments, files => orchestrator.receiveUserMessage(text, id ?? randomUUID(), files))
     if (result.received) loop.wake()
     return result
@@ -155,12 +136,12 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       return push.status(login, endpoint)
     }
     if (method === 'POST' && path === '/api/push/subscribe') {
-      const { subscription } = await body(req, PushSubscribeBody)
+      const { subscription } = await parseBody(req, PushSubscribeBody)
       await push.subscribe(login, subscription)
       return push.status(login, subscription.endpoint)
     }
     if (method === 'POST' && path === '/api/push/unsubscribe') {
-      const { endpoint } = await body(req, PushDeviceBody)
+      const { endpoint } = await parseBody(req, PushDeviceBody)
       await push.unsubscribe(login, endpoint)
       return push.status(login, endpoint)
     }
@@ -176,13 +157,13 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       case '/api/orchestrator/send-now':
         return { stopped: await loop.sendNow() }
       case '/api/orchestrator/retry': {
-        const retry = await body(req, RetryBody)
+        const retry = await parseBody(req, RetryBody)
         const turn = orchestrator.retryTurn(retry.turnId, retry.settings)
         loop.wake()
         return turn
       }
       case '/api/orchestrator/settings':
-        return orchestrator.configure(await body(req, ChoiceBody))
+        return orchestrator.configure(await parseBody(req, ChoiceBody))
       default:
         throw new HttpError(404, `no route ${method} ${path}`)
     }
@@ -198,7 +179,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       case 'GET activity':
         return workers.activity(id)
       case 'POST message':
-        return workers.message(id, (await body(req, WorkerMessageBody)).text, 'user')
+        return workers.message(id, (await parseBody(req, WorkerMessageBody)).text, 'user')
       case 'POST stop':
         return workers.stop(id)
       default:
@@ -250,7 +231,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
         setImmediate(options.shutdown)
         return { pid: process.pid }
       case 'POST /api/settings':
-        return settings.update(await body(req, MoxySettingsBody))
+        return settings.update(await parseBody(req, MoxySettingsBody))
       case 'POST /api/messages':
         return postMessage(req)
       case 'POST /api/uploads':
@@ -258,6 +239,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     }
     if (path === '/api/push' || path.startsWith('/api/push/')) return routePush(req, method, { path, login, local })
     if (path.startsWith('/api/orchestrator/')) return routeOrchestrator(req, method, path)
+    if (path.startsWith('/api/learn/')) return routeLearn(req, { method, path, learn, uploads })
     return routeCollection(req, res, path)
   }
 

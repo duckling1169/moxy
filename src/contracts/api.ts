@@ -1,5 +1,6 @@
 import type { MessageAttachment } from './attachments.js'
 import type { Engine, ModelChoice } from './engines.js'
+import type { LearnTopic } from './learn.js'
 
 export type { ModelChoice }
 
@@ -123,6 +124,8 @@ export type Snapshot = {
   conversation: Message[]
   tasks: Task[]
   workers: Worker[]
+  learnTopics: LearnTopic[]
+  learnHomeRunning: boolean
 }
 
 export type TaskDetail = { task: Task; workers: Worker[]; merges: Merge[] }

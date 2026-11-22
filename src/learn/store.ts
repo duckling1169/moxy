@@ -193,6 +193,7 @@ export class LearnStore {
 
   stopRunningTurn(topicId: string | null, reason: string | null = 'stopped'): Learn.LearnTurn | null {
     return this.database.transaction(() => {
+      if (topicId !== null) this.mustGetTopicRow(topicId)
       const stopSql = `UPDATE learn_turns SET status = 'cancelled', error = ?, ended_at = ? WHERE topic_id IS ? AND status = 'in_progress' RETURNING *`
       const row = this.sql(stopSql).get(reason, this.clock(), topicId) as Row | undefined
       if (!row) return null
@@ -206,6 +207,9 @@ export class LearnStore {
       const turn = this.mustGetTurn(turnId)
       if (turn.status !== 'failed' || turn.retried) {
         throw new Error(`learn turn ${turnId} is ${turn.retried ? 'already retried' : turn.status}; only a failed turn can be retried`)
+      }
+      if (this.sql(`SELECT 1 FROM learn_turns WHERE topic_id IS ? AND status = 'in_progress'`).get(turn.topicId)) {
+        throw new Error('A turn is already in progress for this chat; wait for it or stop it first.')
       }
       const at = this.clock()
       this.sql('UPDATE learn_turns SET retried_at = ? WHERE id = ?').run(at, turnId)

@@ -1,8 +1,9 @@
-import type { EngineLimits, Message, ModelChoice } from '../contracts/api.js'
+import type { EngineLimits, ModelChoice } from '../contracts/api.js'
 import type { MessageAttachment } from '../contracts/attachments.js'
 import { engineSpec, isOrchestratorEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import type * as Learn from '../contracts/learn.js'
+import type { LearnChatState } from '../contracts/learn.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import { LEARN_ALLOWED_TOOLS, LEARN_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
 import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions } from '../engines/adapters/adapter.js'
@@ -25,13 +26,7 @@ export const LEARN_TOPIC_NOTE_LIMIT = 2000
 const DEFAULT_LEARN_TURN_TIMEOUT_MS = 60 * 60_000
 const CLOSE_TIMEOUT_MS = 5000
 
-export type LearnChatState = {
-  topic: Learn.LearnTopic | null
-  objectives: Learn.LearnObjective[]
-  entries: Message[]
-  running: boolean
-  history: Learn.LearnObjectiveEvent[]
-}
+export type { LearnChatState }
 
 export type LearnReconciliation = { interruptedTurns: Learn.LearnTurn[]; orphanedSessions: string[] }
 
@@ -72,6 +67,8 @@ export class LearnService {
   }
 
   listTopics = (): Learn.LearnTopic[] => this.store.listTopics()
+  homeRunning = (): boolean => this.store.homeRunning()
+  referencedUploadIds = (): Set<string> => this.store.referencedUploadIds()
   topicIndex = (): Learn.LearnTopicIndexEntry[] => this.store.topicIndex()
   searchSimilarTopics = (query: string, limit = 5): SimilarTopicMatch<Learn.LearnTopic>[] => this.store.searchSimilarTopics(query, limit)
   getTopic = (id: string): Learn.LearnTopic | null => this.store.getTopic(id)
@@ -181,6 +178,7 @@ export class LearnService {
   retry(scope: Learn.LearnScope, turnId: number, choice?: ModelChoice): Learn.LearnTurn {
     if (this.closed) throw new Error('Learn service is closed')
     const topicId = topicIdForScope(scope)
+    if (topicId !== null) this.store.mustGetTopic(topicId)
     if (!this.store.turns(topicId).some(turn => turn.id === turnId)) throw new Error(`unknown learn turn ${turnId}`)
     if (choice) this.options.configureModel?.(choice)
     const retried = this.store.retryTurn(turnId, choice ?? this.options.modelChoice())
