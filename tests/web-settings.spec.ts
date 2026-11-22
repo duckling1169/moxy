@@ -29,7 +29,7 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
   const circle = page
-    .getByRole('region', { name: 'Topic graph' })
+    .getByRole('region', { name: 'Topic map' })
     .getByRole('button', { name: 'Science', exact: true })
     .locator('circle')
     .last()

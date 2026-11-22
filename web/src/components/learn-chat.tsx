@@ -17,11 +17,7 @@ import { cn } from '@/lib/utils'
 
 const HOME_EMPTY_MESSAGE = "Pick a topic on the map, or ask to add one - e.g. 'I want to learn Rust'."
 
-const HOME_STARTERS = [
-  'I want to learn machine learning',
-  'Teach me how vaccines work',
-  'Quiz me on world history',
-] as const
+const HOME_STARTERS = ['I want to learn machine learning', 'Teach me how vaccines work', 'Quiz me on world history'] as const
 
 const OBJECTIVE_STATE_LABEL: Record<LearnObjectiveState, string> = {
   untested: 'Untested',
@@ -53,8 +49,7 @@ export function TopicChat({
   onError: (message: string) => void
 }) {
   const [draft, setDraft] = useState('')
-  const [localError, setLocalError] = useState('')
-  const chat = useFetched(signal => (offline ? Promise.resolve(null) : api.learnChat(scope, signal)), [scope, revision, offline])
+  const chat = useFetched(signal => api.learnChat(scope, signal), [scope, revision])
   const transport: ChatTransport = useMemo(
     () => ({
       send: (text, id, attachments) => api.learnSend(scope, { text, id, attachments }),
@@ -70,26 +65,17 @@ export function TopicChat({
   const isRunning = running || Boolean(chat.data?.running)
   const nextUp = useMemo(() => (activeTopic ? nextUpTopics(activeTopic, topics) : []), [activeTopic, topics])
   const leafObjectives = activeTopic?.subtopics.length === 0 ? objectives : []
-  const reportError = (message: string) => {
-    setLocalError(message)
-    onError(message)
-  }
 
   return (
     <>
       {activeTopic && <TopicHeader topic={activeTopic} onBack={onBack} />}
       {activeTopic && (leafObjectives.length > 0 || nextUp.length > 0) && (
-        <ObjectivesAndNextUp
-          key={activeTopic.id}
-          objectives={leafObjectives}
-          nextUp={nextUp}
-          onSelectTopic={onSelectTopic}
-        />
+        <ObjectivesAndNextUp key={activeTopic.id} objectives={leafObjectives} nextUp={nextUp} onSelectTopic={onSelectTopic} />
       )}
       <Conversation
         entries={entries}
         offline={offline}
-        onError={reportError}
+        onError={onError}
         transport={transport}
         emptyMessage={activeTopic ? 'Ask a question or request a quick check to get started.' : HOME_EMPTY_MESSAGE}
       >
@@ -103,16 +89,16 @@ export function TopicChat({
           </div>
         )}
       </Conversation>
-      {(localError || chat.error) && (
+      {chat.error && (
         <Text as="p" size="xs" tone="destructive" role="alert" className="px-4">
-          {localError || chat.error}
+          {chat.error}
         </Text>
       )}
       <Composer
         orchestrator={orchestrator}
         running={isRunning}
         offline={offline}
-        onError={reportError}
+        onError={onError}
         transport={transport}
         label="Message Learn"
         value={draft}
@@ -201,9 +187,9 @@ function ObjectivesAndNextUp({
   const proficientCount = objectives.filter(item => item.state === 'proficient').length
 
   return (
-    <div className="shrink-0 border-b px-4 py-1">
-      <div className={readingColumn}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex max-h-2/5 min-h-0 shrink-0 flex-col border-b px-4 py-1">
+      <div className={cn(readingColumn, 'flex min-h-0 flex-1 flex-col')}>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           {objectives.length > 0 && (
             <Button
               variant="ghost"
@@ -217,10 +203,7 @@ function ObjectivesAndNextUp({
             >
               <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
                 <ChevronRight
-                  className={cn(
-                    'size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-                    open && 'rotate-90',
-                  )}
+                  className={cn('size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')}
                 />
                 Objectives · {proficientCount} of {objectives.length} proficient
               </span>
@@ -240,7 +223,7 @@ function ObjectivesAndNextUp({
           )}
         </div>
         {open && objectives.length > 0 && (
-          <ul aria-label="Objectives" className="mt-0.5 max-h-24 divide-y divide-border/60 overflow-y-auto pr-1">
+          <ul aria-label="Objectives" className="mt-0.5 min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto pr-1">
             {objectives.map(objective => (
               <ObjectiveRow key={objective.id} objective={objective} />
             ))}
@@ -285,9 +268,7 @@ function ObjectiveStateMark({ state }: { state: LearnObjectiveState }) {
   return (
     <span className="inline-flex items-center" title={label} data-objective-state={state}>
       <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" aria-hidden="true">
-        {state === 'untested' && (
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" />
-        )}
+        {state === 'untested' && <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" />}
         {state === 'limited' && (
           <>
             <circle cx="8" cy="8" r="6" fill="none" stroke="var(--app-accent)" strokeWidth="1.5" />

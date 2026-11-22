@@ -104,6 +104,30 @@ export function renderRadius(item: SettledTopic, scale: number): number {
   return Math.max(item.radius, minPx / scale)
 }
 
+export function topicHitRadius(item: SettledTopic, allTopics: readonly SettledTopic[], scale: number): number {
+  return Math.min(16 / scale, ...allTopics.filter(other => other !== item).map(other => Math.hypot(other.x - item.x, other.y - item.y) / 2))
+}
+
+export function prerequisiteSegment(link: SettledPrerequisite, scale: number): { x1: number; y1: number; x2: number; y2: number } | null {
+  const dx = link.target.x - link.source.x
+  const dy = link.target.y - link.source.y
+  const distance = Math.hypot(dx, dy)
+  if (distance === 0) return null
+  const sourceRadius = renderRadius(link.source, scale)
+  const targetRadius = renderRadius(link.target, scale) + 2.5 / scale
+  if (distance <= sourceRadius + targetRadius) {
+    return { x1: link.source.x, y1: link.source.y, x2: link.target.x, y2: link.target.y }
+  }
+  const ux = dx / distance
+  const uy = dy / distance
+  return {
+    x1: link.source.x + ux * sourceRadius,
+    y1: link.source.y + uy * sourceRadius,
+    x2: link.target.x - ux * targetRadius,
+    y2: link.target.y - uy * targetRadius,
+  }
+}
+
 export function topicFill(topic: LearnTopic): { color: string; unexplored: boolean; value: number } {
   const isParent = topic.subtopics.length > 0
   const value = isParent ? (topic.depth ?? 0) : (topic.score ?? 0)
@@ -162,7 +186,7 @@ export function nextUpTopics(topic: LearnTopic, topics: readonly LearnTopic[]): 
         return prereq !== undefined && topicProgressScore(prereq) >= 100
       })
     })
-    .sort((a, b) => topicProgressScore(a) - topicProgressScore(b))
+    .sort((a, b) => topicProgressScore(a) - topicProgressScore(b) || a.title.localeCompare(b.title))
     .slice(0, 3)
 }
 

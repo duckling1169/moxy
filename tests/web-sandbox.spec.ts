@@ -110,7 +110,7 @@ test('Learn preview remains usable at short and tall phone sizes', async ({ page
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
     await page.screenshot({ path: `test-results/sandbox-learn-${size.width}-${size.height}.png` })
   }
-  await pane.getByRole('region', { name: 'Topic graph' }).getByRole('button', { name: "Bayes' theorem", exact: true }).click()
+  await pane.getByRole('region', { name: 'Topic map' }).getByRole('button', { name: "Bayes' theorem", exact: true }).click()
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeVisible()
   await pane.getByRole('textbox', { name: 'Message Learn' }).fill('I predict the prior matters.')

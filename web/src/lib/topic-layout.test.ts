@@ -26,7 +26,7 @@ function makeTopic(id: string, overrides: Partial<LearnTopic> = {}): LearnTopic 
   }
 }
 
-describe('settled topic graph', () => {
+describe('settled topic map', () => {
   it('guards an empty topic list with finite positive extents', () => {
     const empty = settleTopics([])
     expect(empty.topics).toEqual([])
@@ -48,28 +48,28 @@ describe('settled topic graph', () => {
       prerequisites: ['python'],
       score: 40,
     })
-    const graph = settleTopics([math, cs, python, ml])
-    expect(graph.topics).toHaveLength(4)
-    expect(graph.links).toHaveLength(3)
-    expect(graph.topics.find(item => item.id === 'ml')?.degree).toBe(2)
-    expect(graph.prerequisites).toHaveLength(1)
-    expect(graph.prerequisites[0]?.source.id).toBe('python')
-    expect(graph.prerequisites[0]?.target.id).toBe('ml')
+    const map = settleTopics([math, cs, python, ml])
+    expect(map.topics).toHaveLength(4)
+    expect(map.links).toHaveLength(3)
+    expect(map.topics.find(item => item.id === 'ml')?.degree).toBe(2)
+    expect(map.prerequisites).toHaveLength(1)
+    expect(map.prerequisites[0]?.source.id).toBe('python')
+    expect(map.prerequisites[0]?.target.id).toBe('ml')
   })
 
   for (const topics of [initialLearnTopics, topicRequest('Learn Rust', initialLearnTopics).topics]) {
     it(`keeps ${topics.length} topics and their links separated before first paint`, () => {
-      const graph = settleTopics(topics)
+      const map = settleTopics(topics)
       for (const size of [
         { width: 390, height: 400 },
         { width: 1016, height: 450 },
       ]) {
-        const scale = Math.min(size.width / (graph.extentX * 2), size.height / (graph.extentY * 2))
-        const distances = graph.topics.flatMap((topic, index) =>
-          graph.topics.slice(index + 1).map(other => Math.hypot(topic.x - other.x, topic.y - other.y) * scale),
+        const scale = Math.min(size.width / (map.extentX * 2), size.height / (map.extentY * 2))
+        const distances = map.topics.flatMap((topic, index) =>
+          map.topics.slice(index + 1).map(other => Math.hypot(topic.x - other.x, topic.y - other.y) * scale),
         )
         expect(Math.min(...distances)).toBeGreaterThan(10)
-        for (const { source, target } of graph.links) {
+        for (const { source, target } of map.links) {
           const distance = Math.hypot(source.x - target.x, source.y - target.y)
           expect(distance * scale, `${source.id} → ${target.id}`).toBeGreaterThan(30)
           expect(distance).toBeGreaterThan((source.radius + target.radius) * 3)
@@ -87,8 +87,8 @@ describe('nextUpTopics', () => {
 
   it('picks up to 3 lowest-score prerequisites whose own prerequisites are at 100 or empty', () => {
     const foundations = makeTopic('foundations', { title: 'Foundations', score: 100 })
-    const unreadyDep = makeTopic('unready-dep', { title: 'Unready Dep', score: 45 })
-    const blocked = makeTopic('blocked', { title: 'Blocked', score: 5, prerequisites: ['unready-dep'] })
+    const unreadyPrereq = makeTopic('unready-prereq', { title: 'Unready prereq', score: 45 })
+    const blocked = makeTopic('blocked', { title: 'Blocked', score: 5, prerequisites: ['unready-prereq'] })
     const p1 = makeTopic('p1', { title: 'Prereq 1', score: 60 })
     const p2 = makeTopic('p2', { title: 'Prereq 2', score: 10, prerequisites: ['foundations'] })
     const p3 = makeTopic('p3', { title: 'Prereq 3', score: 25 })
@@ -98,8 +98,8 @@ describe('nextUpTopics', () => {
       title: 'Target',
       prerequisites: ['blocked', 'p1', 'p2', 'p3', 'p4', 'done'],
     })
-    const all = [foundations, unreadyDep, blocked, p1, p2, p3, p4, done, target]
-    expect(nextUpTopics(target, all).map(item => item.id)).toEqual(['p2', 'p3', 'unready-dep'])
+    const all = [foundations, unreadyPrereq, blocked, p1, p2, p3, p4, done, target]
+    expect(nextUpTopics(target, all).map(item => item.id)).toEqual(['p2', 'p3', 'unready-prereq'])
   })
 })
 

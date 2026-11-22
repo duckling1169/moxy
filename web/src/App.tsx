@@ -42,6 +42,7 @@ export function App() {
   const [limitsOpen, setLimitsOpen] = useStoredFlag('limits-open', true)
   const [error, setError] = useState<string | null>(null)
   const [priorRoute, setPriorRoute] = useState<Route>({ kind: 'moxy' })
+  const [learnMounted, setLearnMounted] = useState(false)
   const [detailsOpen, setDetailsOpen] = useStoredFlag(
     'details-open',
     true,
@@ -51,10 +52,12 @@ export function App() {
     (next: Route) => {
       if (next.kind === 'task' || next.kind === 'worker') setDetailsOpen(true)
       if (next.kind === 'tasks') setTaskListOpen(true)
+      if (next.kind === 'learn') setLearnMounted(true)
     },
     [setDetailsOpen, setTaskListOpen],
   )
   const [route, navigate] = useRoute(sandbox ? 'learn' : 'moxy', onHistoryChange)
+  const mountLearn = learnMounted || route.kind === 'learn'
   const hasDetails = route.kind === 'task' || route.kind === 'worker'
   const showingDetails = hasDetails && detailsOpen
   const { measureContainer, taskListWidth, detailsWidth, bothFit } = usePaneLayout({ taskListOpen, detailsOpen: showingDetails })
@@ -79,6 +82,7 @@ export function App() {
       if (!bothFit) setTaskListOpen(false)
     }
     if (next.kind === 'tasks') setTaskListOpen(true)
+    if (next.kind === 'learn') setLearnMounted(true)
     navigate(next)
   }
   const toggleView = (view: 'quota' | 'settings') => {
@@ -169,20 +173,22 @@ export function App() {
           theme={theme}
           accent={accent}
         />
-        <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))} aria-label="Learn">
-          <Learn
-            topics={snapshot.learnTopics}
-            homeRunning={snapshot.learnHomeRunning}
-            revision={snapshot.revision}
-            topicId={route.kind === 'learn' ? (route.topicId ?? null) : null}
-            onSelectTopic={id => openRoute(id ? { kind: 'learn', topicId: id } : { kind: 'learn' })}
-            orchestrator={snapshot.orchestrator}
-            offline={offline}
-            hidden={learnHidden}
-            onHide={setLearnHidden}
-            onError={setError}
-          />
-        </section>
+        {mountLearn && (
+          <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))} aria-label="Learn">
+            <Learn
+              topics={snapshot.learnTopics}
+              homeRunning={snapshot.learnHomeRunning}
+              revision={snapshot.revision}
+              topicId={route.kind === 'learn' ? (route.topicId ?? null) : null}
+              onSelectTopic={id => openRoute(id ? { kind: 'learn', topicId: id } : { kind: 'learn' })}
+              orchestrator={snapshot.orchestrator}
+              offline={offline}
+              hidden={learnHidden}
+              onHide={setLearnHidden}
+              onError={setError}
+            />
+          </section>
+        )}
         {hasDetails && (
           <Column className={cn('border-l', shown(detailsOpen, hasDetails))} width={detailsWidth} label="Details">
             <ResizeHandle column={detailsWidth} edge="left" label="Resize details" onCollapse={() => setDetailsOpen(false)} />
@@ -270,37 +276,29 @@ function TabButton({ on, icon, label, onClick }: { on: boolean; icon: ReactNode;
 }
 
 function Splash({ connection, denial }: { connection: Connection; denial: string | null }) {
+  let content: ReactNode = <Text tone="faint">Connecting to Moxy…</Text>
   if (denial) {
-    return (
-      <div className="grid h-full place-items-center px-4 text-center">
-        <div className="flex max-w-sm flex-col items-center gap-1.5">
-          <Text as="h1" size="base" weight="semibold" tone="destructive">
-            Access denied
-          </Text>
-          <Text as="p" size="sm" tone="destructive" role="alert">
-            {denial}
-          </Text>
-        </div>
+    content = (
+      <div className="flex max-w-sm flex-col items-center gap-1.5">
+        <Text as="h1" size="base" weight="semibold" tone="destructive">
+          Access denied
+        </Text>
+        <Text as="p" size="sm" tone="destructive" role="alert">
+          {denial}
+        </Text>
+      </div>
+    )
+  } else if (connection === 'offline') {
+    content = (
+      <div className="flex flex-col items-center gap-3">
+        <Text as="p" tone="muted">
+          Moxy is not reachable.
+        </Text>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          Retry
+        </Button>
       </div>
     )
   }
-  if (connection === 'offline') {
-    return (
-      <div className="grid h-full place-items-center px-4 text-center">
-        <div className="flex flex-col items-center gap-3">
-          <Text as="p" tone="muted">
-            Moxy is not reachable.
-          </Text>
-          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-            Retry
-          </Button>
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="grid h-full place-items-center px-4 text-center">
-      <Text tone="faint">Connecting to Moxy…</Text>
-    </div>
-  )
+  return <div className="grid h-full place-items-center px-4 text-center">{content}</div>
 }

@@ -3,14 +3,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { matchesTopic } from '@contracts/learn'
 import type { LearnTopic } from '@contracts/learn'
+import { MapTopic, PrerequisiteEdge } from '@/components/topic-map-items'
 import { PanelToggle } from '@/components/ui/panel-toggle'
-import { connectedIds, linkOpacity, renderRadius, settleTopics, topicFill, topicTooltip } from '@/lib/topic-layout'
-import type { SettledPrerequisite, SettledTopic } from '@/lib/topic-layout'
+import { connectedIds, linkOpacity, settleTopics } from '@/lib/topic-layout'
+import type { SettledTopic } from '@/lib/topic-layout'
 
 type View = { x: number; y: number; scale: number }
 type Point = { x: number; y: number; startX: number; startY: number; topic?: SettledTopic; moved: boolean }
 
-export function TopicGraph({
+export function TopicMap({
   topics,
   selected,
   query,
@@ -29,7 +30,7 @@ export function TopicGraph({
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 })
   const [hover, setHover] = useState<string | null>(null)
   const [, redraw] = useState(0)
-  const graph = useMemo(() => settleTopics(topics), [topics])
+  const map = useMemo(() => settleTopics(topics), [topics])
 
   useEffect(() => {
     const element = svg.current
@@ -41,15 +42,15 @@ export function TopicGraph({
     return () => observer.disconnect()
   }, [])
 
-  const fit = Math.min(size.width / (graph.extentX * 2), size.height / (graph.extentY * 2))
+  const fit = Math.min(size.width / (map.extentX * 2), size.height / (map.extentY * 2))
   const scale = fit * view.scale
   const focus = hover ?? selected
   const hasQuery = query.trim() !== ''
-  const activeEdges = showPrerequisites ? [...graph.links, ...graph.prerequisites] : graph.links
+  const activeEdges = showPrerequisites ? [...map.links, ...map.prerequisites] : map.links
   const neighbours = connectedIds(focus, activeEdges)
   const selectedNeighbours = connectedIds(selected, activeEdges)
   const bright = (item: SettledTopic) => (hasQuery ? matchesTopic(item.topic, query) : !focus || neighbours.has(item.id))
-  const hasMatches = !hasQuery || graph.topics.some(item => matchesTopic(item.topic, query))
+  const hasMatches = !hasQuery || map.topics.some(item => matchesTopic(item.topic, query))
   const edgeVisible = (source: SettledTopic, target: SettledTopic) =>
     hasQuery ? bright(source) || bright(target) : bright(source) && bright(target)
 
@@ -73,7 +74,7 @@ export function TopicGraph({
   }, [])
 
   return (
-    <div role="region" aria-label="Topic graph" className="relative min-h-0 flex-1 overflow-hidden bg-background">
+    <div role="region" aria-label="Topic map" className="relative min-h-0 flex-1 overflow-hidden bg-background">
       <svg
         ref={svg}
         className="h-full w-full touch-none select-none"
@@ -81,7 +82,7 @@ export function TopicGraph({
         onPointerDown={event => {
           if (event.button !== 0) return
           const id = (event.target as Element).closest('[data-topic]')?.getAttribute('data-topic')
-          const topic = graph.topics.find(item => item.id === id)
+          const topic = map.topics.find(item => item.id === id)
           pointers.current.set(event.pointerId, {
             x: event.clientX,
             y: event.clientY,
@@ -122,12 +123,21 @@ export function TopicGraph({
         onPointerCancel={event => pointers.current.delete(event.pointerId)}
       >
         <defs>
-          <marker id="prerequisite-arrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+          <marker
+            id="prerequisite-arrow"
+            viewBox="0 0 8 8"
+            refX="6.5"
+            refY="4"
+            markerWidth={8 / scale}
+            markerHeight={8 / scale}
+            markerUnits="userSpaceOnUse"
+            orient="auto"
+          >
             <path d="M 0 1.5 L 7 4 L 0 6.5 z" fill="currentColor" />
           </marker>
         </defs>
         <g transform={`translate(${view.x},${view.y}) scale(${scale})`}>
-          {graph.links.map((link, index) => (
+          {map.links.map((link, index) => (
             <line
               key={index}
               x1={link.source.x}
@@ -141,28 +151,28 @@ export function TopicGraph({
             />
           ))}
           {showPrerequisites &&
-            graph.prerequisites.map(link => (
+            map.prerequisites.map(link => (
               <PrerequisiteEdge
                 key={`${link.source.id}->${link.target.id}`}
                 link={link}
                 scale={scale}
-                opacity={edgeVisible(link.source, link.target) ? 0.5 : 0.06}
+                opacity={edgeVisible(link.source, link.target) ? 0.55 : 0.08}
               />
             ))}
-          {graph.topics.map(item => {
+          {map.topics.map(item => {
             const showLabel =
               item.degree >= 4 ||
-              graph.topics.length <= 15 ||
+              map.topics.length <= 15 ||
               view.scale > 1.8 ||
               hover === item.id ||
               selectedNeighbours.has(item.id) ||
               (hasQuery && matchesTopic(item.topic, query))
             const dimOpacity = hasQuery ? 0.14 : 0.42
             return (
-              <GraphTopic
+              <MapTopic
                 key={item.id}
                 item={item}
-                allTopics={graph.topics}
+                allTopics={map.topics}
                 scale={scale}
                 selected={selected === item.id}
                 opacity={bright(item) ? 1 : dimOpacity}
@@ -191,122 +201,5 @@ export function TopicGraph({
         </PanelToggle>
       </div>
     </div>
-  )
-}
-
-function PrerequisiteEdge({ link, scale, opacity }: { link: SettledPrerequisite; scale: number; opacity: number }) {
-  const dx = link.target.x - link.source.x
-  const dy = link.target.y - link.source.y
-  const distance = Math.hypot(dx, dy)
-  if (distance === 0) return null
-  const sourceRadius = renderRadius(link.source, scale)
-  const targetRadius = renderRadius(link.target, scale) + 2.5 / scale
-  const trim = distance > sourceRadius + targetRadius
-  return (
-    <line
-      data-prerequisite-link={`${link.source.id}->${link.target.id}`}
-      x1={trim ? link.source.x + (dx / distance) * sourceRadius : link.source.x}
-      y1={trim ? link.source.y + (dy / distance) * sourceRadius : link.source.y}
-      x2={trim ? link.target.x - (dx / distance) * targetRadius : link.target.x}
-      y2={trim ? link.target.y - (dy / distance) * targetRadius : link.target.y}
-      stroke="currentColor"
-      vectorEffect="non-scaling-stroke"
-      strokeWidth={1.1}
-      strokeDasharray="4 3"
-      markerEnd="url(#prerequisite-arrow)"
-      opacity={opacity}
-    />
-  )
-}
-
-function GraphTopic({
-  item,
-  allTopics,
-  scale,
-  selected,
-  opacity,
-  showLabel,
-  onHover,
-  onSelect,
-}: {
-  item: SettledTopic
-  allTopics: readonly SettledTopic[]
-  scale: number
-  selected: boolean
-  opacity: number
-  showLabel: boolean
-  onHover: (id: string | null) => void
-  onSelect: (id: string) => void
-}) {
-  const { color, unexplored, value } = topicFill(item.topic)
-  const radius = renderRadius(item, scale)
-  const hitRadius = Math.min(
-    16 / scale,
-    ...allTopics.filter(other => other !== item).map(other => Math.hypot(other.x - item.x, other.y - item.y) / 2),
-  )
-  const breadth = item.topic.breadth ?? 0
-  return (
-    <g
-      role="button"
-      tabIndex={0}
-      aria-label={item.topic.title}
-      aria-description={item.topic.due ? 'Review due' : undefined}
-      aria-pressed={selected}
-      data-topic={item.id}
-      transform={`translate(${item.x},${item.y})`}
-      opacity={opacity}
-      className="group cursor-pointer outline-none"
-      onPointerEnter={() => onHover(item.id)}
-      onPointerLeave={() => onHover(null)}
-      onFocus={() => onHover(item.id)}
-      onBlur={() => onHover(null)}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect(item.id)
-        }
-      }}
-    >
-      <title>{topicTooltip(item.topic)}</title>
-      <circle r={Math.max(radius, hitRadius)} fill="transparent" />
-      {value >= 70 && <circle r={radius * 1.65} fill={color} opacity={0.09} />}
-      {item.topic.subtopics.length > 0 && breadth > 0 && (
-        <circle
-          data-breadth-arc
-          r={radius + 2.5 / scale}
-          fill="none"
-          stroke="var(--app-accent)"
-          strokeOpacity={0.85}
-          strokeWidth={1.4 / scale}
-          strokeLinecap="round"
-          pathLength={100}
-          strokeDasharray={`${breadth} 100`}
-          transform="rotate(-90)"
-        />
-      )}
-      {item.topic.due && (
-        <circle data-due-indicator r={radius + 3 / scale} fill="none" stroke="var(--warning)" strokeWidth={1.5 / scale} />
-      )}
-      <circle
-        r={radius}
-        fill={color}
-        fillOpacity={unexplored ? 0.8 : 1}
-        stroke={selected ? 'var(--app-accent)' : 'color-mix(in srgb, var(--app-accent) 40%, var(--border))'}
-        strokeWidth={(selected ? 1.75 : 0.9) / scale}
-        className="group-focus-visible:stroke-ring"
-      />
-      {showLabel && (
-        <text
-          y={radius + 13 / scale}
-          textAnchor="middle"
-          fill="currentColor"
-          fontSize={11 / scale}
-          opacity={unexplored ? 0.72 : 0.88}
-          className="pointer-events-none"
-        >
-          {item.topic.title}
-        </text>
-      )}
-    </g>
   )
 }

@@ -5,7 +5,7 @@ import type { ModelChoice } from '@contracts/api'
 import { matchesTopic } from '@contracts/learn'
 import type { LearnTopic } from '@contracts/learn'
 import { TopicChat } from '@/components/learn-chat'
-import { TopicGraph } from '@/components/topic-graph'
+import { TopicMap } from '@/components/topic-map'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PanelToggle } from '@/components/ui/panel-toggle'
@@ -45,7 +45,7 @@ export function Learn({
   onError: (message: string) => void
 }) {
   const [visited, setVisited] = useState<string[]>(() => (topicId ? ['home', topicId] : ['home']))
-  const [mode, setMode] = useState<'graph' | 'list'>('graph')
+  const [mode, setMode] = useState<'map' | 'list'>('map')
   const [showPrerequisites, setShowPrerequisites] = useStoredFlag('learn:prerequisites', false)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -93,15 +93,15 @@ export function Learn({
         <div className="flex shrink-0 items-center gap-1 px-3 py-1">
           <Segmented
             label="Topic view"
-            options={['graph', 'list'] as const}
+            options={['map', 'list'] as const}
             value={mode}
             onChange={setMode}
             labels={{
-              graph: <Waypoints className="size-4" />,
+              map: <Waypoints className="size-4" />,
               list: <List className="size-4" />,
             }}
           />
-          {mode === 'graph' && (
+          {mode === 'map' && (
             <PanelToggle label="Show prerequisites" on={showPrerequisites} onClick={() => setShowPrerequisites(!showPrerequisites)}>
               <GitBranch />
             </PanelToggle>
@@ -153,8 +153,8 @@ export function Learn({
             </PanelToggle>
           </div>
         </div>
-        {mode === 'graph' ? (
-          <TopicGraph topics={topics} selected={topicId} query={query} showPrerequisites={showPrerequisites} onSelect={select} />
+        {mode === 'map' ? (
+          <TopicMap topics={topics} selected={topicId} query={query} showPrerequisites={showPrerequisites} onSelect={select} />
         ) : (
           <TopicList topics={topics} query={query} selected={topicId} onSelect={select} />
         )}
