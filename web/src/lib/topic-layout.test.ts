@@ -4,7 +4,7 @@ import { LEARN_AREAS } from '../../../src/contracts/learn'
 import type { LearnTopic } from '../../../src/contracts/learn'
 import { initialLearnTopics, topicRequest } from '../preview/learn'
 import { nextUpTopics, settleTopics, testedAgo } from './topic-layout'
-import { fitMapView, MAP_SAFE_INSETS, overlapArea, placeTopicLabels } from './topic-view'
+import { fitMapView, MAP_SAFE_INSETS, overlapArea, placeTopicLabels, zoomControlsBox } from './topic-view'
 
 function makeTopic(id: string, overrides: Partial<LearnTopic> = {}): LearnTopic {
   return {
@@ -111,8 +111,12 @@ describe('settled topic map', () => {
         expect(map.bounds.minY * fit + offsetY).toBeGreaterThanOrEqual(-size.height / 2 + MAP_SAFE_INSETS.top - 0.5)
         expect(map.bounds.maxY * fit + offsetY).toBeLessThanOrEqual(size.height / 2 - MAP_SAFE_INSETS.bottom + 0.5)
 
-        const labels = [...placeTopicLabels(map.topics, visibleIds, fit).entries()]
+        const zoomBox = zoomControlsBox(size, { x: offsetX, y: offsetY })
+        const labels = [...placeTopicLabels(map.topics, visibleIds, { scale: fit, avoid: [zoomBox] }).entries()]
         assertNoLabelOverlaps(labels, `${size.width}x${size.height}`)
+        for (const [id, placement] of labels) {
+          expect(overlapArea(placement.box, zoomBox), `${id} vs zoom controls at ${size.width}x${size.height}`).toBe(0)
+        }
       }
     }
   })

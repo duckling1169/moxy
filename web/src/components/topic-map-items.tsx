@@ -99,7 +99,6 @@ export function MapTopic({
           fill="currentColor"
           fontSize={11 / scale}
           opacity={unexplored ? 0.72 : 0.88}
-          className="pointer-events-none"
         >
           {item.topic.title}
         </text>
