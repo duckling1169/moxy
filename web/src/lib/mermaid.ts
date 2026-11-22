@@ -1,5 +1,7 @@
 import type { Mermaid } from 'mermaid'
 
+import { evenlySpaceXyChart } from './xychart-spacing'
+
 export type MermaidResult = { ok: true; svg: string } | { ok: false; error: string }
 
 const MAX_CACHE_ENTRIES = 200
@@ -250,8 +252,9 @@ export function renderMermaid(source: string, themeKey: string): Promise<Mermaid
             yAxis: { labelFontSize: 12, titleFontSize: 12 },
           },
         })
-        await mermaid.parse(source)
-        const { svg } = await mermaid.render(id, source)
+        const spaced = evenlySpaceXyChart(source)
+        await mermaid.parse(spaced)
+        const { svg } = await mermaid.render(id, spaced)
         const result: MermaidResult = { ok: true, svg: normalizeMermaidSvg(svg) }
         setCached(key, result)
         resolve(result)
