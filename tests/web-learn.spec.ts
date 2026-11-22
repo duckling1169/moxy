@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { expect, test } from '@playwright/test'
 
 import { LEARN_AREAS } from '../src/contracts/learn.js'
@@ -36,7 +38,8 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
     await expect(composer).toHaveValue('I want to learn machine learning')
   }
 
-  const topicTitle = testInfo.project.name === 'mobile' ? 'Compilers' : 'Rust'
+  const runId = randomUUID().slice(0, 6)
+  const topicTitle = testInfo.project.name === 'mobile' ? `Compilers ${runId}` : `Rust ${runId}`
   const prereqTitle = `${topicTitle} Foundations`
   await composer.fill(`I want to learn ${topicTitle}`)
   await pane.getByRole('button', { name: 'Send', exact: true }).click()
@@ -86,8 +89,8 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   await prereqToggle.click()
   await expect(map.locator('[data-prerequisite-link]')).toHaveCount(0)
 
-  if (testInfo.project.name === 'mobile') await topicButton.tap()
-  else await topicButton.click()
+  if (testInfo.project.name === 'mobile') await topicButton.locator('circle').first().tap()
+  else await topicButton.locator('circle').first().click()
 
   await expect(page).toHaveURL(/#\/learn\/[\w-]+$/)
   const topicUrl = page.url()
@@ -113,7 +116,7 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   await activeComposer.fill(`${topicTitle} enforces invariants at compile time.`)
   await pane.getByRole('button', { name: 'Send', exact: true }).click()
 
-  await expect(pane.getByText('17/100', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(chatPane.getByText('17/100', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(objectivesList.locator('[data-objective-state="limited"]')).toHaveCount(1)
   await expect(objectivesList.getByText('Tested just now', { exact: true })).toBeVisible()
 
@@ -124,15 +127,15 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
 
   await page.reload()
   await expect(page).toHaveURL(topicUrl)
-  await expect(pane.getByRole('heading', { name: topicTitle, exact: true })).toBeVisible()
-  await expect(pane.getByText('17/100', { exact: true })).toBeVisible()
+  await expect(chatPane.getByRole('heading', { name: topicTitle, exact: true })).toBeVisible()
+  await expect(chatPane.getByText('17/100', { exact: true })).toBeVisible()
 
   await chatPane.getByRole('button', { name: prereqTitle, exact: true }).click()
   await expect(chatPane.getByRole('heading', { name: prereqTitle, exact: true })).toBeVisible()
   await expect(page).not.toHaveURL(topicUrl)
 
-  if (testInfo.project.name === 'mobile') await computingArea.tap()
-  else await computingArea.click()
+  if (testInfo.project.name === 'mobile') await computingArea.locator('circle').first().tap()
+  else await computingArea.locator('circle').first().click()
   await expect(chatPane.getByRole('heading', { name: 'Computing & Information', exact: true })).toBeVisible()
   await expect(chatPane.getByText(/Breadth \d+% · Depth \d+/)).toBeVisible()
   await expect(chatPane.getByRole('meter', { name: 'Breadth' })).toBeVisible()

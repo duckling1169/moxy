@@ -12,6 +12,15 @@ export type LabelPlacement = {
 
 export const MAP_SAFE_INSETS = { top: 14, right: 18, bottom: 58, left: 18 } as const
 
+export function zoomControlsBox(size: { width: number; height: number }, translate: { x: number; y: number }): Rect {
+  return {
+    left: size.width / 2 - 140 - translate.x,
+    right: size.width / 2 - translate.x,
+    top: size.height / 2 - 60 - translate.y,
+    bottom: size.height / 2 - translate.y,
+  }
+}
+
 export function fitMapView(bounds: MapBounds, size: { width: number; height: number }): { fit: number; offsetX: number; offsetY: number } {
   const usableWidth = Math.max(40, size.width - MAP_SAFE_INSETS.left - MAP_SAFE_INSETS.right)
   const usableHeight = Math.max(40, size.height - MAP_SAFE_INSETS.top - MAP_SAFE_INSETS.bottom)
@@ -104,8 +113,9 @@ function pickPlacement(
 export function placeTopicLabels(
   topics: readonly SettledTopic[],
   visibleIds: ReadonlySet<string>,
-  scale: number,
+  options: { scale: number; avoid?: readonly Rect[] },
 ): Map<string, LabelPlacement> {
+  const { scale, avoid = [] } = options
   const topicBoxes = topics.map(item => {
     const cx = item.x * scale
     const cy = item.y * scale
@@ -115,7 +125,7 @@ export function placeTopicLabels(
   const ordered = topics
     .filter(item => visibleIds.has(item.id))
     .sort((a, b) => b.degree - a.degree || a.topic.title.localeCompare(b.topic.title))
-  const placed: Rect[] = []
+  const placed: Rect[] = [...avoid]
   const result = new Map<string, LabelPlacement>()
   for (const item of ordered) {
     const best = pickPlacement(item, scale, { placed, topicBoxes })

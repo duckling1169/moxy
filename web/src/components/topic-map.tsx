@@ -7,7 +7,7 @@ import { MapTopic, PrerequisiteEdge } from '@/components/topic-map-items'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { connectedIds, linkOpacity, settleTopics } from '@/lib/topic-layout'
 import type { SettledTopic } from '@/lib/topic-layout'
-import { fitMapView, placeTopicLabels } from '@/lib/topic-view'
+import { fitMapView, placeTopicLabels, zoomControlsBox } from '@/lib/topic-view'
 
 type View = { x: number; y: number; scale: number }
 type Point = { x: number; y: number; startX: number; startY: number; topic?: SettledTopic; moved: boolean }
@@ -92,7 +92,10 @@ export function TopicMap({
       )
       .map(item => item.id),
   )
-  const labels = placeTopicLabels(map.topics, visibleLabelIds, scale)
+  const labels = placeTopicLabels(map.topics, visibleLabelIds, {
+    scale,
+    avoid: [zoomControlsBox(size, { x: offsetX + view.x, y: offsetY + view.y })],
+  })
 
   return (
     <div role="region" aria-label="Topic map" className="relative min-h-0 flex-1 overflow-hidden bg-background">
