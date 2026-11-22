@@ -34,7 +34,7 @@ const sandbox = import.meta.env.MODE === 'sandbox'
 export function App() {
   const { snapshot, connection, denial } = useLiveState()
   const [learnPreview] = useState(() => sandbox || new URLSearchParams(window.location.search).get('preview') === 'learn')
-  const theme = useTheme()
+  const theme = useTheme(learnPreview)
   const accent = useAccent()
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('preview:learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',

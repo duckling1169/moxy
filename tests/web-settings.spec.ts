@@ -5,9 +5,7 @@ import { isMobile } from './viewport.js'
 
 test('the theme setting switches to light', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('html')).toHaveClass(/dark/)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
   await expect(page.getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: 'Green', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Light' }).click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)
