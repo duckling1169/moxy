@@ -140,7 +140,6 @@ export function App() {
               <LimitsPanel
                 limits={snapshot.limits}
                 offline={offline}
-                onError={setError}
                 mode="compact"
                 open={limitsOpen}
                 onToggle={() => setLimitsOpen(!limitsOpen)}
@@ -159,11 +158,11 @@ export function App() {
           <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
           <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
         </main>
-        <section
-          className={cn(contentColumn, 'overflow-auto px-4 py-4.5', shown(route.kind === 'quota', route.kind === 'quota'))}
-          aria-label="Limits"
-        >
-          <LimitsPanel limits={snapshot.limits} offline={offline} onError={setError} mode="page" />
+        <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'quota', route.kind === 'quota'))} aria-label="Limits">
+          <PanelHeader title="Limits" as="h1" />
+          <div className="flex-1 overflow-auto px-4 py-4.5">
+            <LimitsPanel limits={snapshot.limits} offline={offline} mode="page" />
+          </div>
         </section>
         <Settings
           className={shown(route.kind === 'settings', route.kind === 'settings')}
