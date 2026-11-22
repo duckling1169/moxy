@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clampPaneSize, DETAILS_BOUNDS, MIN_CENTER_WIDTH, resolveSidebarWidths, TASK_LIST_BOUNDS } from './pane-layout'
+import { clampPaneSize, DETAILS_BOUNDS, learnSplitMax, MIN_CENTER_WIDTH, resolveSidebarWidths, TASK_LIST_BOUNDS } from './pane-layout'
 
 describe('pane layout clamping', () => {
   it('clamps pane sizes within [min, max] and honors min when max is smaller', () => {
@@ -42,5 +42,14 @@ describe('pane layout clamping', () => {
     })
     expect(resolved.bothFit).toBe(false)
     expect(resolved.detailsMax).toBe(480)
+  })
+
+  it('caps the Learn split dynamically to keep chat usable without dead drag zones or keyboard collapse', () => {
+    expect(learnSplitMax(800)).toBe(75)
+    expect(learnSplitMax(700)).toBe(71)
+    expect(learnSplitMax(320)).toBe(37)
+    expect(learnSplitMax(220)).toBe(20)
+    expect(learnSplitMax(1800)).toBe(85)
+    expect(learnSplitMax(0)).toBe(85)
   })
 })

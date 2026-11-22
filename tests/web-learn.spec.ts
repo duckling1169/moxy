@@ -14,21 +14,23 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   )
   await expect(pane.getByTestId('moxy-message')).toHaveCount(0)
   await expect(pane.getByText('Hi! What would you like to do?', { exact: true })).toHaveCount(0)
+  await expect(pane.getByText(/Pick a topic on the map/)).toBeVisible()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'What do you want to learn about?')
   await expect(pane.getByRole('heading')).toHaveCount(0)
   const graph = pane.getByRole('region', { name: 'Topic graph' })
   const hub = graph.getByRole('button', { name: 'Python', exact: true })
   const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
+  const due = graph.getByRole('button', { name: 'Bayes’ theorem', exact: true })
+  await expect(due.locator('[data-due-indicator]')).toBeVisible()
   await expect
     .poll(() =>
       hub.evaluate(element => {
-        const hubCircle = element.querySelector('circle:last-of-type')
-        const tcpCircle = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')
-        if (!hubCircle || !tcpCircle) return 0
-        return hubCircle.getBoundingClientRect().width / tcpCircle.getBoundingClientRect().width
+        const hubW = element.querySelector('circle:last-of-type')?.getBoundingClientRect().width ?? 0
+        const tcpW = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')?.getBoundingClientRect().width ?? 0
+        return tcpW >= 6 && hubW / tcpW > 2
       }),
     )
-    .toBeGreaterThan(4)
+    .toBe(true)
   await expect(hub.locator('text')).toBeVisible()
   await expect(leaf.locator('text')).toHaveCount(0)
   await page.screenshot({ path: `test-results/learn-home-${testInfo.project.name}.png` })
@@ -40,21 +42,36 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   expect(names).toEqual(
     testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show details'],
   )
+  if (testInfo.project.name === 'mobile') {
+    const mapToggleBox = await controls.getByRole('button', { name: 'Hide map' }).boundingBox()
+    expect(mapToggleBox?.width ?? 0).toBeGreaterThanOrEqual(36)
+    expect(mapToggleBox?.height ?? 0).toBeGreaterThanOrEqual(36)
+  }
   await expect(pane.getByRole('searchbox')).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   const search = pane.getByRole('searchbox')
   await expect(search).toBeFocused()
+  if (testInfo.project.name === 'mobile') {
+    const fontSize = await search.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+    expect(fontSize).toBeGreaterThanOrEqual(16)
+  }
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await search.evaluate(element => getComputedStyle(element).transitionProperty)).toBe('none')
+  await search.fill('zzzz-no-match')
+  await expect(graph.getByText('No matching topics.')).toBeVisible()
+  await pane.getByRole('button', { name: 'Clear search', exact: true }).click()
+  await expect(search).toHaveValue('')
   await search.fill('Python')
   await search.press('Escape')
   await expect(search).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   await expect(search).toHaveValue('Python')
   await search.fill('')
-  await pane.getByRole('radio', { name: 'List', exact: true }).click()
+  await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   await expect(search).toBeHidden()
+  await pane.getByRole('radio', { name: 'List', exact: true }).click()
   await expect(pane.getByRole('radio', { name: 'List', exact: true })).toBeChecked()
+  await expect(pane.getByRole('list', { name: 'Topics' }).getByText('data analysis').first()).toBeVisible()
   await page.screenshot({ path: `test-results/learn-controls-${testInfo.project.name}.png` })
 })
 
@@ -93,26 +110,37 @@ test('list sorts A-Z and searches names and tags', async ({ page }) => {
   await pane.getByRole('searchbox').fill('Bayes')
   await rows.first().click()
   await expect(pane.getByRole('heading', { name: /^Bayes/ })).toBeVisible()
+  await expect(pane.getByText('Review due', { exact: true })).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('region', { name: /^Bayes/ })).toBeVisible()
   await pane.getByLabel('Prior probability').fill('10')
   await expect(pane.getByText('50%', { exact: true })).toBeVisible()
 })
 
-test('split drags and panes hide, restore and persist', async ({ page }) => {
+test('split drags without a dead zone and panes hide, restore and persist', async ({ page }, testInfo) => {
   const pane = page.getByRole('region', { name: 'Learn preview' })
   const divider = pane.getByRole('separator', { name: 'Resize map' })
-  const before = Number(await divider.getAttribute('aria-valuenow'))
-  const box = await divider.boundingBox()
-  if (!box) throw new Error('Expected divider bounding box')
-  await divider.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientY: box.y, clientX: box.x })
-  await divider.dispatchEvent('pointermove', { pointerId: 1, clientY: box.y - 60, clientX: box.x })
-  await divider.dispatchEvent('pointerup', { pointerId: 1 })
-  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(before)
+  const dragBy = async (deltaY: number) => {
+    const b = await divider.boundingBox()
+    if (!b) throw new Error('Expected divider bounding box')
+    await divider.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientY: b.y, clientX: b.x })
+    await divider.dispatchEvent('pointermove', { pointerId: 1, clientY: b.y + deltaY, clientX: b.x })
+    await divider.dispatchEvent('pointerup', { pointerId: 1 })
+    return b
+  }
+  const box = await dragBy(400)
+  if (testInfo.project.name === 'mobile') expect(box.height).toBeGreaterThanOrEqual(36)
+  const maxAllowed = Number(await divider.getAttribute('aria-valuemax'))
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBe(maxAllowed)
+  await dragBy(-60)
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(maxAllowed)
   const resized = await divider.getAttribute('aria-valuenow')
   if (resized === null) throw new Error('Expected aria-valuenow after resize')
   await page.getByRole('banner').getByRole('button', { name: 'Hide chat' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeHidden()
+  const mapIcon = await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).innerHTML()
+  const chatIcon = await page.getByRole('banner').getByRole('button', { name: 'Show chat' }).innerHTML()
+  expect(mapIcon).not.toBe(chatIcon)
   await page.screenshot({ path: `test-results/learn-chat-hidden-${test.info().project.name}.png` })
   await page.reload()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()

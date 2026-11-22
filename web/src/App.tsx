@@ -176,7 +176,7 @@ export function App() {
             className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))}
             aria-label="Learn preview"
           >
-            <Learn orchestrator={snapshot.orchestrator} hidden={learnHidden} onHide={setLearnHidden} />
+            <Learn orchestrator={snapshot.orchestrator} offline={offline} hidden={learnHidden} onHide={setLearnHidden} />
           </section>
         )}
         {hasDetails && (

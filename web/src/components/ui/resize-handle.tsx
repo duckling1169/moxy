@@ -44,7 +44,9 @@ export function ResizeHandle({
       title="Drag to resize. Double-click to hide."
       className={cn(
         'group/handle absolute z-10 touch-none focus-visible:outline-none',
-        axis === 'vertical' ? 'inset-x-0 -bottom-1 h-2 cursor-row-resize' : 'max-md:hidden inset-y-0 w-2 cursor-col-resize',
+        axis === 'vertical'
+          ? 'inset-x-0 -bottom-2 h-4 cursor-row-resize max-md:-bottom-2.5 max-md:h-9'
+          : 'inset-y-0 w-2 cursor-col-resize max-md:hidden',
         axis === 'horizontal' && (edge === 'right' ? '-right-1' : '-left-1'),
       )}
       onPointerDown={event => {
@@ -82,10 +84,19 @@ export function ResizeHandle({
         aria-hidden="true"
         className={cn(
           'pointer-events-none absolute bg-ring opacity-0 transition-opacity group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100',
-          axis === 'vertical' ? 'inset-x-0 top-1/2 h-0.5 -translate-y-1/2' : 'inset-y-0 left-1/2 w-0.5 -translate-x-1/2',
+          axis === 'vertical' ? 'inset-x-0 bottom-2 h-0.5 translate-y-1/2 max-md:bottom-2.5' : 'inset-y-0 left-1/2 w-0.5 -translate-x-1/2',
           dragging && 'opacity-100',
         )}
       />
+      {axis === 'vertical' && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute bottom-2 left-1/2 h-1 w-9 -translate-x-1/2 translate-y-1/2 rounded-full bg-border transition-colors group-hover/handle:bg-ring group-focus-visible/handle:bg-ring max-md:bottom-2.5',
+            dragging && 'bg-ring',
+          )}
+        />
+      )}
     </div>
   )
 }
