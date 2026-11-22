@@ -218,7 +218,7 @@ describe('LearnStore', () => {
   })
 
   it('manages sessions, turn lifecycle, retries, attachments, and restart reconciliation', async () => {
-    const { store } = await openLearnStore('2026-11-22T10:00:00.000Z')
+    const { store, setNow } = await openLearnStore('2026-11-22T10:00:00.000Z')
     const attachment = { id: '11111111-1111-1111-1111-111111111111', name: 'notes.pdf', type: 'application/pdf', size: 42, path: '/tmp/a' }
     expect(scopeForTopic(null)).toBe('home')
     expect(scopeForTopic('science')).toBe('topic:science')
@@ -264,6 +264,7 @@ describe('LearnStore', () => {
     expect(store.session('home')?.nativeSessionId).toBe('native-home-2')
     expect(store.session('home')?.sessionTurns).toBe(1)
 
+    expect(store.mustGetTopic('science').lastChatAt).toBeNull()
     const topicTurn = store.startTurn({
       topicId: 'science',
       source: 'user:sci-1',
@@ -273,12 +274,15 @@ describe('LearnStore', () => {
       effort: 'high',
     }).turn
     expect(store.mustGetTopic('science').running).toBe(true)
+    expect(store.mustGetTopic('science').lastChatAt).toBe('2026-11-22T10:00:00.000Z')
 
+    setNow('2026-11-22T10:05:00.000Z')
     const interrupted = store.interruptRunningTurns('Moxy restarted during this turn')
     expect(interrupted.map(item => item.id)).toEqual([topicTurn.id])
     expect(interrupted[0]?.status).toBe('cancelled')
     expect(interrupted[0]?.error).toBe('Moxy restarted during this turn')
     expect(store.mustGetTopic('science').running).toBe(false)
+    expect(store.mustGetTopic('science').lastChatAt).toBe('2026-11-22T10:05:00.000Z')
 
     expect(store.messages(null)).toHaveLength(4)
     expect(store.referencedUploadIds()).toEqual(new Set([attachment.id]))

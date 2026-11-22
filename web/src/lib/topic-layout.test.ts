@@ -23,6 +23,7 @@ function makeTopic(id: string, overrides: Partial<LearnTopic> = {}): LearnTopic 
     nextReviewAt: overrides.nextReviewAt ?? null,
     notes: overrides.notes ?? '',
     running: overrides.running ?? false,
+    lastChatAt: overrides.lastChatAt ?? null,
     createdAt: '2026-11-20T12:00:00.000Z',
     updatedAt: '2026-11-20T12:00:00.000Z',
   }

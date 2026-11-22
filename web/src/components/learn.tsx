@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { ResizeHandle } from '@/components/ui/resize-handle'
+import { ScoreBar } from '@/components/ui/score-bar'
 import { Segmented } from '@/components/ui/segmented'
 import { Text } from '@/components/ui/text'
 import { useColumnWidth } from '@/hooks/use-column-width'
@@ -237,16 +238,7 @@ function TopicList({
                   </Text>
                 ) : (
                   <>
-                    <span
-                      role="meter"
-                      aria-label={`${topic.title} score`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={score}
-                      className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted"
-                    >
-                      <span className="block h-full bg-primary/70" style={{ width: `${score}%` }} />
-                    </span>
+                    <ScoreBar label={`${topic.title} score`} value={score} />
                     <Text size="xs" tone="muted" className="w-6 shrink-0 text-right tabular-nums">
                       {score}
                     </Text>

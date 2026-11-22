@@ -2,6 +2,7 @@ import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, f
 import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
 
 import type { LearnTopic } from '@contracts/learn'
+import { relativeTime } from './format'
 
 export const AREA_CREDIT = 'Areas follow the ten main classes of the Dewey Decimal Classification. DDC is a trademark of OCLC.'
 
@@ -258,11 +259,5 @@ export function nextUpTopics(topic: LearnTopic, topics: readonly LearnTopic[]): 
 }
 
 export function testedAgo(iso: string, nowMs = Date.now()): string {
-  const elapsedMs = Math.max(0, nowMs - Date.parse(iso))
-  const minutes = Math.floor(elapsedMs / 60_000)
-  if (minutes < 1) return 'Tested just now'
-  if (minutes < 60) return `Tested ${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Tested ${hours}h ago`
-  return `Tested ${Math.floor(hours / 24)}d ago`
+  return `Tested ${relativeTime(iso, nowMs)}`
 }

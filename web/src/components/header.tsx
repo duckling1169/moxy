@@ -10,23 +10,29 @@ import { cn } from '@/lib/utils'
 export function Header({
   connection,
   route,
+  learnRoute,
   learnHidden,
   onToggleLearn,
   onNavigate,
   onToggleView,
   taskListOpen,
   onToggleTaskList,
+  mobileLearnTopicsOpen,
+  onToggleMobileLearnTopics,
   detailsOpen,
   onToggleDetails,
 }: {
   connection: Connection
   route: Route
+  learnRoute: Route
   learnHidden: HiddenLearnPane
   onToggleLearn: (pane: 'map' | 'chat') => void
   onNavigate: (route: Route) => void
   onToggleView: (view: 'quota' | 'settings') => void
   taskListOpen: boolean
   onToggleTaskList: () => void
+  mobileLearnTopicsOpen: boolean
+  onToggleMobileLearnTopics: () => void
   detailsOpen: boolean
   onToggleDetails: () => void
 }) {
@@ -35,6 +41,7 @@ export function Header({
   const learning = route.kind === 'learn'
   const onMoxy = route.kind === 'moxy' || route.kind === 'tasks' || route.kind === 'task' || route.kind === 'worker'
   const canShowDetails = route.kind === 'task' || route.kind === 'worker'
+  const sidebarNoun = learning ? 'topics' : 'tasks'
 
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
@@ -50,7 +57,7 @@ export function Header({
         variant="ghost"
         className={cn('px-2 text-sm', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
         aria-current={learning ? 'page' : undefined}
-        onClick={() => onNavigate({ kind: 'learn' })}
+        onClick={() => onNavigate(learnRoute)}
       >
         Learn
       </Button>
@@ -76,12 +83,22 @@ export function Header({
       <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">
         <PanelToggle
           className="max-md:hidden"
-          label={taskListOpen ? 'Hide tasks' : 'Show tasks'}
+          label={`${taskListOpen ? 'Hide' : 'Show'} ${sidebarNoun}`}
           on={taskListOpen}
           onClick={onToggleTaskList}
         >
           <PanelLeft />
         </PanelToggle>
+        {learning && (
+          <PanelToggle
+            className="md:hidden"
+            label={`${mobileLearnTopicsOpen ? 'Hide' : 'Show'} topics`}
+            on={mobileLearnTopicsOpen}
+            onClick={onToggleMobileLearnTopics}
+          >
+            <PanelLeft />
+          </PanelToggle>
+        )}
         {learning &&
           (['map', 'chat'] as const).map(pane => (
             <PanelToggle

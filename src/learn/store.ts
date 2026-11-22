@@ -81,8 +81,12 @@ export class LearnStore {
     const running = this.sql(
       `SELECT DISTINCT topic_id FROM learn_turns WHERE status = 'in_progress' AND topic_id IS NOT NULL`,
     ).all() as Row[]
+    const lastChats = this.sql(
+      `SELECT topic_id, MAX(COALESCE(ended_at, started_at)) AS last_chat_at FROM learn_turns WHERE topic_id IS NOT NULL GROUP BY topic_id`,
+    ).all() as Row[]
     const runningIds = new Set(running.map(row => String(row.topic_id)))
-    return Rows.buildLearnTopics({ rows, edges, objectives, runningIds, nowIso: this.clock() })
+    const lastChatByTopic = new Map(lastChats.map(row => [String(row.topic_id), String(row.last_chat_at)]))
+    return Rows.buildLearnTopics({ rows, edges, objectives, runningIds, lastChatByTopic, nowIso: this.clock() })
   }
 
   topicIndex(): Learn.LearnTopicIndexEntry[] {

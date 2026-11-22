@@ -20,6 +20,16 @@ export function elapsed(fromIso: string, toIso: string | null): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+export function relativeTime(iso: string, nowMs = Date.now()): string {
+  const elapsedMs = Math.max(0, nowMs - Date.parse(iso))
+  const minutes = Math.floor(elapsedMs / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}
+
 export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 }

@@ -69,6 +69,7 @@ export type LearnTopic = {
   nextReviewAt: string | null
   notes: string
   running: boolean
+  lastChatAt: string | null
   createdAt: string
   updatedAt: string
 }

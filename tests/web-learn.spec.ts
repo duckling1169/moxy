@@ -152,7 +152,9 @@ test('Learn uses composer hints, shared icon controls, A-Z list credit, and draf
   expect(labels.every(label => !label.trim())).toBe(true)
   const names = await controls.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
   expect(names).toEqual(
-    testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show details'],
+    testInfo.project.name === 'mobile'
+      ? ['Show topics', 'Hide map', 'Hide chat']
+      : ['Hide topics', 'Hide map', 'Hide chat', 'Show details'],
   )
 
   await expect(pane.getByRole('searchbox')).toBeHidden()
@@ -280,4 +282,49 @@ test('Moxy home clears the previously selected details', async ({ page }, testIn
   await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
+})
+
+test('Learn sidebar shows groups, opens a topic on click, and Learn tab remembers the last topic', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  const header = page.getByRole('banner')
+  const pane = page.getByRole('region', { name: 'Learn', exact: true })
+  const sidebar = page.getByRole('complementary', { name: 'Topics', exact: true })
+  const nav = sidebar.getByRole('navigation', { name: 'Topics', exact: true })
+  const freshTitle = `${isMobile ? 'SidebarMob' : 'SidebarDesk'} ${randomUUID().slice(0, 6)}`
+  await pane.getByRole('textbox', { name: 'Message Learn' }).fill(`I want to learn ${freshTitle}`)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane.getByText(new RegExp(`Added ${freshTitle} under Computing & Information`))).toBeVisible({ timeout: 15_000 })
+  if (isMobile) await header.getByRole('button', { name: 'Show topics', exact: true }).click()
+  await expect(sidebar).toBeVisible()
+  await expect(nav.getByRole('button', { name: /^Limited\s+\d+$/ })).toHaveAttribute('aria-expanded', 'true')
+  const untestedToggle = nav.getByRole('button', { name: /^Untested\s+\d+$/ })
+  await expect(untestedToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(nav.getByRole('button', { name: /^Proficient\s+\d+$/ })).toHaveAttribute('aria-expanded', 'true')
+  await expect(nav.getByRole('button', { name: /SQL Indexes/ })).toBeVisible()
+  await expect(nav.getByRole('button', { name: /Graph Theory/ })).toBeVisible()
+  await expect(nav.getByRole('button', { name: /HTTP/ })).toBeVisible()
+  await expect(nav.getByRole('button', { name: new RegExp(`^${freshTitle} Computing`) })).toBeHidden()
+  await expect(nav.getByRole('button', { name: /^\d+ more$/ })).toBeVisible()
+  await page.screenshot({ path: `test-results/learn-sidebar-${testInfo.project.name}.png` })
+  await nav.getByRole('button', { name: /^\d+ more$/ }).click()
+  await expect(untestedToggle).toHaveAttribute('aria-expanded', 'true')
+  await nav.getByRole('button', { name: new RegExp(`^${freshTitle} Computing`) }).click()
+  await expect(page).toHaveURL(/#\/learn\/[\w-]+$/)
+  const rememberedUrl = page.url()
+  if (isMobile) await expect(sidebar).toBeHidden()
+  const chatPane = pane.getByRole('region', { name: 'Chat pane' })
+  await expect(chatPane.getByRole('heading', { name: freshTitle, exact: true })).toBeVisible()
+  await header.getByRole('button', { name: 'Moxy', exact: true }).click()
+  await expect(page).toHaveURL(/#\/moxy$/)
+  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await expect(page).toHaveURL(rememberedUrl)
+  await chatPane.getByRole('button', { name: 'Back to home', exact: true }).click()
+  await expect(page).toHaveURL(/#\/learn$/)
+  await header.getByRole('button', { name: 'Moxy', exact: true }).click()
+  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await expect(page).toHaveURL(/#\/learn$/)
+  await page.evaluate(() => localStorage.setItem('moxy:learn:last-topic', 'missing-topic-id'))
+  await page.goto('/#/moxy')
+  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await expect(page).toHaveURL(/#\/learn$/)
 })

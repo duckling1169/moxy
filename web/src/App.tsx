@@ -1,5 +1,5 @@
 import { Gauge, ListTodo, MessageSquare, Settings as SettingsIcon, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { Composer } from '@/components/composer'
@@ -10,15 +10,14 @@ import { Learn } from '@/components/learn'
 import type { HiddenLearnPane } from '@/components/learn'
 import { LimitsPanel } from '@/components/limits'
 import { Settings } from '@/components/settings'
+import { Splash } from '@/components/splash'
 import { TaskList } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
 import { PanelHeader } from '@/components/ui/panel-header'
 import { ResizeHandle } from '@/components/ui/resize-handle'
-import { Text } from '@/components/ui/text'
 import { WorkerDetails } from '@/components/worker-details'
 import type { ColumnWidth } from '@/hooks/use-column-width'
 import { useLiveState } from '@/hooks/use-live-state'
-import type { Connection } from '@/hooks/use-live-state'
 import { usePaneLayout } from '@/hooks/use-pane-layout'
 import { useRoute } from '@/hooks/use-route'
 import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
@@ -27,6 +26,8 @@ import { contentColumn } from '@/lib/styles'
 import { useAccent, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
+
+const LearnTopicList = lazy(() => import('@/components/learn-topic-list'))
 
 const ERROR_SHOWN_MS = 10_000
 const sandbox = import.meta.env.MODE === 'sandbox'
@@ -38,8 +39,14 @@ export function App() {
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('learn:hidden', value =>
     value === 'map' || value === 'chat' ? value : '',
   )
+  const [lastLearnTopic, setLastLearnTopic] = useStoredState<string | null>(
+    'learn:last-topic',
+    value => (value ? value : null),
+    value => value ?? '',
+  )
   const [taskListOpen, setTaskListOpen] = useStoredFlag('task-list-open', true)
   const [limitsOpen, setLimitsOpen] = useStoredFlag('limits-open', true)
+  const [mobileLearnTopicsOpen, setMobileLearnTopicsOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [priorRoute, setPriorRoute] = useState<Route>({ kind: 'moxy' })
   const [learnMounted, setLearnMounted] = useState(false)
@@ -64,6 +71,10 @@ export function App() {
   const effectiveTaskListOpen = taskListOpen && (bothFit || !showingDetails)
 
   useEffect(() => {
+    if (route.kind === 'learn' && route.topicId) setLastLearnTopic(route.topicId)
+  }, [route, setLastLearnTopic])
+
+  useEffect(() => {
     if (!error) return
     const timer = setTimeout(() => setError(null), ERROR_SHOWN_MS)
     return () => clearTimeout(timer)
@@ -72,7 +83,12 @@ export function App() {
   if (!snapshot || denial) return <Splash connection={connection} denial={denial} />
 
   const offline = connection === 'offline'
+  const learning = route.kind === 'learn'
   const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
+  const learnRoute: Route =
+    lastLearnTopic && snapshot.learnTopics.some(topic => topic.id === lastLearnTopic)
+      ? { kind: 'learn', topicId: lastLearnTopic }
+      : { kind: 'learn' }
   const openRoute = (next: Route) => {
     if (route.kind !== 'settings' && route.kind !== 'quota' && (next.kind === 'settings' || next.kind === 'quota')) {
       setPriorRoute(route)
@@ -83,7 +99,17 @@ export function App() {
     }
     if (next.kind === 'tasks') setTaskListOpen(true)
     if (next.kind === 'learn') setLearnMounted(true)
+    else setMobileLearnTopicsOpen(false)
     navigate(next)
+  }
+  const selectLearnTopic = (id: string | null) => {
+    if (id) {
+      setMobileLearnTopicsOpen(false)
+      openRoute({ kind: 'learn', topicId: id })
+      return
+    }
+    setLastLearnTopic(null)
+    openRoute({ kind: 'learn' })
   }
   const toggleView = (view: 'quota' | 'settings') => {
     if (route.kind === view) openRoute(priorRoute)
@@ -119,24 +145,33 @@ export function App() {
       <Header
         connection={connection}
         route={route}
+        learnRoute={learnRoute}
         learnHidden={learnHidden}
         onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
         onNavigate={openRoute}
         onToggleView={toggleView}
         taskListOpen={effectiveTaskListOpen}
         onToggleTaskList={toggleTaskList}
+        mobileLearnTopicsOpen={mobileLearnTopicsOpen}
+        onToggleMobileLearnTopics={() => setMobileLearnTopicsOpen(open => !open)}
         detailsOpen={showingDetails}
         onToggleDetails={toggleDetails}
       />
       {error && !sandbox && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       <div ref={measureContainer} className="flex min-h-0 flex-1">
         <Column
-          className={cn('border-r', shown(effectiveTaskListOpen, route.kind === 'tasks'))}
+          className={cn('border-r', shown(effectiveTaskListOpen, route.kind === 'tasks' || (learning && mobileLearnTopicsOpen)))}
           width={taskListWidth}
-          label="Tasks and workers"
+          label={learning ? 'Topics' : 'Tasks and workers'}
         >
-          <PanelHeader title="Tasks" as="h1" className="md:hidden" />
-          <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
+          <PanelHeader title={learning ? 'Topics' : 'Tasks'} as="h1" className="md:hidden" />
+          {learning ? (
+            <Suspense fallback={null}>
+              <LearnTopicList topics={snapshot.learnTopics} selectedTopicId={route.topicId ?? null} onSelectTopic={selectLearnTopic} />
+            </Suspense>
+          ) : (
+            <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
+          )}
           {route.kind !== 'quota' && (
             <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
               <LimitsPanel
@@ -148,7 +183,12 @@ export function App() {
               />
             </div>
           )}
-          <ResizeHandle column={taskListWidth} edge="right" label="Resize tasks" onCollapse={() => setTaskListOpen(false)} />
+          <ResizeHandle
+            column={taskListWidth}
+            edge="right"
+            label={learning ? 'Resize topics' : 'Resize tasks'}
+            onCollapse={() => setTaskListOpen(false)}
+          />
         </Column>
         <main
           className={cn(
@@ -174,13 +214,13 @@ export function App() {
           accent={accent}
         />
         {mountLearn && (
-          <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'learn', route.kind === 'learn'))} aria-label="Learn">
+          <section className={cn(contentColumn, 'bg-background', shown(learning, learning && !mobileLearnTopicsOpen))} aria-label="Learn">
             <Learn
               topics={snapshot.learnTopics}
               homeRunning={snapshot.learnHomeRunning}
               revision={snapshot.revision}
-              topicId={route.kind === 'learn' ? (route.topicId ?? null) : null}
-              onSelectTopic={id => openRoute(id ? { kind: 'learn', topicId: id } : { kind: 'learn' })}
+              topicId={learning ? (route.topicId ?? null) : null}
+              onSelectTopic={selectLearnTopic}
               orchestrator={snapshot.orchestrator}
               offline={offline}
               hidden={learnHidden}
@@ -268,32 +308,4 @@ function TabButton({ on, icon, label, onClick }: { on: boolean; icon: ReactNode;
       {label}
     </Button>
   )
-}
-
-function Splash({ connection, denial }: { connection: Connection; denial: string | null }) {
-  let content: ReactNode = <Text tone="faint">Connecting to Moxy…</Text>
-  if (denial) {
-    content = (
-      <div className="flex max-w-sm flex-col items-center gap-1.5">
-        <Text as="h1" size="base" weight="semibold" tone="destructive">
-          Access denied
-        </Text>
-        <Text as="p" size="sm" tone="destructive" role="alert">
-          {denial}
-        </Text>
-      </div>
-    )
-  } else if (connection === 'offline') {
-    content = (
-      <div className="flex flex-col items-center gap-3">
-        <Text as="p" tone="muted">
-          Moxy is not reachable.
-        </Text>
-        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-          Retry
-        </Button>
-      </div>
-    )
-  }
-  return <div className="grid h-full place-items-center px-4 text-center">{content}</div>
 }

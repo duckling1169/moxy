@@ -128,8 +128,11 @@ export const api = {
       return { source: id, received: true }
     }
     const replyText = `Let's explore ${topic?.title ?? scope}. What would you predict in a small example, and why?`
-    learnChats.set(scope, [...current, user, sampleReply(replyText, turnId, snapshot.orchestrator)])
-    update({})
+    const reply = sampleReply(replyText, turnId, snapshot.orchestrator)
+    learnChats.set(scope, [...current, user, reply])
+    update({
+      learnTopics: snapshot.learnTopics.map(item => (item.id === scope ? { ...item, lastChatAt: user.at } : item)),
+    })
     return { source: id, received: true }
   },
   learnStop: unavailable,

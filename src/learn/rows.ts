@@ -76,6 +76,7 @@ export function buildLearnTopics(input: {
   edges: readonly Row[]
   objectives: readonly Row[]
   runningIds: ReadonlySet<string>
+  lastChatByTopic: ReadonlyMap<string, string>
   nowIso: string
 }): Learn.LearnTopic[] {
   const parentsBySubtopic = new Map<string, string[]>()
@@ -130,6 +131,7 @@ export function buildLearnTopics(input: {
       nextReviewAt: review.nextReviewAt,
       notes: String(row.notes),
       running: input.runningIds.has(id),
+      lastChatAt: input.lastChatByTopic.get(id) ?? null,
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     }
