@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 
+import { LEARN_AREAS } from '../contracts/learn.js'
 import { temporaryHome } from '../testing/harness.js'
 import { Database, DatabaseInUseError } from './database.js'
 import type { Schema } from './database.js'
@@ -159,71 +160,21 @@ describe('Database', () => {
     const v3Schema: Schema = {
       version: 3,
       statements: [
-        `CREATE TABLE tasks (
-          id TEXT PRIMARY KEY, title TEXT NOT NULL, repo_root TEXT, plan TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
-          testing TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK (status IN ('working', 'done')), revision TEXT, how_to_try TEXT,
-          superseded_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-        ) STRICT`,
-        `CREATE TABLE workers (
-      id TEXT PRIMARY KEY,
-      task_id TEXT REFERENCES tasks (id),
-      title TEXT NOT NULL,
-      engine TEXT NOT NULL,
-      model TEXT,
-      effort TEXT,
-      folder TEXT NOT NULL,
-      cwd TEXT NOT NULL,
-      repo_root TEXT,
-      branch TEXT,
-      base TEXT,
-      base_commit TEXT,
-      native_session_id TEXT,
-      created_at TEXT NOT NULL
-    ) STRICT`,
-        `CREATE TABLE worker_turns (
-          worker_id TEXT NOT NULL REFERENCES workers (id), number INTEGER NOT NULL, model TEXT, effort TEXT, input TEXT NOT NULL,
-          output TEXT, status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')), error TEXT,
-          started_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (worker_id, number)
-        ) STRICT`,
-        `CREATE TABLE integrations (
-          id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks (id), worker_id TEXT NOT NULL REFERENCES workers (id),
-          repo_root TEXT NOT NULL, branch TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('running', 'merged', 'refused', 'interrupted')),
-          revision TEXT, error TEXT, started_at TEXT NOT NULL, ended_at TEXT
-        ) STRICT`,
+        `CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, repo_root TEXT, plan TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', testing TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK (status IN ('working', 'done')), revision TEXT, how_to_try TEXT, superseded_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT`,
+        `CREATE TABLE workers (id TEXT PRIMARY KEY, task_id TEXT REFERENCES tasks (id), title TEXT NOT NULL, engine TEXT NOT NULL, model TEXT, effort TEXT, folder TEXT NOT NULL, cwd TEXT NOT NULL, repo_root TEXT, branch TEXT, base TEXT, base_commit TEXT, native_session_id TEXT, created_at TEXT NOT NULL) STRICT`,
+        `CREATE TABLE worker_turns (worker_id TEXT NOT NULL REFERENCES workers (id), number INTEGER NOT NULL, model TEXT, effort TEXT, input TEXT NOT NULL, output TEXT, status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')), error TEXT, started_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (worker_id, number)) STRICT`,
+        `CREATE TABLE integrations (id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks (id), worker_id TEXT NOT NULL REFERENCES workers (id), repo_root TEXT NOT NULL, branch TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('running', 'merged', 'refused', 'interrupted')), revision TEXT, error TEXT, started_at TEXT NOT NULL, ended_at TEXT) STRICT`,
         `CREATE INDEX worker_turns_running ON worker_turns (status) WHERE status = 'running'`,
-        `CREATE TABLE leader (
-          id INTEGER PRIMARY KEY CHECK (id = 1), engine TEXT NOT NULL, model TEXT, effort TEXT, native_session_id TEXT,
-          session_epoch INTEGER NOT NULL DEFAULT 0, session_chars INTEGER NOT NULL DEFAULT 0, session_turns INTEGER NOT NULL DEFAULT 0,
-          context_used INTEGER, context_limit INTEGER
-        ) STRICT`,
+        `CREATE TABLE leader (id INTEGER PRIMARY KEY CHECK (id = 1), engine TEXT NOT NULL, model TEXT, effort TEXT, native_session_id TEXT, session_epoch INTEGER NOT NULL DEFAULT 0, session_chars INTEGER NOT NULL DEFAULT 0, session_turns INTEGER NOT NULL DEFAULT 0, context_used INTEGER, context_limit INTEGER) STRICT`,
         `INSERT INTO leader (id, engine) VALUES (1, 'claude')`,
-        `CREATE TABLE leader_turns (
-          id INTEGER PRIMARY KEY, engine TEXT NOT NULL, model TEXT, effort TEXT,
-          status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')), output TEXT, error TEXT,
-          started_at TEXT NOT NULL, ended_at TEXT, retried_at TEXT, session_epoch INTEGER NOT NULL DEFAULT 0, recovery TEXT
-        ) STRICT`,
-        `CREATE TABLE inbox (
-          id INTEGER PRIMARY KEY, source TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('user_message', 'worker_turn_ended', 'follow_up')),
-          body TEXT NOT NULL, received_at TEXT NOT NULL, leader_turn_id INTEGER REFERENCES leader_turns (id), interrupted_deliveries INTEGER NOT NULL DEFAULT 0
-        ) STRICT`,
+        `CREATE TABLE leader_turns (id INTEGER PRIMARY KEY, engine TEXT NOT NULL, model TEXT, effort TEXT, status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'stopped', 'interrupted')), output TEXT, error TEXT, started_at TEXT NOT NULL, ended_at TEXT, retried_at TEXT, session_epoch INTEGER NOT NULL DEFAULT 0, recovery TEXT) STRICT`,
+        `CREATE TABLE inbox (id INTEGER PRIMARY KEY, source TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('user_message', 'worker_turn_ended', 'follow_up')), body TEXT NOT NULL, received_at TEXT NOT NULL, leader_turn_id INTEGER REFERENCES leader_turns (id), interrupted_deliveries INTEGER NOT NULL DEFAULT 0) STRICT`,
         `CREATE INDEX inbox_pending ON inbox (id) WHERE leader_turn_id IS NULL`,
-        `CREATE TABLE follow_ups (
-          id TEXT PRIMARY KEY, source TEXT NOT NULL UNIQUE, prompt TEXT NOT NULL, due_at TEXT NOT NULL,
-          status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled')), created_at TEXT NOT NULL, ended_at TEXT
-        ) STRICT`,
+        `CREATE TABLE follow_ups (id TEXT PRIMARY KEY, source TEXT NOT NULL UNIQUE, prompt TEXT NOT NULL, due_at TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled')), created_at TEXT NOT NULL, ended_at TEXT) STRICT`,
         `CREATE INDEX follow_ups_due ON follow_ups (due_at) WHERE status = 'pending'`,
-        `CREATE TABLE memory (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      instructions TEXT NOT NULL DEFAULT '',
-      preferences TEXT NOT NULL DEFAULT '',
-      updated_at TEXT NOT NULL
-    ) STRICT`,
+        `CREATE TABLE memory (id INTEGER PRIMARY KEY CHECK (id = 1), instructions TEXT NOT NULL DEFAULT '', preferences TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL) STRICT`,
         `INSERT INTO memory (id, updated_at) VALUES (1, '2026-11-19T12:00:00.000Z')`,
-        `CREATE TABLE project_notes (
-      repo_root TEXT PRIMARY KEY,
-      body TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    ) STRICT`,
+        `CREATE TABLE project_notes (repo_root TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT`,
       ],
       upgrades: {},
     }
@@ -266,7 +217,7 @@ describe('Database', () => {
     const upgraded = Database.open(v3Path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
     expect(existsSync(`${v3Path}.v3.bak`)).toBe(true)
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(5)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(6)
     expect(upgraded.prepare('SELECT id, status FROM tasks ORDER BY id').all()).toEqual([
       { id: 't1', status: 'in_progress' },
       { id: 't2', status: 'completed' },
@@ -313,6 +264,48 @@ describe('Database', () => {
     onTestFinished(() => fresh.close())
     const masterSql = 'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name'
     expect(upgraded.prepare(masterSql).all()).toEqual(fresh.prepare(masterSql).all())
+  })
+
+  it('upgrades a v5 MOXY_SCHEMA database to v6, preserves existing data, seeds the 10 learn areas, and matches a fresh v6 schema', async () => {
+    const v5Schema: Schema = {
+      version: 5,
+      statements: MOXY_SCHEMA.statements.slice(0, 15),
+      upgrades: {},
+    }
+    const v5Path = join(await temporaryHome(), 'v5.db')
+    const v5 = Database.open(v5Path, v5Schema)
+    const at = '2026-11-21T12:00:00.000Z'
+    v5.prepare(`INSERT INTO tasks (id, title, status, created_at, updated_at) VALUES ('t1', 'Keep task', 'in_progress', ?, ?)`).run(at, at)
+    v5.prepare(
+      `INSERT INTO workers (id, task_id, title, engine, folder, cwd, created_at) VALUES ('w1', 't1', 'Worker', 'claude', '/r', '/r', ?)`,
+    ).run(at)
+    v5.prepare(
+      `INSERT INTO worker_turns (worker_id, number, input, sender, status, started_at) VALUES ('w1', 1, 'hello', 'user', 'completed', ?)`,
+    ).run(at)
+    v5.prepare(`UPDATE memory SET instructions = 'Stay concise' WHERE id = 1`).run()
+    v5.close()
+
+    const upgraded = Database.open(v5Path, MOXY_SCHEMA)
+    onTestFinished(() => upgraded.close())
+    expect(existsSync(`${v5Path}.v5.bak`)).toBe(true)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(6)
+    expect(upgraded.prepare('SELECT id, title, status FROM tasks').all()).toEqual([{ id: 't1', title: 'Keep task', status: 'in_progress' }])
+    expect(upgraded.prepare('SELECT worker_id, number, sender, status FROM worker_turns').all()).toEqual([
+      { worker_id: 'w1', number: 1, sender: 'user', status: 'completed' },
+    ])
+    expect(upgraded.prepare('SELECT instructions FROM memory WHERE id = 1').get()?.instructions).toBe('Stay concise')
+    expect(upgraded.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
+      LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
+    )
+
+    const freshPath = join(await temporaryHome(), 'fresh-v6.db')
+    const fresh = Database.open(freshPath, MOXY_SCHEMA)
+    onTestFinished(() => fresh.close())
+    const masterSql = 'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name'
+    expect(upgraded.prepare(masterSql).all()).toEqual(fresh.prepare(masterSql).all())
+    expect(fresh.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
+      LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
+    )
   })
 
   it('releases the database when creating the schema fails', async () => {
