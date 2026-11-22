@@ -1,14 +1,19 @@
+import { Minus, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
 
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { matchesTopic, topicScore } from '@/lib/learn-data'
 import type { Topic } from '@/lib/learn-data'
-
 import { settleTopics } from '@/lib/topic-layout'
 import type { TopicNode } from '@/lib/topic-layout'
+
 type View = { x: number; y: number; scale: number }
 type Point = { x: number; y: number; startX: number; startY: number; node?: TopicNode; moved: boolean }
+
+function renderRadius(node: TopicNode, scale: number): number {
+  const minPx = node.degree < 3 ? 3.5 : Math.min(11, 4.5 + node.degree * 0.9)
+  return Math.max(node.radius, minPx / scale)
+}
 
 export function TopicGraph({
   topics,
@@ -40,6 +45,7 @@ export function TopicGraph({
   const fit = Math.min(size.width / (graph.extentX * 2), size.height / (graph.extentY * 2))
   const scale = fit * view.scale
   const focus = hover ?? selected
+  const hasQuery = query.trim() !== ''
   const neighbours = new Set([
     focus,
     ...graph.links.flatMap(link => {
@@ -48,9 +54,22 @@ export function TopicGraph({
       return []
     }),
   ])
-  const bright = (node: TopicNode) => (query.trim() ? matchesTopic(node.topic, query) : !focus || neighbours.has(node.id))
+  const selectedNeighbours = new Set(
+    selected
+      ? [
+          selected,
+          ...graph.links.flatMap(link => {
+            if (link.source.id === selected) return [link.target.id]
+            if (link.target.id === selected) return [link.source.id]
+            return []
+          }),
+        ]
+      : [],
+  )
+  const bright = (node: TopicNode) => (hasQuery ? matchesTopic(node.topic, query) : !focus || neighbours.has(node.id))
+  const hasMatches = !hasQuery || graph.nodes.some(node => matchesTopic(node.topic, query))
   const linkOpacity = (link: (typeof graph.links)[number]) => {
-    const visible = query.trim() ? bright(link.source) || bright(link.target) : bright(link.source) && bright(link.target)
+    const visible = hasQuery ? bright(link.source) || bright(link.target) : bright(link.source) && bright(link.target)
     if (!visible) return 0.035
     return link.related ? 0.12 : 0.3
   }
@@ -136,18 +155,25 @@ export function TopicGraph({
           ))}
           {graph.nodes.map(node => {
             const score = topicScore(node.topic, topics)
+            const radius = renderRadius(node, scale)
             const hitRadius = Math.min(
               16 / scale,
               ...graph.nodes.filter(other => other !== node).map(other => Math.hypot(other.x - node.x, other.y - node.y) / 2),
             )
-            const color = `color-mix(in srgb, var(--app-accent) ${20 + score * 0.8}%, var(--background))`
-            const label = node.degree >= 4 || view.scale > 1.8 || hover === node.id || selected === node.id
+            const color = `color-mix(in srgb, var(--app-accent) ${28 + score * 0.72}%, var(--background))`
+            const showLabel =
+              node.degree >= 4 ||
+              view.scale > 1.8 ||
+              hover === node.id ||
+              selectedNeighbours.has(node.id) ||
+              (hasQuery && matchesTopic(node.topic, query))
             return (
               <g
                 key={node.id}
                 role="button"
                 tabIndex={0}
                 aria-label={node.topic.title}
+                aria-description={node.topic.due ? 'Review due' : undefined}
                 aria-pressed={selected === node.id}
                 data-node={node.id}
                 transform={`translate(${node.x},${node.y})`}
@@ -167,22 +193,25 @@ export function TopicGraph({
                 <title>
                   {node.topic.title}: {score}/100{node.topic.due ? ' · Review due' : ''}
                 </title>
-                <circle r={Math.max(node.radius, hitRadius)} fill="transparent" />
-                {score >= 70 && <circle r={node.radius * 1.65} fill={color} opacity={0.09} />}
+                <circle r={Math.max(radius, hitRadius)} fill="transparent" />
+                {score >= 70 && <circle r={radius * 1.65} fill={color} opacity={0.09} />}
+                {node.topic.due && (
+                  <circle data-due-indicator r={radius + 3 / scale} fill="none" stroke="var(--warning)" strokeWidth={1.5 / scale} />
+                )}
                 <circle
-                  r={node.radius}
+                  r={radius}
                   fill={color}
                   stroke={selected === node.id ? 'var(--app-accent)' : 'transparent'}
                   strokeWidth={1.5 / scale}
                   className="group-focus-visible:stroke-ring"
                 />
-                {label && (
+                {showLabel && (
                   <text
-                    y={node.radius + 13 / scale}
+                    y={radius + 13 / scale}
                     textAnchor="middle"
                     fill="currentColor"
                     fontSize={11 / scale}
-                    opacity={0.7}
+                    opacity={0.78}
                     className="pointer-events-none"
                   >
                     {node.topic.title}
@@ -193,9 +222,22 @@ export function TopicGraph({
           })}
         </g>
       </svg>
-      <PanelToggle label="Reset view" className="absolute right-3 bottom-2" onClick={() => setView({ x: 0, y: 0, scale: 1 })}>
-        <RotateCcw />
-      </PanelToggle>
+      {!hasMatches && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+          <div className="rounded-md border bg-popover/95 px-3 py-2 text-xs text-muted-foreground">No matching topics.</div>
+        </div>
+      )}
+      <div className="absolute right-3 bottom-3 z-20 flex items-center gap-0.5 rounded-md border bg-popover/95 p-0.5 shadow-sm">
+        <PanelToggle label="Zoom in" onClick={() => zoom(1.3, 0, 0)}>
+          <Plus />
+        </PanelToggle>
+        <PanelToggle label="Zoom out" onClick={() => zoom(1 / 1.3, 0, 0)}>
+          <Minus />
+        </PanelToggle>
+        <PanelToggle label="Reset view" onClick={() => setView({ x: 0, y: 0, scale: 1 })}>
+          <RotateCcw />
+        </PanelToggle>
+      </div>
     </div>
   )
 }

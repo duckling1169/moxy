@@ -3,6 +3,14 @@ const DESKTOP_BREAKPOINT = 768
 
 export const TASK_LIST_BOUNDS = { initial: 264, min: 200, max: 420 } as const
 export const DETAILS_BOUNDS = { initial: 400, min: 320, max: 640 } as const
+export const LEARN_SPLIT_BOUNDS = { initial: 67, min: 20, max: 85 } as const
+const MIN_LEARN_CHAT_HEIGHT = 200
+
+export function learnSplitMax(containerHeight: number): number {
+  if (containerHeight <= 0) return LEARN_SPLIT_BOUNDS.max
+  const maxPercent = Math.floor(((containerHeight - MIN_LEARN_CHAT_HEIGHT) / containerHeight) * 100)
+  return Math.max(LEARN_SPLIT_BOUNDS.min, Math.min(LEARN_SPLIT_BOUNDS.max, maxPercent))
+}
 
 export function clampPaneSize(value: number, { min, max }: { min: number; max: number }): number {
   const ceiling = Math.max(min, max)

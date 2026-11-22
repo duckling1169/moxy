@@ -1,4 +1,4 @@
-import { Gauge, PanelBottom, PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react'
+import { Gauge, PanelBottom, PanelLeft, PanelRight, PanelTop, Settings as SettingsIcon } from 'lucide-react'
 
 import type { HiddenLearnPane } from '@/components/learn'
 import { Button } from '@/components/ui/button'
@@ -94,18 +94,7 @@ export function Header({
               on={learnHidden !== pane}
               onClick={() => onToggleLearn(pane)}
             >
-              <PanelBottom>
-                {learnHidden !== pane && (
-                  <rect
-                    x="3"
-                    y={pane === 'map' ? 3 : 15}
-                    width="18"
-                    height={pane === 'map' ? 12 : 6}
-                    rx="1"
-                    className="fill-current stroke-none opacity-25"
-                  />
-                )}
-              </PanelBottom>
+              {pane === 'map' ? <PanelTop /> : <PanelBottom />}
             </PanelToggle>
           ))}
         <PanelToggle

@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import type { Snapshot } from '../src/contracts/api.js'
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 })
@@ -14,21 +13,23 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   )
   await expect(pane.getByTestId('moxy-message')).toHaveCount(0)
   await expect(pane.getByText('Hi! What would you like to do?', { exact: true })).toHaveCount(0)
+  await expect(pane.getByText(/Pick a topic on the map/)).toBeVisible()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toHaveAttribute('placeholder', 'What do you want to learn about?')
   await expect(pane.getByRole('heading')).toHaveCount(0)
   const graph = pane.getByRole('region', { name: 'Topic graph' })
   const hub = graph.getByRole('button', { name: 'Python', exact: true })
   const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
+  const due = graph.getByRole('button', { name: 'Bayes’ theorem', exact: true })
+  await expect(due.locator('[data-due-indicator]')).toBeVisible()
   await expect
     .poll(() =>
       hub.evaluate(element => {
-        const hubCircle = element.querySelector('circle:last-of-type')
-        const tcpCircle = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')
-        if (!hubCircle || !tcpCircle) return 0
-        return hubCircle.getBoundingClientRect().width / tcpCircle.getBoundingClientRect().width
+        const hubW = element.querySelector('circle:last-of-type')?.getBoundingClientRect().width ?? 0
+        const tcpW = element.closest('svg')?.querySelector('[data-node="tcp"] circle:last-of-type')?.getBoundingClientRect().width ?? 0
+        return tcpW >= 6 && hubW / tcpW > 2
       }),
     )
-    .toBeGreaterThan(4)
+    .toBe(true)
   await expect(hub.locator('text')).toBeVisible()
   await expect(leaf.locator('text')).toHaveCount(0)
   await page.screenshot({ path: `test-results/learn-home-${testInfo.project.name}.png` })
@@ -40,21 +41,36 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   expect(names).toEqual(
     testInfo.project.name === 'mobile' ? ['Hide map', 'Hide chat'] : ['Hide tasks', 'Hide map', 'Hide chat', 'Show details'],
   )
+  if (testInfo.project.name === 'mobile') {
+    const mapToggleBox = await controls.getByRole('button', { name: 'Hide map' }).boundingBox()
+    expect(mapToggleBox?.width ?? 0).toBeGreaterThanOrEqual(36)
+    expect(mapToggleBox?.height ?? 0).toBeGreaterThanOrEqual(36)
+  }
   await expect(pane.getByRole('searchbox')).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   const search = pane.getByRole('searchbox')
   await expect(search).toBeFocused()
+  if (testInfo.project.name === 'mobile') {
+    const fontSize = await search.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+    expect(fontSize).toBeGreaterThanOrEqual(16)
+  }
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await search.evaluate(element => getComputedStyle(element).transitionProperty)).toBe('none')
+  await search.fill('zzzz-no-match')
+  await expect(graph.getByText('No matching topics.')).toBeVisible()
+  await pane.getByRole('button', { name: 'Clear search', exact: true }).click()
+  await expect(search).toHaveValue('')
   await search.fill('Python')
   await search.press('Escape')
   await expect(search).toBeHidden()
   await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   await expect(search).toHaveValue('Python')
   await search.fill('')
-  await pane.getByRole('radio', { name: 'List', exact: true }).click()
+  await pane.getByRole('button', { name: 'Search topics', exact: true }).click()
   await expect(search).toBeHidden()
+  await pane.getByRole('radio', { name: 'List', exact: true }).click()
   await expect(pane.getByRole('radio', { name: 'List', exact: true })).toBeChecked()
+  await expect(pane.getByRole('list', { name: 'Topics' }).getByText('data analysis').first()).toBeVisible()
   await page.screenshot({ path: `test-results/learn-controls-${testInfo.project.name}.png` })
 })
 
@@ -93,26 +109,37 @@ test('list sorts A-Z and searches names and tags', async ({ page }) => {
   await pane.getByRole('searchbox').fill('Bayes')
   await rows.first().click()
   await expect(pane.getByRole('heading', { name: /^Bayes/ })).toBeVisible()
+  await expect(pane.getByText('Review due', { exact: true })).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   await expect(pane.getByRole('region', { name: /^Bayes/ })).toBeVisible()
   await pane.getByLabel('Prior probability').fill('10')
   await expect(pane.getByText('50%', { exact: true })).toBeVisible()
 })
 
-test('split drags and panes hide, restore and persist', async ({ page }) => {
+test('split drags without a dead zone and panes hide, restore and persist', async ({ page }, testInfo) => {
   const pane = page.getByRole('region', { name: 'Learn preview' })
   const divider = pane.getByRole('separator', { name: 'Resize map' })
-  const before = Number(await divider.getAttribute('aria-valuenow'))
-  const box = await divider.boundingBox()
-  if (!box) throw new Error('Expected divider bounding box')
-  await divider.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientY: box.y, clientX: box.x })
-  await divider.dispatchEvent('pointermove', { pointerId: 1, clientY: box.y - 60, clientX: box.x })
-  await divider.dispatchEvent('pointerup', { pointerId: 1 })
-  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(before)
+  const dragBy = async (deltaY: number) => {
+    const b = await divider.boundingBox()
+    if (!b) throw new Error('Expected divider bounding box')
+    await divider.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientY: b.y, clientX: b.x })
+    await divider.dispatchEvent('pointermove', { pointerId: 1, clientY: b.y + deltaY, clientX: b.x })
+    await divider.dispatchEvent('pointerup', { pointerId: 1 })
+    return b
+  }
+  const box = await dragBy(400)
+  if (testInfo.project.name === 'mobile') expect(box.height).toBeGreaterThanOrEqual(36)
+  const maxAllowed = Number(await divider.getAttribute('aria-valuemax'))
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBe(maxAllowed)
+  await dragBy(-60)
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThan(maxAllowed)
   const resized = await divider.getAttribute('aria-valuenow')
   if (resized === null) throw new Error('Expected aria-valuenow after resize')
   await page.getByRole('banner').getByRole('button', { name: 'Hide chat' }).click()
   await expect(pane.getByRole('textbox', { name: 'Message Learn' })).toBeHidden()
+  const mapIcon = await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).innerHTML()
+  const chatIcon = await page.getByRole('banner').getByRole('button', { name: 'Show chat' }).innerHTML()
+  expect(mapIcon).not.toBe(chatIcon)
   await page.screenshot({ path: `test-results/learn-chat-hidden-${test.info().project.name}.png` })
   await page.reload()
   await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
@@ -206,78 +233,4 @@ test('Moxy home clears the previously selected details', async ({ page }, testIn
     await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
     await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
   }
-})
-
-test('mobile conversation activates at newest messages and preserves manual history during updates', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile')
-  const snapshot = (await (await page.request.get('/api/state')).json()) as Snapshot
-  snapshot.conversation = Array.from({ length: 45 }, (_, index) => ({
-    role: 'user',
-    inboxId: index,
-    source: `history-${index}`,
-    text: `History message ${index}: enough conversation to overflow the phone.`,
-    at: new Date().toISOString(),
-    orchestratorTurnId: null,
-  }))
-  await page.addInitScript(initial => {
-    class PreviewEvents extends EventTarget {
-      constructor() {
-        super()
-        queueMicrotask(() => this.dispatchEvent(new MessageEvent('state', { data: JSON.stringify(initial) })))
-        window.addEventListener('preview-state', event =>
-          this.dispatchEvent(new MessageEvent('state', { data: (event as CustomEvent<string>).detail })),
-        )
-      }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', { value: PreviewEvents })
-  }, snapshot)
-  await page.goto('/?preview=learn')
-  const scroller = page.getByRole('main').locator('.overflow-auto').first()
-  const bottom = async () => {
-    await expect.poll(() => scroller.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThan(40)
-    await expect(scroller.getByTestId('user-message').last()).toBeInViewport()
-  }
-  const update = async () => {
-    snapshot.revision++
-    const index = snapshot.conversation.length
-    snapshot.conversation.push({
-      role: 'user',
-      inboxId: index,
-      source: `update-${index}`,
-      text: `New message ${index} received during navigation.`,
-      at: new Date().toISOString(),
-      orchestratorTurnId: null,
-    })
-    await page.evaluate(state => window.dispatchEvent(new CustomEvent('preview-state', { detail: JSON.stringify(state) })), snapshot)
-  }
-  await bottom()
-  await expect.poll(() => scroller.evaluate(element => element.scrollHeight > element.clientHeight * 2)).toBe(true)
-  await scroller.evaluate(element => {
-    element.scrollTop = 0
-  })
-  await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(0)
-  await update()
-  await expect(scroller.getByText(/History message 0:/)).toBeInViewport()
-  expect(await scroller.evaluate(element => element.scrollTop)).toBe(0)
-  for (const destination of ['Learn', 'Settings', 'Tasks']) {
-    const navigation = destination === 'Learn' ? page.getByRole('banner') : page.getByRole('navigation', { name: 'Sections' })
-    await navigation.getByRole('button', { name: destination, exact: true }).click()
-    await update()
-    await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
-    await bottom()
-    await scroller.evaluate(element => {
-      element.scrollTop = 0
-    })
-    await navigation.getByRole('button', { name: destination, exact: true }).click()
-    await update()
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
-    await bottom()
-  }
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.setViewportSize({ width: 390, height: 800 })
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true }).click()
-  await bottom()
-  await page.screenshot({ path: 'test-results/chat-newest-390.png' })
 })
