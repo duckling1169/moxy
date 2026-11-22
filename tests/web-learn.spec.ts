@@ -19,7 +19,7 @@ test('Learn uses composer hints and shared icon controls', async ({ page }, test
   const graph = pane.getByRole('region', { name: 'Topic graph' })
   const hub = graph.getByRole('button', { name: 'Python', exact: true })
   const leaf = graph.getByRole('button', { name: 'TCP', exact: true })
-  const due = graph.getByRole('button', { name: 'Bayes’ theorem', exact: true })
+  const due = graph.getByRole('button', { name: "Bayes' theorem", exact: true })
   await expect(due.locator('[data-due-indicator]')).toBeVisible()
   await expect
     .poll(() =>
