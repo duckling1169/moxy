@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 import { LEARN_AREAS } from '../src/contracts/learn.js'
+import { sectionNavigation } from './viewport.js'
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
-  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
 })
 
 test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives, score updates, and URL reload', async ({
@@ -17,12 +18,10 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   const pane = page.getByRole('region', { name: 'Learn', exact: true })
   const map = pane.getByRole('region', { name: 'Topic map' })
   await expect(page).toHaveURL(/#\/learn$/)
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-current', 'page')
   if (testInfo.project.name === 'mobile') {
-    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Moxy', exact: true })).not.toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(sectionNavigation(page).getByRole('button')).toHaveText(['Moxy', 'Tasks', 'Limits', 'Settings', 'Learn'])
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true })).toHaveCount(0)
   }
 
   for (const area of LEARN_AREAS) {
@@ -279,7 +278,7 @@ test('Moxy home clears the previously selected details', async ({ page }, testIn
   await expect(page.getByRole('complementary', { name: 'Details' })).toBeVisible()
   await page.getByRole('button', { name: 'Learn', exact: true }).click()
   if (testInfo.project.name === 'desktop') await expect(page.getByRole('button', { name: 'Show details' })).toBeDisabled()
-  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0)
 })
@@ -314,17 +313,17 @@ test('Learn sidebar shows groups, opens a topic on click, and Learn tab remember
   if (isMobile) await expect(sidebar).toBeHidden()
   const chatPane = pane.getByRole('region', { name: 'Chat pane' })
   await expect(chatPane.getByRole('heading', { name: freshTitle, exact: true })).toBeVisible()
-  await header.getByRole('button', { name: 'Moxy', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page).toHaveURL(/#\/moxy$/)
-  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(rememberedUrl)
   await chatPane.getByRole('button', { name: 'Back to home', exact: true }).click()
   await expect(page).toHaveURL(/#\/learn$/)
-  await header.getByRole('button', { name: 'Moxy', exact: true }).click()
-  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(/#\/learn$/)
   await page.evaluate(() => localStorage.setItem('moxy:learn:last-topic', 'missing-topic-id'))
   await page.goto('/#/moxy')
-  await header.getByRole('button', { name: 'Learn', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(/#\/learn$/)
 })

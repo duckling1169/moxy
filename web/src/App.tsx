@@ -1,4 +1,4 @@
-import { Gauge, ListTodo, MessageSquare, Settings as SettingsIcon } from 'lucide-react'
+import { BookOpen, Gauge, ListTodo, MessageSquare, Settings as SettingsIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -242,7 +242,7 @@ export function App() {
             </Column>
           )}
         </div>
-        <nav className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
+        <nav className="grid flex-none grid-cols-5 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
           <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
           <TabButton
             on={route.kind === 'tasks' || hasDetails}
@@ -257,6 +257,7 @@ export function App() {
             label="Settings"
             onClick={() => openRoute({ kind: 'settings' })}
           />
+          <TabButton on={learning} icon={<BookOpen />} label="Learn" onClick={() => openRoute(learnRoute)} />
         </nav>
       </div>
     </ModelCatalogOffline>

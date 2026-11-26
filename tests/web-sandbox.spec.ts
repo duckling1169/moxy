@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { isMobile } from './viewport.js'
+import { isMobile, sectionNavigation } from './viewport.js'
 
 test('remote preview starts in Learn and keeps all actions local', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
@@ -18,7 +18,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await expect(page.getByRole('banner').getByRole('button', { name: 'Show map' })).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Show map' }).click()
   await page.screenshot({ path: `test-results/sandbox-learn-${testInfo.project.name}.png` })
-  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
   await page.getByRole('textbox', { name: 'Message Moxy' }).fill('Only local')
   await page
     .getByTestId('message-box')
@@ -59,7 +59,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(accents.getByRole('radio', { name: 'Teal', exact: true })).toBeChecked()
-  await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
   await expect(page.getByText('Only local', { exact: true })).toHaveCount(0)
   expect(requests).toEqual([])
 })

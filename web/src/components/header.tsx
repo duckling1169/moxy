@@ -45,9 +45,10 @@ export function Header({
 
   return (
     <header className="flex h-11 flex-none items-center gap-1.5 border-b bg-background px-2.5">
+      <span className="px-2 text-sm font-semibold md:hidden">{learning ? 'Learn' : 'Moxy'}</span>
       <Button
         variant="ghost"
-        className={cn('px-2 text-sm', onMoxy ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
+        className={cn('px-2 text-sm max-md:hidden', onMoxy ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
         aria-current={onMoxy ? 'page' : undefined}
         onClick={() => onNavigate({ kind: 'moxy' })}
       >
@@ -55,7 +56,7 @@ export function Header({
       </Button>
       <Button
         variant="ghost"
-        className={cn('px-2 text-sm', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
+        className={cn('px-2 text-sm max-md:hidden', learning ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}
         aria-current={learning ? 'page' : undefined}
         onClick={() => onNavigate(learnRoute)}
       >

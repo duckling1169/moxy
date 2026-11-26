@@ -53,11 +53,11 @@ test('mobile conversation activates at newest messages and preserves manual hist
   await update()
   await expect(scroller.getByText(/History message 0:/)).toBeInViewport()
   expect(await scroller.evaluate(element => element.scrollTop)).toBe(0)
+  const navigation = page.getByRole('navigation', { name: 'Sections' })
   for (const destination of ['Learn', 'Settings', 'Tasks']) {
-    const navigation = destination === 'Learn' ? page.getByRole('banner') : page.getByRole('navigation', { name: 'Sections' })
     await navigation.getByRole('button', { name: destination, exact: true }).click()
     await update()
-    await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
+    await navigation.getByRole('button', { name: 'Moxy', exact: true }).click()
     await bottom()
     await scroller.evaluate(element => {
       element.scrollTop = 0
