@@ -217,7 +217,7 @@
   }
   #app {
     position: fixed;
-    inset: var(--app-top, 0px) 0 0;
+    inset: var(--app-top, 0px) 0 var(--app-bottom, 0px);
     height: var(--app-height, auto);
     padding-top: var(--app-safe-top);
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);

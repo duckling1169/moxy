@@ -57,6 +57,7 @@ test('iOS standalone geometry keeps the tab bar flush with the screen bottom', a
   const box = await page.getByTestId('message-box').boundingBox()
   if (!box) throw new Error('Expected message-box bounding box')
   expect(box.y + box.height).toBeLessThan(450)
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--app-bottom'))).toBe('auto')
   await page.screenshot({ path: 'test-results/nav-keyboard.png' })
   await setViewport(797, 0)
   await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(844)

@@ -11,9 +11,10 @@ export function followViewport(): () => void {
     if (keyboard) {
       root.style.setProperty('--app-height', `${viewport.height}px`)
       root.style.setProperty('--app-top', `${viewport.offsetTop}px`)
+      root.style.setProperty('--app-bottom', 'auto')
       root.style.setProperty('--app-bottom-inset', '0px')
     } else {
-      for (const name of ['--app-height', '--app-top', '--app-bottom-inset']) root.style.removeProperty(name)
+      for (const name of ['--app-height', '--app-top', '--app-bottom', '--app-bottom-inset']) root.style.removeProperty(name)
     }
   }
   update()
@@ -24,6 +25,6 @@ export function followViewport(): () => void {
     viewport.removeEventListener('resize', update)
     viewport.removeEventListener('scroll', update)
     window.removeEventListener('resize', update)
-    for (const name of ['--app-height', '--app-top', '--app-bottom-inset']) root.style.removeProperty(name)
+    for (const name of ['--app-height', '--app-top', '--app-bottom', '--app-bottom-inset']) root.style.removeProperty(name)
   }
 }
