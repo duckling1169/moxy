@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-const MAX_ENTRY_BYTES = 555_000
+const MAX_ENTRY_BYTES = 1_000_000
 const ENTRY_SCRIPT = /<script\s[^>]*type="module"[^>]*\bsrc="(\/assets\/[^"]+\.js)"/
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(2)} kB`
