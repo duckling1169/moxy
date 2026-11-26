@@ -54,6 +54,9 @@ function WorkerDetailsBody({
   const activeTab = worker.repo ? tab : 'turns'
   const changedCount = activity ? activity.changedFiles.length : null
   const running = worker.status === 'in_progress'
+  const lastTurn = turns.at(-1)
+  const startedAt = lastTurn?.startedAt ?? worker.turnStartedAt
+  const endedAt = running ? null : (lastTurn?.endedAt ?? startedAt)
 
   return (
     <>
@@ -61,34 +64,18 @@ function WorkerDetailsBody({
         <div className={DETAILS_SUBTITLE}>
           <span className="inline-flex items-center gap-1.5">
             <WorkerIcon engine={worker.engine} running={running} small />
-            {running ? (
-              <ModelLabel choice={worker} at={worker.createdAt} />
-            ) : (
-              <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
-                {STATUS_LABELS[worker.status]}
-              </Text>
-            )}
+            <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
+              {STATUS_LABELS[worker.status]}
+            </Text>
           </span>
-          {!running && (
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true">·</span>
-              <ModelLabel choice={worker} at={worker.createdAt} />
-            </span>
-          )}
-          {running && worker.turnCount > 1 && (
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true">·</span>
-              <span>Turn {worker.turnCount}</span>
-            </span>
-          )}
-          {running && (
-            <span className="inline-flex items-center gap-1.5" title={worker.createdAt}>
-              <span aria-hidden="true">·</span>
-              <span>
-                Running <Elapsed from={worker.turnStartedAt} />
-              </span>
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true">·</span>
+            <ModelLabel choice={worker} />
+          </span>
+          <span className="inline-flex items-center gap-1.5" title={worker.createdAt}>
+            <span aria-hidden="true">·</span>
+            <Elapsed from={startedAt} to={endedAt} />
+          </span>
         </div>
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           {worker.repo ? (
@@ -150,7 +137,7 @@ function WorkerDetailsBody({
           <WorkerChanges worker={worker} offline={props.offline} />
         )}
       </div>
-      <WorkerActions key={worker.id} worker={worker} lastTurn={turns.at(-1)} offline={props.offline} onError={props.onError} />
+      <WorkerActions key={worker.id} worker={worker} lastTurn={lastTurn} offline={props.offline} onError={props.onError} />
     </>
   )
 }
