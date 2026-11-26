@@ -4,6 +4,7 @@ import { LEARN_AREAS } from '../../../src/contracts/learn'
 import type { LearnTopic } from '../../../src/contracts/learn'
 import { initialLearnTopics, topicRequest } from '../preview/learn'
 import { nextUpTopics, settleTopics, testedAgo } from './topic-layout'
+import { createTopicSimulation } from './topic-simulation'
 import { fitMapView, MAP_SAFE_INSETS, overlapArea, placeTopicLabels, zoomControlsBox } from './topic-view'
 
 function makeTopic(id: string, overrides: Partial<LearnTopic> = {}): LearnTopic {
@@ -120,6 +121,58 @@ describe('settled topic map', () => {
         }
       }
     }
+  })
+  it('groups subtopics near their parent and ripples linked neighbours on drag without snapping back', () => {
+    const sim = createTopicSimulation(initialLearnTopics, { aspect: 2 })
+    const python = sim.topics.find(item => item.id === 'python')
+    const decorators = sim.topics.find(item => item.id === 'decorators')
+    const bayes = sim.topics.find(item => item.id === 'bayes')
+    if (!python || !decorators || !bayes) throw new Error('Expected sample topics')
+
+    const childToParent = Math.hypot(decorators.x - python.x, decorators.y - python.y)
+    const childToUnrelated = Math.hypot(decorators.x - bayes.x, decorators.y - bayes.y)
+    expect(childToParent).toBeLessThan(childToUnrelated)
+
+    const startX = python.x
+    const startY = python.y
+    const neighborStartX = decorators.x
+    const neighborStartY = decorators.y
+    const dropX = startX + 240
+    const dropY = startY - 120
+
+    sim.startDrag(python)
+    for (let i = 1; i <= 10; i++) {
+      sim.moveDrag(python, { x: startX + (dropX - startX) * (i / 10), y: startY + (dropY - startY) * (i / 10) }, false)
+      sim.step()
+      sim.step()
+    }
+    const neighborMoved = Math.hypot(decorators.x - neighborStartX, decorators.y - neighborStartY)
+    expect(neighborMoved).toBeGreaterThan(5)
+
+    sim.endDrag(python, false)
+    expect(python.fx).toBeNull()
+    expect(python.fy).toBeNull()
+    let ticks = 0
+    while (sim.step() && ticks < 200) ticks++
+    const driftFromDrop = Math.hypot(python.x - dropX, python.y - dropY)
+    const movedFromStart = Math.hypot(python.x - startX, python.y - startY)
+    expect(movedFromStart).toBeGreaterThan(140)
+    expect(driftFromDrop).toBeLessThan(movedFromStart * 0.45)
+  })
+
+  it('settles immediately on release when reduced motion is enabled', () => {
+    const sim = createTopicSimulation(initialLearnTopics)
+    const python = sim.topics.find(item => item.id === 'python')
+    if (!python) throw new Error('Expected python topic')
+    const dropX = python.x + 180
+    const dropY = python.y + 60
+    sim.startDrag(python)
+    sim.moveDrag(python, { x: dropX, y: dropY }, true)
+    sim.endDrag(python, true)
+    expect(python.fx).toBeNull()
+    expect(python.fy).toBeNull()
+    expect(sim.step()).toBe(false)
+    expect(Math.hypot(python.x - dropX, python.y - dropY)).toBeLessThan(80)
   })
 })
 

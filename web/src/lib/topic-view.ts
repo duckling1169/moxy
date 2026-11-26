@@ -51,6 +51,7 @@ function candidatesFor(item: SettledTopic, scale: number): LabelPlacement[] {
   const width = estimatedLabelWidth(item.topic.title)
   const halfW = width / 2
   const height = 15
+  const diag = Math.round((r + 6) * 0.75)
   return [
     {
       dx: 0,
@@ -76,6 +77,30 @@ function candidatesFor(item: SettledTopic, scale: number): LabelPlacement[] {
       anchor: 'end',
       box: { left: cx - r - 4 - width, right: cx - r - 4, top: cy - height / 2, bottom: cy + height / 2 },
     },
+    {
+      dx: diag,
+      dy: diag + 10,
+      anchor: 'start',
+      box: { left: cx + diag - 2, right: cx + diag - 2 + width, top: cy + diag - 1, bottom: cy + diag - 1 + height },
+    },
+    {
+      dx: -diag,
+      dy: diag + 10,
+      anchor: 'end',
+      box: { left: cx - diag + 2 - width, right: cx - diag + 2, top: cy + diag - 1, bottom: cy + diag - 1 + height },
+    },
+    {
+      dx: diag,
+      dy: -(diag + 3),
+      anchor: 'start',
+      box: { left: cx + diag - 2, right: cx + diag - 2 + width, top: cy - diag - height, bottom: cy - diag },
+    },
+    {
+      dx: -diag,
+      dy: -(diag + 3),
+      anchor: 'end',
+      box: { left: cx - diag + 2 - width, right: cx - diag + 2, top: cy - diag - height, bottom: cy - diag },
+    },
   ]
 }
 
@@ -85,9 +110,9 @@ function candidatePenalty(
   topicBoxes: readonly { id: string; rect: Rect }[],
 ): number {
   let score = 0
-  for (const other of placed) score += overlapArea(candidate.box, other) * 10
+  for (const other of placed) score += overlapArea(candidate.box, other) * 100
   for (const entry of topicBoxes) {
-    if (entry.id !== candidate.id) score += overlapArea(candidate.box, entry.rect) * 2
+    if (entry.id !== candidate.id) score += overlapArea(candidate.box, entry.rect) * 8
   }
   return score
 }

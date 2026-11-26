@@ -5,12 +5,34 @@ import { matchesTopic } from '@contracts/learn'
 import type { LearnTopic } from '@contracts/learn'
 import { MapTopic, PrerequisiteEdge } from '@/components/topic-map-items'
 import { PanelToggle } from '@/components/ui/panel-toggle'
-import { connectedIds, linkOpacity, settleTopics } from '@/lib/topic-layout'
+import { connectedIds, linkOpacity } from '@/lib/topic-layout'
 import type { SettledTopic } from '@/lib/topic-layout'
+import { createTopicSimulation } from '@/lib/topic-simulation'
 import { fitMapView, placeTopicLabels, zoomControlsBox } from '@/lib/topic-view'
 
 type View = { x: number; y: number; scale: number }
-type Point = { x: number; y: number; startX: number; startY: number; topic?: SettledTopic; moved: boolean }
+type Point = {
+  x: number
+  y: number
+  startX: number
+  startY: number
+  topic?: SettledTopic
+  targetX: number
+  targetY: number
+  moved: boolean
+  dragging: boolean
+}
+
+const sessionPositions = new Map<string, { x: number; y: number }>()
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function savePositions(nodes: readonly SettledTopic[]): void {
+  sessionPositions.clear()
+  for (const node of nodes) sessionPositions.set(node.id, { x: node.x, y: node.y })
+}
 
 export function TopicMap({
   topics,
@@ -27,21 +49,61 @@ export function TopicMap({
 }) {
   const svg = useRef<SVGSVGElement>(null)
   const pointers = useRef(new Map<number, Point>())
+  const raf = useRef<number | null>(null)
   const [size, setSize] = useState({ width: 600, height: 400 })
+  const [initialAspect, setInitialAspect] = useState<number | null>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 })
   const [hover, setHover] = useState<string | null>(null)
   const [, redraw] = useState(0)
-  const map = useMemo(() => settleTopics(topics), [topics])
+
+  const map = useMemo(() => {
+    const canReuse = sessionPositions.size === topics.length && topics.every(topic => sessionPositions.has(topic.id))
+    return createTopicSimulation(topics, {
+      aspect: initialAspect ?? 1.35,
+      saved: canReuse ? sessionPositions : undefined,
+    })
+  }, [topics, initialAspect])
 
   useEffect(() => {
     const element = svg.current
     if (!element) return
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth && element.clientHeight) setSize({ width: element.clientWidth, height: element.clientHeight })
-    })
+    const update = () => {
+      if (!element.clientWidth || !element.clientHeight) return
+      setSize({ width: element.clientWidth, height: element.clientHeight })
+      setInitialAspect(current => current ?? element.clientWidth / element.clientHeight)
+    }
+    update()
+    const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+
+  const stopLoop = useCallback(() => {
+    if (raf.current !== null) {
+      cancelAnimationFrame(raf.current)
+      raf.current = null
+    }
+  }, [])
+
+  const ensureLoop = useCallback(() => {
+    if (raf.current !== null) return
+    const tick = () => {
+      const active = map.step()
+      savePositions(map.topics)
+      redraw(value => value + 1)
+      if (active) raf.current = requestAnimationFrame(tick)
+      else raf.current = null
+    }
+    raf.current = requestAnimationFrame(tick)
+  }, [map])
+
+  useEffect(() => {
+    return () => {
+      stopLoop()
+      savePositions(map.topics)
+      map.stop()
+    }
+  }, [map, stopLoop])
 
   const { fit, offsetX, offsetY } = fitMapView(map.bounds, size)
   const scale = fit * view.scale
@@ -79,6 +141,24 @@ export function TopicMap({
     return () => element.removeEventListener('wheel', wheel)
   }, [zoom])
 
+  const finishDrag = (point: Point) => {
+    if (!point.topic || !point.dragging) return
+    const reduced = prefersReducedMotion()
+    point.dragging = false
+    map.endDrag(point.topic, reduced)
+    savePositions(map.topics)
+    if (reduced) redraw(value => value + 1)
+    else ensureLoop()
+  }
+
+  const releasePointer = (pointerId: number, allowSelect: boolean) => {
+    const point = pointers.current.get(pointerId)
+    if (!point) return
+    finishDrag(point)
+    if (allowSelect && point.topic && !point.moved) onSelect(point.topic.id)
+    pointers.current.delete(pointerId)
+  }
+
   const visibleLabelIds = new Set(
     map.topics
       .filter(
@@ -113,7 +193,10 @@ export function TopicMap({
             startX: event.clientX,
             startY: event.clientY,
             topic,
+            targetX: topic?.x ?? 0,
+            targetY: topic?.y ?? 0,
             moved: false,
+            dragging: false,
           })
           event.currentTarget.setPointerCapture(event.pointerId)
         }}
@@ -125,6 +208,8 @@ export function TopicMap({
           point.moved ||= Math.hypot(event.clientX - point.startX, event.clientY - point.startY) > 5
           const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1]
           if (other) {
+            finishDrag(point)
+            finishDrag(other)
             const before = Math.hypot(point.x - other.x, point.y - other.y)
             const after = Math.hypot(event.clientX - other.x, event.clientY - other.y)
             const box = event.currentTarget.getBoundingClientRect()
@@ -132,19 +217,25 @@ export function TopicMap({
               zoom(after / before, (point.x + other.x) / 2 - box.left - box.width / 2, (point.y + other.y) / 2 - box.top - box.height / 2)
             point.moved = other.moved = true
           } else if (point.topic && point.moved) {
-            point.topic.x += dx / scale
-            point.topic.y += dy / scale
-            redraw(value => value + 1)
+            const reduced = prefersReducedMotion()
+            if (!point.dragging) {
+              point.dragging = true
+              point.targetX = point.topic.x
+              point.targetY = point.topic.y
+              map.startDrag(point.topic)
+            }
+            point.targetX += dx / scale
+            point.targetY += dy / scale
+            map.moveDrag(point.topic, { x: point.targetX, y: point.targetY }, reduced)
+            savePositions(map.topics)
+            if (reduced) redraw(value => value + 1)
+            else ensureLoop()
           } else if (!point.topic) setView(current => ({ ...current, x: current.x + dx, y: current.y + dy }))
           point.x = event.clientX
           point.y = event.clientY
         }}
-        onPointerUp={event => {
-          const point = pointers.current.get(event.pointerId)
-          if (point?.topic && !point.moved) onSelect(point.topic.id)
-          pointers.current.delete(event.pointerId)
-        }}
-        onPointerCancel={event => pointers.current.delete(event.pointerId)}
+        onPointerUp={event => releasePointer(event.pointerId, true)}
+        onPointerCancel={event => releasePointer(event.pointerId, false)}
       >
         <defs>
           <marker
