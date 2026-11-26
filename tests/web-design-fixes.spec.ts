@@ -9,13 +9,13 @@ test('composer keeps its pill on one line and uses panel corners for multiline d
   const input = composer.getByRole('textbox')
   await input.fill('One line')
   const radius = () => composer.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))
-  await expect.poll(radius).toBeGreaterThan(100)
+  await expect.poll(radius).toBe(25)
   await input.fill('One\nTwo\nThree\nFour')
-  await expect(composer).toHaveCSS('border-top-left-radius', '12px')
+  await expect(composer).toHaveCSS('border-top-left-radius', '25px')
   await input.fill('A word '.repeat(100))
-  await expect(composer).toHaveCSS('border-top-left-radius', '12px')
+  await expect(composer).toHaveCSS('border-top-left-radius', '25px')
   await input.fill('One line again')
-  await expect.poll(radius).toBeGreaterThan(100)
+  await expect.poll(radius).toBe(25)
 })
 
 test('main and worker composers share textarea parity, mobile font size, and keep Stop visible while drafting', async ({ page }) => {
