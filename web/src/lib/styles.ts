@@ -9,3 +9,4 @@ export const settingRow = 'flex min-h-11 flex-wrap items-center gap-2.5 border-b
 export const field = 'min-w-0 rounded-md border border-control-border bg-popover text-foreground placeholder:text-faint'
 export const rowLabel = 'relative min-w-0 flex-1 truncate'
 export const rows = 'mt-0.5 flex flex-col gap-0.5'
+export const selectedItem = 'bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary dark:bg-primary/15 dark:hover:bg-primary/15'

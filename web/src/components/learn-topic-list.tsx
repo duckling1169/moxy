@@ -9,7 +9,7 @@ import { Text } from '@/components/ui/text'
 import { relativeTime } from '@/lib/format'
 import { groupLearnTopics } from '@/lib/learn-sidebar'
 import type { SidebarTopic } from '@/lib/learn-sidebar'
-import { rowLabel, rows } from '@/lib/styles'
+import { rowLabel, rows, selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export default function LearnTopicList({
@@ -79,7 +79,7 @@ function TopicRow({ entry, selected, onOpen }: { entry: SidebarTopic; selected: 
     <Button
       variant="row"
       size="row"
-      className={cn('flex-col items-stretch gap-1', selected && 'bg-accent')}
+      className={cn('flex-col items-stretch gap-1', selected && selectedItem)}
       title={tip}
       aria-current={selected || undefined}
       onClick={onOpen}

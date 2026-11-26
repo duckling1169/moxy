@@ -16,6 +16,7 @@ const textVariants = cva('', {
       default: 'text-foreground',
       muted: 'text-muted-foreground',
       faint: 'text-faint',
+      success: 'text-success',
       warning: 'text-warning',
       destructive: 'text-destructive',
       added: 'text-added',

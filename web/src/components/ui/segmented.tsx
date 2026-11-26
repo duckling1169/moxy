@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export function Segmented<T extends string>({
@@ -29,8 +30,8 @@ export function Segmented<T extends string>({
             key={option}
             variant="ghost"
             className={cn(
-              'min-h-8 px-2.5 text-xs text-muted-foreground max-md:min-h-9',
-              option === value && 'bg-accent text-primary',
+              'min-h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground max-md:min-h-9',
+              option === value && selectedItem,
               itemClassName,
             )}
             role="radio"

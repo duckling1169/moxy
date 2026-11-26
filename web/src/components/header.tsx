@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import type { Connection } from '@/hooks/use-live-state'
 import type { Route } from '@/lib/route'
+import { selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export function Header({
@@ -50,7 +51,10 @@ export function Header({
       <span className="shrink-0 px-2 text-sm font-semibold md:hidden">{learning ? 'Learn' : 'Moxy'}</span>
       <Button
         variant="ghost"
-        className={cn('shrink-0 px-2 text-sm max-md:hidden', onMoxy ? 'font-semibold text-primary' : 'font-normal text-muted-foreground')}
+        className={cn(
+          'shrink-0 px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground max-md:hidden',
+          onMoxy && selectedItem,
+        )}
         aria-current={onMoxy ? 'page' : undefined}
         onClick={() => onNavigate({ kind: 'moxy' })}
       >
@@ -58,7 +62,10 @@ export function Header({
       </Button>
       <Button
         variant="ghost"
-        className={cn('shrink-0 px-2 text-sm max-md:hidden', learning ? 'font-semibold text-primary' : 'font-normal text-muted-foreground')}
+        className={cn(
+          'shrink-0 px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground max-md:hidden',
+          learning && selectedItem,
+        )}
         aria-current={learning ? 'page' : undefined}
         onClick={() => onNavigate(learnRoute)}
       >
