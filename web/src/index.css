@@ -86,6 +86,10 @@
 }
 
 @layer components {
+  .app-header {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   .worker-ring::after {
     content: '';
     position: absolute;
