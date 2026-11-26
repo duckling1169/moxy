@@ -139,7 +139,7 @@ export function Composer({
           <Button
             variant="ghost"
             size="iconLg"
-            className="text-muted-foreground [&_svg]:size-5"
+            className="rounded-full border border-transparent text-muted-foreground [&_svg]:size-5"
             aria-label="Attach files"
             title="Attach files"
             disabled={offline || sending}
