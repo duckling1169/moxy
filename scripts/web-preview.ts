@@ -254,7 +254,7 @@ worker('codex-pagination', { title: 'Pagination URL state', engine: 'codex', tas
 finish('codex-pagination', 'failed', { error: 'tsc: Type "string | null" is not assignable to type "number" (src/board/pager.ts:41)' })
 worker(
   'claude-pagination',
-  { title: 'Departures board pagination', engine: 'claude', model: 'opus', effort: 'high', taskId: 'pagination' },
+  { title: 'Departures board pagination', engine: 'claude', model: 'preview-opus', effort: 'high', taskId: 'pagination' },
   'Add pagination to the departures board.',
 )
 

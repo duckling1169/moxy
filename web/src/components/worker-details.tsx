@@ -2,9 +2,10 @@ import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Turn, Worker, WorkerStep } from '@contracts/api'
-import { DETAILS_BODY, DETAILS_SUBTITLE, DetailsHead, DetailsPlaceholder, modelLine, useActivity } from '@/components/details'
+import { DETAILS_BODY, DETAILS_SUBTITLE, DetailsHead, DetailsPlaceholder, useActivity } from '@/components/details'
 import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
+import { ModelLabel } from '@/components/model-label'
 import { Button } from '@/components/ui/button'
 import { ComposerBox, StopIcon } from '@/components/ui/composer-box'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -67,15 +68,12 @@ function WorkerDetailsBody({
               <span aria-hidden="true">·</span>
             </>
           )}
-          <span>{modelLine(worker)}</span>
-          <span aria-hidden="true">·</span>
-          {running ? (
+          <ModelLabel choice={worker} at={worker.createdAt} />
+          {running && (
             <span title={worker.createdAt}>
-              {worker.turnCount > 1 ? `Turn ${worker.turnCount} · ` : ''}
+              · {worker.turnCount > 1 ? `Turn ${worker.turnCount} · ` : ''}
               Running <Elapsed from={worker.turnStartedAt} />
             </span>
-          ) : (
-            <span title={worker.createdAt}>Started {clockTime(worker.createdAt)}</span>
           )}
         </div>
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -162,9 +160,11 @@ function TurnView({
 
   return (
     <div className={cn(stack, 'py-4 first:pt-0 last:pb-0')} data-testid={`worker-turn-${turn.number}`}>
-      <Text as="div" size="2xs" tone="faint" className="tabular-nums">
-        Turn {turn.number}
-        {turn.model ? ` · ${turn.model}` : ''} · {clockTime(turn.startedAt)}
+      <Text as="div" size="2xs" tone="faint" className="flex flex-wrap items-center gap-1.5 tabular-nums">
+        <span>Turn {turn.number} ·</span>
+        <WorkerIcon engine={worker.engine} small />
+        <ModelLabel choice={{ engine: worker.engine, model: turn.model, effort: turn.effort }} at={turn.endedAt ?? turn.startedAt} />
+        {turn.output && <CopyButton text={turn.output} label="Copy response" onError={onError} />}
       </Text>
       <div>
         <div className="mb-1 flex items-center gap-1.5">
@@ -193,7 +193,6 @@ function TurnView({
       {showResponseHeading && (
         <div className="flex items-center justify-between gap-2 pt-1">
           <SectionTitle as="div">Response</SectionTitle>
-          {turn.output && <CopyButton text={turn.output} label="Copy response" onError={onError} />}
         </div>
       )}
       {turn.output && <Markdown text={turn.output} onError={onError} />}
@@ -273,7 +272,7 @@ function WorkerActions({ worker, offline, onError }: { worker: Worker; offline: 
         sendLabel="Send"
         footer={
           <Text as="div" size="2xs" tone="faint" className="mt-1 px-1 text-right">
-            {modelLine(worker)}
+            <ModelLabel choice={worker} />
           </Text>
         }
       />

@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Merge, Task, Worker, WorkerActivity } from '@contracts/api'
-import { engineName } from '@/components/engine-icon'
+import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { Elapsed } from '@/components/ui/elapsed'
@@ -62,21 +62,6 @@ export function useActivity(worker: Worker): WorkerActivity | null {
     running ? ACTIVITY_REFRESH_MS : null,
   )
   return data
-}
-
-export function modelLine(worker: Worker): string {
-  return [engineName(worker.engine), worker.model, worker.effort].filter(Boolean).join(' · ')
-}
-
-function WorkerTiming({ worker }: { worker: Worker }) {
-  const started = `Started ${clockTime(worker.createdAt)}`
-  if (worker.status !== 'in_progress') return <span title={worker.createdAt}>{started}</span>
-  const turn = worker.turnCount > 1 ? `turn ${worker.turnCount} running` : 'running'
-  return (
-    <span title={worker.createdAt}>
-      {started} · {turn} <Elapsed from={worker.turnStartedAt} />
-    </span>
-  )
 }
 
 export function DetailsHead({
@@ -185,8 +170,12 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
         <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
       </span>
       <span className={cn(meta, 'pl-6')}>
-        <span>{modelLine(worker)}</span>
-        <WorkerTiming worker={worker} />
+        <ModelLabel choice={worker} at={worker.createdAt} />
+        {worker.status === 'in_progress' && (
+          <span>
+            · {worker.turnCount > 1 && `Turn ${worker.turnCount} `}Running <Elapsed from={worker.turnStartedAt} />
+          </span>
+        )}
       </span>
       <ActivityLines worker={worker} activity={activity} className="pl-6" />
     </Button>

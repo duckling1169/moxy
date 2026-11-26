@@ -1,10 +1,11 @@
-import { Gauge, ListTodo, MessageSquare, Settings as SettingsIcon, X } from 'lucide-react'
+import { Gauge, ListTodo, MessageSquare, Settings as SettingsIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { TaskDetails } from '@/components/details'
+import { ErrorBanner } from '@/components/error-banner'
 import { Header } from '@/components/header'
 import { Learn } from '@/components/learn'
 import type { HiddenLearnPane } from '@/components/learn'
@@ -18,6 +19,7 @@ import { ResizeHandle } from '@/components/ui/resize-handle'
 import { WorkerDetails } from '@/components/worker-details'
 import type { ColumnWidth } from '@/hooks/use-column-width'
 import { useLiveState } from '@/hooks/use-live-state'
+import { ModelCatalogOffline } from '@/hooks/use-model-catalog'
 import { usePaneLayout } from '@/hooks/use-pane-layout'
 import { useRoute } from '@/hooks/use-route'
 import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
@@ -140,139 +142,124 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full flex-col" data-offline={offline || undefined}>
-      {sandbox && <PreviewBanner error={error} />}
-      <Header
-        connection={connection}
-        route={route}
-        learnRoute={learnRoute}
-        learnHidden={learnHidden}
-        onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
-        onNavigate={openRoute}
-        onToggleView={toggleView}
-        taskListOpen={effectiveTaskListOpen}
-        onToggleTaskList={toggleTaskList}
-        mobileLearnTopicsOpen={mobileLearnTopicsOpen}
-        onToggleMobileLearnTopics={() => setMobileLearnTopicsOpen(open => !open)}
-        detailsOpen={showingDetails}
-        onToggleDetails={toggleDetails}
-      />
-      {error && !sandbox && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
-      <div ref={measureContainer} className="flex min-h-0 flex-1">
-        <Column
-          className={cn('border-r', shown(effectiveTaskListOpen, route.kind === 'tasks' || (learning && mobileLearnTopicsOpen)))}
-          width={taskListWidth}
-          label={learning ? 'Topics' : 'Tasks and workers'}
-        >
-          <PanelHeader title={learning ? 'Topics' : 'Tasks'} as="h1" className="md:hidden" />
-          {learning ? (
-            <Suspense fallback={null}>
-              <LearnTopicList topics={snapshot.learnTopics} selectedTopicId={route.topicId ?? null} onSelectTopic={selectLearnTopic} />
-            </Suspense>
-          ) : (
-            <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
-          )}
-          {route.kind !== 'quota' && (
-            <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
-              <LimitsPanel
-                limits={snapshot.limits}
-                offline={offline}
-                mode="compact"
-                open={limitsOpen}
-                onToggle={() => setLimitsOpen(!limitsOpen)}
-              />
-            </div>
-          )}
-          <ResizeHandle
-            column={taskListWidth}
-            edge="right"
-            label={learning ? 'Resize topics' : 'Resize tasks'}
-            onCollapse={() => setTaskListOpen(false)}
-          />
-        </Column>
-        <main
-          className={cn(
-            contentColumn,
-            'bg-background',
-            shown(route.kind === 'moxy' || route.kind === 'tasks' || hasDetails, route.kind === 'moxy'),
-          )}
-        >
-          <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
-          <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
-        </main>
-        <section className={cn(contentColumn, 'bg-background', shown(route.kind === 'quota', route.kind === 'quota'))} aria-label="Limits">
-          <PanelHeader title="Limits" as="h1" />
-          <div className="flex-1 overflow-auto px-4 py-4.5">
-            <LimitsPanel limits={snapshot.limits} offline={offline} mode="page" />
-          </div>
-        </section>
-        <Settings
-          className={shown(route.kind === 'settings', route.kind === 'settings')}
-          snapshot={snapshot}
-          offline={offline}
-          theme={theme}
-          accent={accent}
+    <ModelCatalogOffline value={offline}>
+      <div className="flex h-full flex-col" data-offline={offline || undefined}>
+        {sandbox && <PreviewBanner error={error} />}
+        <Header
+          connection={connection}
+          route={route}
+          learnRoute={learnRoute}
+          learnHidden={learnHidden}
+          onToggleLearn={pane => setLearnHidden(learnHidden === pane ? '' : pane)}
+          onNavigate={openRoute}
+          onToggleView={toggleView}
+          taskListOpen={effectiveTaskListOpen}
+          onToggleTaskList={toggleTaskList}
+          mobileLearnTopicsOpen={mobileLearnTopicsOpen}
+          onToggleMobileLearnTopics={() => setMobileLearnTopicsOpen(open => !open)}
+          detailsOpen={showingDetails}
+          onToggleDetails={toggleDetails}
         />
-        {mountLearn && (
-          <section className={cn(contentColumn, 'bg-background', shown(learning, learning && !mobileLearnTopicsOpen))} aria-label="Learn">
-            <Learn
-              topics={snapshot.learnTopics}
-              homeRunning={snapshot.learnHomeRunning}
-              revision={snapshot.revision}
-              topicId={learning ? (route.topicId ?? null) : null}
-              onSelectTopic={selectLearnTopic}
-              orchestrator={snapshot.orchestrator}
-              offline={offline}
-              hidden={learnHidden}
-              onHide={setLearnHidden}
-              onError={setError}
+        {error && !sandbox && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+        <div ref={measureContainer} className="flex min-h-0 flex-1">
+          <Column
+            className={cn('border-r', shown(effectiveTaskListOpen, route.kind === 'tasks' || (learning && mobileLearnTopicsOpen)))}
+            width={taskListWidth}
+            label={learning ? 'Topics' : 'Tasks and workers'}
+          >
+            <PanelHeader title={learning ? 'Topics' : 'Tasks'} as="h1" className="md:hidden" />
+            {learning ? (
+              <Suspense fallback={null}>
+                <LearnTopicList topics={snapshot.learnTopics} selectedTopicId={route.topicId ?? null} onSelectTopic={selectLearnTopic} />
+              </Suspense>
+            ) : (
+              <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
+            )}
+            {route.kind !== 'quota' && (
+              <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
+                <LimitsPanel
+                  limits={snapshot.limits}
+                  offline={offline}
+                  mode="compact"
+                  open={limitsOpen}
+                  onToggle={() => setLimitsOpen(!limitsOpen)}
+                />
+              </div>
+            )}
+            <ResizeHandle
+              column={taskListWidth}
+              edge="right"
+              label={learning ? 'Resize topics' : 'Resize tasks'}
+              onCollapse={() => setTaskListOpen(false)}
             />
-          </section>
-        )}
-        {hasDetails && (
-          <Column className={cn('border-l', shown(detailsOpen, hasDetails))} width={detailsWidth} label="Details">
-            <ResizeHandle column={detailsWidth} edge="left" label="Resize details" onCollapse={() => setDetailsOpen(false)} />
-            {route.kind === 'task' ? <TaskDetails id={route.id} {...detailsProps} /> : <WorkerDetails id={route.id} {...detailsProps} />}
           </Column>
-        )}
+          <main
+            className={cn(
+              contentColumn,
+              'bg-background',
+              shown(route.kind === 'moxy' || route.kind === 'tasks' || hasDetails, route.kind === 'moxy'),
+            )}
+          >
+            <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
+            <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
+          </main>
+          <section
+            className={cn(contentColumn, 'bg-background', shown(route.kind === 'quota', route.kind === 'quota'))}
+            aria-label="Limits"
+          >
+            <PanelHeader title="Limits" as="h1" />
+            <div className="flex-1 overflow-auto px-4 py-4.5">
+              <LimitsPanel limits={snapshot.limits} offline={offline} mode="page" />
+            </div>
+          </section>
+          <Settings
+            className={shown(route.kind === 'settings', route.kind === 'settings')}
+            snapshot={snapshot}
+            offline={offline}
+            theme={theme}
+            accent={accent}
+          />
+          {mountLearn && (
+            <section className={cn(contentColumn, 'bg-background', shown(learning, learning && !mobileLearnTopicsOpen))} aria-label="Learn">
+              <Learn
+                topics={snapshot.learnTopics}
+                homeRunning={snapshot.learnHomeRunning}
+                revision={snapshot.revision}
+                topicId={learning ? (route.topicId ?? null) : null}
+                onSelectTopic={selectLearnTopic}
+                orchestrator={snapshot.orchestrator}
+                offline={offline}
+                hidden={learnHidden}
+                onHide={setLearnHidden}
+                onError={setError}
+              />
+            </section>
+          )}
+          {hasDetails && (
+            <Column className={cn('border-l', shown(detailsOpen, hasDetails))} width={detailsWidth} label="Details">
+              <ResizeHandle column={detailsWidth} edge="left" label="Resize details" onCollapse={() => setDetailsOpen(false)} />
+              {route.kind === 'task' ? <TaskDetails id={route.id} {...detailsProps} /> : <WorkerDetails id={route.id} {...detailsProps} />}
+            </Column>
+          )}
+        </div>
+        <nav className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
+          <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
+          <TabButton
+            on={route.kind === 'tasks' || hasDetails}
+            icon={<ListTodo />}
+            label="Tasks"
+            onClick={() => openRoute({ kind: 'tasks' })}
+          />
+          <TabButton on={route.kind === 'quota'} icon={<Gauge />} label="Limits" onClick={() => openRoute({ kind: 'quota' })} />
+          <TabButton
+            on={route.kind === 'settings'}
+            icon={<SettingsIcon />}
+            label="Settings"
+            onClick={() => openRoute({ kind: 'settings' })}
+          />
+        </nav>
       </div>
-      <nav className="grid flex-none grid-cols-4 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
-        <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
-        <TabButton
-          on={route.kind === 'tasks' || hasDetails}
-          icon={<ListTodo />}
-          label="Tasks"
-          onClick={() => openRoute({ kind: 'tasks' })}
-        />
-        <TabButton on={route.kind === 'quota'} icon={<Gauge />} label="Limits" onClick={() => openRoute({ kind: 'quota' })} />
-        <TabButton
-          on={route.kind === 'settings'}
-          icon={<SettingsIcon />}
-          label="Settings"
-          onClick={() => openRoute({ kind: 'settings' })}
-        />
-      </nav>
-    </div>
-  )
-}
-
-function ErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
-  return (
-    <div
-      className="flex flex-none items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
-      role="alert"
-    >
-      <span className="min-w-0 flex-1 whitespace-pre-wrap">{message}</span>
-      <Button
-        variant="icon"
-        size="icon"
-        className="size-7 shrink-0 justify-center p-0 text-destructive hover:bg-destructive/15 hover:text-destructive max-md:size-9 [&_svg]:size-3.5"
-        aria-label="Dismiss error"
-        onClick={onDismiss}
-      >
-        <X />
-      </Button>
-    </div>
+    </ModelCatalogOffline>
   )
 }
 
