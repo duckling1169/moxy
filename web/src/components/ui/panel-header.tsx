@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 export function PanelHeader({
   title,
   as = 'h2',
+  titleClassName,
   onBack,
   backLabel = 'Back',
   backMobileOnly = false,
@@ -20,6 +21,7 @@ export function PanelHeader({
 }: {
   title: string
   as?: 'h1' | 'h2'
+  titleClassName?: string
   onBack?: () => void
   backLabel?: string
   backMobileOnly?: boolean
@@ -37,7 +39,10 @@ export function PanelHeader({
           <Button
             variant="icon"
             size="icon"
-            className={cn('-ml-1.5 size-7 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-4', backMobileOnly && 'md:hidden')}
+            className={cn(
+              '-ml-1.5 size-7 shrink-0 justify-center p-0 max-md:-my-1 max-md:-ml-2.5 max-md:size-11 [&_svg]:size-4',
+              backMobileOnly && 'md:hidden',
+            )}
             aria-label={backLabel}
             title={backLabel}
             onClick={onBack}
@@ -45,7 +50,13 @@ export function PanelHeader({
             <ArrowLeft />
           </Button>
         )}
-        <Text as={as} size="base" weight="semibold" className="min-w-0 flex-1 py-0.5 leading-snug text-balance max-md:py-1.5">
+        <Text
+          as={as}
+          size="base"
+          weight="semibold"
+          title={title || undefined}
+          className={cn('min-w-0 flex-1 py-0.5 leading-snug text-balance max-md:py-1.5', titleClassName)}
+        >
           {title}
         </Text>
         {trailing}

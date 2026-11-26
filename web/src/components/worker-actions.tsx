@@ -29,11 +29,11 @@ export function WorkerActions({
   const act = reportingTo(onError)
   if (worker.status === 'in_progress') {
     return (
-      <div className={cn(ACTIONS, 'flex items-center justify-end')}>
+      <div className={cn(ACTIONS, 'flex items-center justify-end max-md:py-2')}>
         <Button
           variant="ghost"
           size="sm"
-          className="bg-muted text-foreground hover:bg-border [&_svg]:size-3.5"
+          className="bg-muted text-foreground hover:bg-border max-md:min-h-11 max-md:px-3.5 [&_svg]:size-3.5"
           disabled={offline}
           onClick={() => void act(() => api.stopWorker(worker.id))}
         >

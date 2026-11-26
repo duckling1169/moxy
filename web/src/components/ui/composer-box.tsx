@@ -111,7 +111,7 @@ export function ComposerBox({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 shrink-0 justify-center rounded-full bg-muted p-0 text-foreground hover:bg-border max-md:size-9 [&_svg]:size-4"
+                className="size-8 shrink-0 justify-center rounded-full bg-muted p-0 text-foreground hover:bg-border max-md:-m-1 max-md:size-11 max-md:bg-clip-content max-md:p-1 [&_svg]:size-4"
                 aria-label={stopLabel}
                 title={stopLabel}
                 disabled={disabled}
@@ -124,7 +124,7 @@ export function ComposerBox({
               <Button
                 variant="primary"
                 size="icon"
-                className="size-8 shrink-0 justify-center rounded-full p-0 max-md:size-9 [&_svg]:size-4"
+                className="size-8 shrink-0 justify-center rounded-full p-0 max-md:-m-1 max-md:size-11 max-md:bg-clip-content max-md:p-1 [&_svg]:size-4"
                 aria-label={sending ? 'Sending…' : sendLabel}
                 title={sending ? 'Sending…' : sendLabel}
                 disabled={disabled || sending || !canSend}

@@ -18,7 +18,7 @@ import { WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { engineError } from '@/lib/engine-error'
-import { clockTime, folderName } from '@/lib/format'
+import { branchParts, clockTime, folderName } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
 import { stack, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
@@ -54,33 +54,32 @@ function WorkerDetailsBody({
   const activeTab = worker.repo ? tab : 'turns'
   const changedCount = activity ? activity.changedFiles.length : null
   const running = worker.status === 'in_progress'
+  const lastTurn = turns.at(-1)
+  const startedAt = lastTurn?.startedAt ?? worker.turnStartedAt
+  const endedAt = running ? null : (lastTurn?.endedAt ?? startedAt)
 
   return (
     <>
       <DetailsHead title={worker.title} {...props}>
         <div className={DETAILS_SUBTITLE}>
-          <WorkerIcon engine={worker.engine} running={running} small />
-          {!running && (
-            <>
-              <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
-                {STATUS_LABELS[worker.status]}
-              </Text>
-              <span aria-hidden="true">·</span>
-            </>
-          )}
-          <ModelLabel choice={worker} at={worker.createdAt} />
-          {running && (
-            <span title={worker.createdAt}>
-              · {worker.turnCount > 1 ? `Turn ${worker.turnCount} · ` : ''}
-              Running <Elapsed from={worker.turnStartedAt} />
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5">
+            <WorkerIcon engine={worker.engine} running={running} small />
+            <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
+              {STATUS_LABELS[worker.status]}
+            </Text>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true">·</span>
+            <ModelLabel choice={worker} />
+          </span>
+          <span className="inline-flex items-center gap-1.5" title={worker.createdAt}>
+            <span aria-hidden="true">·</span>
+            <Elapsed from={startedAt} to={endedAt} />
+          </span>
         </div>
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           {worker.repo ? (
-            <Text size="xs" tone="muted" mono className="min-w-0 flex-1 truncate" title={worker.repo.branch}>
-              {worker.repo.branch}
-            </Text>
+            <BranchLabel branch={worker.repo.branch} />
           ) : (
             <Text size="xs" tone="muted" mono className="min-w-0 flex-1 truncate" title={worker.folder}>
               {folderName(worker.folder)}
@@ -90,7 +89,7 @@ function WorkerDetailsBody({
             <Button
               variant="link"
               size="inline"
-              className="shrink-0 max-md:hidden"
+              className="shrink-0 max-md:-my-1 max-md:py-1"
               onClick={() => props.onNavigate({ kind: 'task', id: worker.taskId as string })}
             >
               Open task
@@ -99,12 +98,13 @@ function WorkerDetailsBody({
         </div>
       </DetailsHead>
       {worker.repo && (
-        <div className="border-b px-4 py-2">
+        <div className="border-b px-4 py-2 max-md:py-1.5">
           <Segmented
             label="Worker detail"
             options={['turns', 'changes'] as const}
             value={activeTab}
             onChange={onTabChange}
+            itemClassName="max-md:min-h-11 max-md:px-3"
             names={{
               turns: `Turns (${turns.length})`,
               changes: changedCount !== null ? `Changes (${changedCount})` : 'Changes',
@@ -137,8 +137,18 @@ function WorkerDetailsBody({
           <WorkerChanges worker={worker} offline={props.offline} />
         )}
       </div>
-      <WorkerActions key={worker.id} worker={worker} lastTurn={turns.at(-1)} offline={props.offline} onError={props.onError} />
+      <WorkerActions key={worker.id} worker={worker} lastTurn={lastTurn} offline={props.offline} onError={props.onError} />
     </>
+  )
+}
+
+function BranchLabel({ branch }: { branch: string }) {
+  const { head, tail } = branchParts(branch)
+  return (
+    <Text size="xs" tone="muted" mono className="flex min-w-0 flex-1" title={branch}>
+      {head && <span className="min-w-0 truncate">{head}</span>}
+      <span className="shrink-0">{tail}</span>
+    </Text>
   )
 }
 
@@ -173,7 +183,7 @@ function TurnView({
             <Button
               variant="text"
               size="inline"
-              className="gap-0.5 text-2xs"
+              className="relative gap-0.5 text-2xs max-md:-mt-0.5 max-md:-mb-2.5 max-md:min-h-11 max-md:px-1"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >

@@ -71,7 +71,16 @@ export function DetailsHead({
   onClose,
 }: { title: string; children?: ReactNode } & Pick<DetailsProps, 'onBack' | 'onClose'>) {
   return (
-    <PanelHeader title={title} as="h2" onBack={onBack} backMobileOnly onClose={onClose} closeLabel="Close details" closeDesktopOnly>
+    <PanelHeader
+      title={title}
+      as="h2"
+      titleClassName="max-md:my-1.5 max-md:line-clamp-2 max-md:py-0 max-md:text-pretty"
+      onBack={onBack}
+      backMobileOnly
+      onClose={onClose}
+      closeLabel="Close details"
+      closeDesktopOnly
+    >
       {children}
     </PanelHeader>
   )
@@ -112,16 +121,18 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
   return (
     <>
       <DetailsHead title={task.title} {...props}>
-        <div className={DETAILS_SUBTITLE}>
-          <TaskEngines workers={workers} small />
-          <span>{TASK_STATUS_LABELS[task.status]}</span>
+        <div className={cn(DETAILS_SUBTITLE, 'max-md:flex-nowrap')}>
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            <TaskEngines workers={workers} small />
+            <span>{TASK_STATUS_LABELS[task.status]}</span>
+          </span>
           {task.repoRoot && (
-            <>
+            <span className="inline-flex min-w-0 items-center gap-1.5">
               <span aria-hidden="true">·</span>
-              <Text size="xs" tone="muted" mono title={task.repoRoot}>
+              <Text size="xs" tone="muted" mono className="max-md:truncate" title={task.repoRoot}>
                 {folderName(task.repoRoot)}
               </Text>
-            </>
+            </span>
           )}
         </div>
       </DetailsHead>
@@ -184,7 +195,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
 
 function Delivery({ task }: { task: Task }) {
   return (
-    <div className={cn(stack, 'rounded-md border bg-background px-3 py-2.5')}>
+    <div className={cn(stack, '-mx-2.5 rounded-md bg-background p-2.5 inset-ring inset-ring-border')}>
       <SectionTitle as="h3">How to try it</SectionTitle>
       <Markdown text={task.howToTry ?? ''} />
       {(task.revision || task.supersededBy) && (

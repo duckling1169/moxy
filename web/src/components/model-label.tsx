@@ -12,7 +12,9 @@ export function ModelLabel({ choice, at }: { choice: ModelChoice; at?: string })
       {at && (
         <>
           {' '}
-          · <time dateTime={at}>{clockTime(at)}</time>
+          <span className="whitespace-nowrap">
+            · <time dateTime={at}>{clockTime(at)}</time>
+          </span>
         </>
       )}
     </span>
