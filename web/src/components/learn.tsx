@@ -2,22 +2,19 @@ import { GitBranch, List, Search, Waypoints, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import type { ModelChoice } from '@contracts/api'
-import { matchesTopic } from '@contracts/learn'
 import type { LearnTopic } from '@contracts/learn'
 import { TopicChat } from '@/components/learn-chat'
+import { TopicList, TopicSortControls } from '@/components/topic-list'
 import { TopicMap } from '@/components/topic-map'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/empty-state'
 import { PanelToggle } from '@/components/ui/panel-toggle'
 import { ResizeHandle } from '@/components/ui/resize-handle'
-import { ScoreBar } from '@/components/ui/score-bar'
 import { Segmented } from '@/components/ui/segmented'
-import { Text } from '@/components/ui/text'
 import { useColumnWidth } from '@/hooks/use-column-width'
 import { useStoredFlag } from '@/hooks/use-stored-state'
 import { LEARN_SPLIT_BOUNDS, learnSplitMax } from '@/lib/pane-layout'
 import { field, pane } from '@/lib/styles'
-import { AREA_CREDIT } from '@/lib/topic-layout'
+import type { SortDirection, TopicKindFilter, TopicSortKey, TopicStatusFilter } from '@/lib/topic-list'
 import { cn } from '@/lib/utils'
 
 export type HiddenLearnPane = 'map' | 'chat' | ''
@@ -48,6 +45,10 @@ export function Learn({
   const [visited, setVisited] = useState<string[]>(() => (topicId ? ['home', topicId] : ['home']))
   const [mode, setMode] = useState<'map' | 'list'>('map')
   const [showPrerequisites, setShowPrerequisites] = useStoredFlag('learn:prerequisites', false)
+  const [sort, setSort] = useState<TopicSortKey>('recent')
+  const [direction, setDirection] = useState<SortDirection>('desc')
+  const [statuses, setStatuses] = useState<ReadonlySet<TopicStatusFilter>>(() => new Set())
+  const [kind, setKind] = useState<TopicKindFilter>('all')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [containerHeight, setContainerHeight] = useState(0)
@@ -102,10 +103,17 @@ export function Learn({
               list: <List className="size-4" />,
             }}
           />
-          {mode === 'map' && (
+          {mode === 'map' ? (
             <PanelToggle label="Show prerequisites" on={showPrerequisites} onClick={() => setShowPrerequisites(!showPrerequisites)}>
               <GitBranch />
             </PanelToggle>
+          ) : (
+            <TopicSortControls
+              sort={sort}
+              direction={direction}
+              onSortChange={setSort}
+              onToggleDirection={() => setDirection(current => (current === 'desc' ? 'asc' : 'desc'))}
+            />
           )}
           <div className="ml-auto flex min-w-0 items-center gap-0.5">
             <input
@@ -157,7 +165,25 @@ export function Learn({
         {mode === 'map' ? (
           <TopicMap topics={topics} selected={topicId} query={query} showPrerequisites={showPrerequisites} onSelect={select} />
         ) : (
-          <TopicList topics={topics} query={query} selected={topicId} onSelect={select} />
+          <TopicList
+            topics={topics}
+            query={query}
+            selected={topicId}
+            sort={sort}
+            direction={direction}
+            statuses={statuses}
+            kind={kind}
+            onToggleStatus={status =>
+              setStatuses(current => {
+                const next = new Set(current)
+                if (next.has(status)) next.delete(status)
+                else next.add(status)
+                return next
+              })
+            }
+            onToggleKind={next => setKind(current => (current === next ? 'all' : next))}
+            onSelect={select}
+          />
         )}
         {hidden === '' && <ResizeHandle column={split} edge="right" axis="vertical" label="Resize map" onCollapse={() => onHide('map')} />}
       </section>
@@ -182,81 +208,6 @@ export function Learn({
           )
         })}
       </section>
-    </div>
-  )
-}
-
-function TopicList({
-  topics,
-  query,
-  selected,
-  onSelect,
-}: {
-  topics: LearnTopic[]
-  query: string
-  selected: string | null
-  onSelect: (id: string) => void
-}) {
-  const matched = topics.filter(topic => matchesTopic(topic, query)).sort((a, b) => a.title.localeCompare(b.title))
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <ul aria-label="Topics" className="space-y-0.5 px-3 py-1">
-        {matched.map(topic => {
-          const isParent = topic.subtopics.length > 0
-          const score = topic.score ?? 0
-          return (
-            <li key={topic.id}>
-              <Button
-                variant="row"
-                size="row"
-                className={cn('gap-3 text-sm', selected === topic.id && 'bg-accent')}
-                onClick={() => onSelect(topic.id)}
-              >
-                <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                  <span data-topic-name className="truncate text-left">
-                    {topic.title}
-                  </span>
-                  {topic.tags.length > 0 && (
-                    <Text size="2xs" tone="faint" className="truncate">
-                      {topic.tags.join(', ')}
-                    </Text>
-                  )}
-                </span>
-                {!isParent && topic.due && (
-                  <span
-                    aria-label="Review due"
-                    title="Review due"
-                    className="inline-flex shrink-0 items-center gap-1 text-2xs text-warning"
-                  >
-                    <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-                    Due
-                  </span>
-                )}
-                {isParent ? (
-                  <Text size="xs" tone="muted" className="shrink-0 text-right tabular-nums">
-                    Breadth {topic.breadth ?? 0}% · Depth {topic.depth ?? 0}
-                  </Text>
-                ) : (
-                  <>
-                    <ScoreBar label={`${topic.title} score`} value={score} />
-                    <Text size="xs" tone="muted" className="w-6 shrink-0 text-right tabular-nums">
-                      {score}
-                    </Text>
-                  </>
-                )}
-              </Button>
-            </li>
-          )
-        })}
-        {matched.length === 0 && (
-          <li>
-            <EmptyState className="px-2 py-4" description="No matching topics." />
-          </li>
-        )}
-      </ul>
-      <Text as="p" size="2xs" tone="muted" className="mt-auto px-3 py-2">
-        {AREA_CREDIT}
-      </Text>
     </div>
   )
 }

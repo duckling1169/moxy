@@ -21,6 +21,15 @@ export function zoomControlsBox(size: { width: number; height: number }, transla
   }
 }
 
+export function mapViewportBox(size: { width: number; height: number }, translate: { x: number; y: number }): Rect {
+  return {
+    left: -size.width / 2 + 6 - translate.x,
+    right: size.width / 2 - 6 - translate.x,
+    top: -size.height / 2 + 6 - translate.y,
+    bottom: size.height / 2 - 6 - translate.y,
+  }
+}
+
 export function fitMapView(bounds: MapBounds, size: { width: number; height: number }): { fit: number; offsetX: number; offsetY: number } {
   const usableWidth = Math.max(40, size.width - MAP_SAFE_INSETS.left - MAP_SAFE_INSETS.right)
   const usableHeight = Math.max(40, size.height - MAP_SAFE_INSETS.top - MAP_SAFE_INSETS.bottom)
@@ -51,6 +60,7 @@ function candidatesFor(item: SettledTopic, scale: number): LabelPlacement[] {
   const width = estimatedLabelWidth(item.topic.title)
   const halfW = width / 2
   const height = 15
+  const diag = Math.round((r + 6) * 0.75)
   return [
     {
       dx: 0,
@@ -76,18 +86,50 @@ function candidatesFor(item: SettledTopic, scale: number): LabelPlacement[] {
       anchor: 'end',
       box: { left: cx - r - 4 - width, right: cx - r - 4, top: cy - height / 2, bottom: cy + height / 2 },
     },
+    {
+      dx: diag,
+      dy: diag + 10,
+      anchor: 'start',
+      box: { left: cx + diag - 2, right: cx + diag - 2 + width, top: cy + diag - 1, bottom: cy + diag - 1 + height },
+    },
+    {
+      dx: -diag,
+      dy: diag + 10,
+      anchor: 'end',
+      box: { left: cx - diag + 2 - width, right: cx - diag + 2, top: cy + diag - 1, bottom: cy + diag - 1 + height },
+    },
+    {
+      dx: diag,
+      dy: -(diag + 3),
+      anchor: 'start',
+      box: { left: cx + diag - 2, right: cx + diag - 2 + width, top: cy - diag - height, bottom: cy - diag },
+    },
+    {
+      dx: -diag,
+      dy: -(diag + 3),
+      anchor: 'end',
+      box: { left: cx - diag + 2 - width, right: cx - diag + 2, top: cy - diag - height, bottom: cy - diag },
+    },
   ]
+}
+
+function overflowPenalty(box: Rect, viewport?: Rect): number {
+  if (!viewport) return 0
+  const left = Math.max(0, viewport.left - box.left)
+  const right = Math.max(0, box.right - viewport.right)
+  const top = Math.max(0, viewport.top - box.top)
+  const bottom = Math.max(0, box.bottom - viewport.bottom)
+  return (left + right + top + bottom) * 40
 }
 
 function candidatePenalty(
   candidate: { id: string; box: Rect },
-  placed: readonly Rect[],
-  topicBoxes: readonly { id: string; rect: Rect }[],
+  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[]; viewport?: Rect },
 ): number {
-  let score = 0
-  for (const other of placed) score += overlapArea(candidate.box, other) * 10
-  for (const entry of topicBoxes) {
-    if (entry.id !== candidate.id) score += overlapArea(candidate.box, entry.rect) * 2
+  let score = overflowPenalty(candidate.box, state.viewport)
+  for (const other of state.placed) score += overlapArea(candidate.box, other) * 100
+  for (const entry of state.topicBoxes) {
+    if (entry.id !== candidate.id) score += overlapArea(candidate.box, entry.rect) * 8
   }
   return score
 }
@@ -95,13 +137,13 @@ function candidatePenalty(
 function pickPlacement(
   item: SettledTopic,
   scale: number,
-  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[] },
+  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[]; viewport?: Rect },
 ): LabelPlacement | undefined {
   const candidates = candidatesFor(item, scale)
   let best = candidates[0]
   let bestPenalty = Infinity
   for (const candidate of candidates) {
-    const penalty = candidatePenalty({ id: item.id, box: candidate.box }, state.placed, state.topicBoxes)
+    const penalty = candidatePenalty({ id: item.id, box: candidate.box }, state)
     if (penalty >= bestPenalty) continue
     bestPenalty = penalty
     best = candidate
@@ -113,9 +155,9 @@ function pickPlacement(
 export function placeTopicLabels(
   topics: readonly SettledTopic[],
   visibleIds: ReadonlySet<string>,
-  options: { scale: number; avoid?: readonly Rect[] },
+  options: { scale: number; avoid?: readonly Rect[]; viewport?: Rect },
 ): Map<string, LabelPlacement> {
-  const { scale, avoid = [] } = options
+  const { scale, avoid = [], viewport } = options
   const topicBoxes = topics.map(item => {
     const cx = item.x * scale
     const cy = item.y * scale
@@ -128,7 +170,7 @@ export function placeTopicLabels(
   const placed: Rect[] = [...avoid]
   const result = new Map<string, LabelPlacement>()
   for (const item of ordered) {
-    const best = pickPlacement(item, scale, { placed, topicBoxes })
+    const best = pickPlacement(item, scale, { placed, topicBoxes, viewport })
     if (!best) continue
     placed.push(best.box)
     result.set(item.id, best)
