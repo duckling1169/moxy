@@ -43,7 +43,7 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
-  expect(await circle.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
+  expect(await circle.evaluate(element => getComputedStyle(element).fill)).toBe(fill)
   await page.evaluate(() => localStorage.setItem('moxy:accent', 'default'))
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
