@@ -1,5 +1,5 @@
 import { ArrowUp, Loader2 } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import type { ClipboardEvent, DragEvent, ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -56,7 +56,6 @@ export function ComposerBox({
 }) {
   const fieldId = useId()
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const [multiline, setMultiline] = useState(false)
 
   useLayoutEffect(() => {
     const element = textarea.current
@@ -65,16 +64,6 @@ export function ComposerBox({
     element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
   }, [value])
 
-  useLayoutEffect(() => {
-    const element = textarea.current
-    if (!element) return
-    const observer = new ResizeObserver(() => {
-      setMultiline(element.offsetHeight > parseFloat(getComputedStyle(element).minHeight))
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
   const showSend = !running || canSend || !onStop
 
   return (
@@ -82,7 +71,7 @@ export function ComposerBox({
       <div
         className={cn(
           'cursor-text border border-control-border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50',
-          multiline ? 'rounded-xl' : 'rounded-full',
+          'rounded-composer',
         )}
         data-testid={testId}
         onClick={event => {
@@ -118,7 +107,7 @@ export function ComposerBox({
             }}
           />
           <div className="flex shrink-0 items-center gap-1 pr-1 pb-1 max-md:pb-0.5">
-            {running && onStop && (
+            {!showSend && (
               <Button
                 variant="ghost"
                 size="icon"

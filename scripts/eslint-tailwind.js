@@ -28,7 +28,7 @@ export function findDisallowedTailwindTokens(text, checkBareRounded = false) {
     } else if (OFF_SCALE_TEXT.test(utility)) {
       problems.push(`Font size "${token}" is outside the 2xs/xs/sm/base type scale.`)
     } else if (OFF_SCALE_RADIUS.test(utility) && (checkBareRounded || utility !== 'rounded')) {
-      problems.push(`Corner radius "${token}" is not allowed; use rounded-md, rounded-xl, rounded-full, or rounded-none.`)
+      problems.push(`Corner radius "${token}" is not allowed; use rounded-md, rounded-xl, rounded-composer, rounded-full, or rounded-none.`)
     }
   }
   return problems

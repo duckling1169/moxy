@@ -96,7 +96,7 @@ CI runs the format, lint, typecheck and build steps, the unit tests on Windows a
 - Compose [shadcn/ui](https://ui.shadcn.com) primitives in application components. Do not edit the upstream primitive in `components/ui/dropdown-menu.tsx`.
 - Use the `cva`-based `Button` and `Text` from `components/ui/` instead of styling raw `button` and text elements.
 - Type scale: `2xs`, `xs`, `sm`, `base`. `Text` takes the same sizes.
-- Two radii: `rounded-md` for controls and `rounded-xl` for panels. `rounded-full` and `rounded-none` are also allowed.
+- Two radii: `rounded-md` for controls and `rounded-xl` for panels. `rounded-full` and `rounded-none` are also allowed; `rounded-composer` is reserved for the composer.
 - No arbitrary Tailwind values such as `w-[137px]`. Use the scale or add a token in `web/src/index.css`.
 - Test mobile as well as desktop. The app is mostly used on a phone.
 
