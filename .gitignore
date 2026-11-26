@@ -10,3 +10,4 @@ skills-lock.json
 .claude/worktrees/
 test-results/
 playwright-report/
+/tmp/
