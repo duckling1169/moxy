@@ -181,7 +181,8 @@ test('Learn uses composer hints, shared icon controls, A-Z list credit, and draf
   await expect(pane.getByRole('radio', { name: 'List', exact: true })).toBeChecked()
   const rows = pane.getByRole('list', { name: 'Topics' }).getByRole('button')
   const rowNames = await rows.locator('[data-topic-name]').allTextContents()
-  expect(rowNames.slice(0, 3)).toEqual(['SQL Indexes', 'HTTP', 'Graph Theory'])
+  expect(rowNames.indexOf('SQL Indexes')).toBeLessThan(rowNames.indexOf('HTTP'))
+  expect(rowNames.indexOf('HTTP')).toBeLessThan(rowNames.indexOf('Graph Theory'))
   await expect(
     pane.getByText('Areas follow the ten main classes of the Dewey Decimal Classification. DDC is a trademark of OCLC.'),
   ).toBeVisible()

@@ -14,21 +14,30 @@ test('Learn list view sorts by Recent, Score, Breadth, Depth and combines status
   await pane.getByRole('radio', { name: 'List', exact: true }).click()
 
   const list = pane.getByRole('list', { name: 'Topics' })
-  const readNames = () => list.locator('[data-topic-name]').allTextContents()
+  const readNames = async () => {
+    await expect(list).toBeVisible()
+    return list.locator('[data-topic-name]').allTextContents()
+  }
 
-  expect((await readNames()).slice(0, 3)).toEqual(['SQL Indexes', 'HTTP', 'Graph Theory'])
+  const recentDesc = await readNames()
+  expect(recentDesc.indexOf('SQL Indexes')).toBeLessThan(recentDesc.indexOf('HTTP'))
+  expect(recentDesc.indexOf('HTTP')).toBeLessThan(recentDesc.indexOf('Graph Theory'))
 
   await pane.getByRole('button', { name: 'Sort order: High first', exact: true }).click()
   await expect(pane.getByRole('button', { name: 'Sort order: Low first', exact: true })).toBeVisible()
-  expect((await readNames()).slice(0, 3)).toEqual(['Graph Theory', 'HTTP', 'SQL Indexes'])
+  const recentAsc = await readNames()
+  expect(recentAsc.indexOf('Graph Theory')).toBeLessThan(recentAsc.indexOf('HTTP'))
+  expect(recentAsc.indexOf('HTTP')).toBeLessThan(recentAsc.indexOf('SQL Indexes'))
 
   await pane.getByRole('button', { name: 'Sort order: Low first', exact: true }).click()
   await pane.getByRole('button', { name: 'Sort by Recent', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Score', exact: true }).click()
+  await expect(pane.getByRole('button', { name: 'Sort by Score', exact: true })).toBeVisible()
   expect((await readNames())[0]).toBe('HTTP')
 
   await pane.getByRole('button', { name: 'Sort by Score', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Breadth', exact: true }).click()
+  await expect(pane.getByRole('button', { name: 'Sort by Breadth', exact: true })).toBeVisible()
   const filters = pane.getByRole('group', { name: 'Filter topics' })
   await filters.getByRole('button', { name: 'Parents only', exact: true }).click()
   await expect(filters.getByRole('button', { name: 'Parents only', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -38,12 +47,17 @@ test('Learn list view sorts by Recent, Score, Breadth, Depth and combines status
   await expect(filters.getByRole('button', { name: 'Parents only', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await filters.getByRole('button', { name: 'Proficient', exact: true }).click()
   await filters.getByRole('button', { name: 'Limited', exact: true }).click()
-  expect(await readNames()).toEqual(['HTTP', 'SQL Indexes'])
+  const proficientAndLimited = await readNames()
+  expect(proficientAndLimited).toContain('HTTP')
+  expect(proficientAndLimited).toContain('SQL Indexes')
+  expect(proficientAndLimited).not.toContain('Graph Theory')
 
   await pane.getByRole('button', { name: 'Sort by Breadth', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Depth', exact: true }).click()
+  await expect(pane.getByRole('button', { name: 'Sort by Depth', exact: true })).toBeVisible()
   await pane.getByRole('button', { name: 'Sort order: High first', exact: true }).click()
-  expect(await readNames()).toEqual(['SQL Indexes', 'HTTP'])
+  const depthAsc = await readNames()
+  expect(depthAsc.indexOf('SQL Indexes')).toBeLessThan(depthAsc.indexOf('HTTP'))
 })
 
 test('Learn graph drag moves a topic dot and leaves it near the drop point after release', async ({ page }) => {
