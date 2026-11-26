@@ -12,7 +12,7 @@ const buttonVariants = cva(
         primary: 'bg-primary text-primary-foreground hover:opacity-90 disabled:hover:opacity-45',
         ghost: 'hover:bg-accent disabled:hover:bg-transparent',
         outline: 'border bg-popover text-xs hover:bg-accent disabled:hover:bg-popover',
-        link: 'underline underline-offset-2 hover:bg-transparent',
+        link: 'underline underline-offset-2 hover:bg-transparent hover:text-primary',
         text: 'font-medium text-muted-foreground hover:bg-transparent hover:text-foreground disabled:hover:text-muted-foreground',
         icon: 'text-faint hover:bg-accent hover:text-foreground disabled:hover:bg-transparent disabled:hover:text-faint',
         row: 'w-full gap-2.5 hover:bg-accent disabled:hover:bg-transparent',

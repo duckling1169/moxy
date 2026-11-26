@@ -10,7 +10,7 @@ export function ScoreBar({ label, value, className }: { label: string; value: nu
       aria-valuenow={value}
       className={cn('h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted', className)}
     >
-      <span className="block h-full bg-primary/70" style={{ width: `${value}%` }} />
+      <span className="block h-full bg-primary" style={{ width: `${value}%` }} />
     </span>
   )
 }

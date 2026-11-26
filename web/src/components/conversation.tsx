@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
 import { MessageAttachments } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
+import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -67,6 +68,7 @@ export function Conversation({
       visible = nextVisible
     })
     observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
     return () => observer.disconnect()
   }, [])
 
@@ -285,13 +287,10 @@ function Working({ turn }: { turn: OrchestratorTurn }) {
 }
 
 function Byline({ turn, text, onError }: { turn: OrchestratorTurn; text: string; onError: (message: string) => void }) {
-  const model = [turn.model ?? engineName(turn.engine), turn.effort].filter(Boolean).join(' ')
   return (
     <div className="flex min-h-6 items-center gap-1.5 text-xs text-faint opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 max-md:opacity-100">
       <WorkerIcon engine={turn.engine} small />
-      <span>
-        {model} · {clockTime(turn.endedAt ?? turn.startedAt)}
-      </span>
+      <ModelLabel choice={turn} at={turn.endedAt ?? turn.startedAt} />
       <CopyButton text={text} label="Copy response" onError={onError} />
     </div>
   )

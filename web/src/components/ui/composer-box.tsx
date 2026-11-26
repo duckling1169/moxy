@@ -69,7 +69,7 @@ export function ComposerBox({
   return (
     <div className={className}>
       <div
-        className="cursor-text rounded-xl border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50"
+        className="cursor-text rounded-full border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50"
         data-testid={testId}
         onClick={event => {
           if (!(event.target as Element).closest('button')) textarea.current?.focus()

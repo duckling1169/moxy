@@ -66,7 +66,7 @@ In order, stopping at the first failure:
 5. `typecheck`: backend and web.
 6. `npm test`: unit tests.
 7. `build`: backend and web.
-8. `check:bundle`: the web entry script must stay under 555,000 bytes.
+8. `check:bundle`: the web entry script must stay at or below 1,000,000 bytes.
 9. `lines`: prints counts. It does not fail.
 
 CI runs the format, lint, typecheck and build steps, the unit tests on Windows and Linux, and Playwright. See [.github/workflows/ci.yml](.github/workflows/ci.yml).

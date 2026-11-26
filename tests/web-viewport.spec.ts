@@ -1,4 +1,25 @@
 import { expect, test } from '@playwright/test'
+import { sectionNavigation } from './viewport.js'
+
+test('the phone and iPad-width headers fit their titles and controls', async ({ page }, testInfo) => {
+  const phone = testInfo.project.name === 'mobile'
+  const width = phone ? 390 : 820
+  await page.setViewportSize({ width, height: phone ? 844 : 1180 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  await page.addStyleTag({ content: ':root { --app-safe-top: 24px; }' })
+  const header = page.getByRole('banner')
+  const title = (name: string) => header.getByText(name, { exact: true }).filter({ visible: true })
+  await expect(title('Moxy')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: `test-results/header-moxy-${width}.png` })
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
+  await expect(title('Learn')).toBeInViewport({ ratio: 1 })
+  const layout = header.getByRole('group', { name: 'Layout controls' })
+  const controls = phone ? ['Show topics', 'Hide map', 'Hide chat'] : ['Hide topics', 'Hide map', 'Hide chat', 'Show details']
+  for (const name of controls) await expect(layout.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  if (!phone) await expect(header.getByRole('button', { name: 'Settings', exact: true })).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: `test-results/header-learn-${width}.png` })
+})
 
 test('phone shell follows the visible viewport without doubled safe areas', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile')
@@ -51,6 +72,14 @@ test('phone shell follows the visible viewport without doubled safe areas', asyn
   })
   await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(946)
   await expect.poll(() => nav.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('34px')
+  await page.evaluate(() => {
+    if (!window.visualViewport) throw new Error('Missing visualViewport')
+    Object.assign(window.visualViewport, { height: 912 })
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(946)
+  await expect.poll(() => nav.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('34px')
+  await page.screenshot({ path: 'test-results/nav-safe-area-390.png' })
   await page.evaluate(() => {
     if (!window.visualViewport) throw new Error('Missing visualViewport')
     Object.assign(window.visualViewport, { height: 945.75 })

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import type { Snapshot } from '../src/contracts/api.js'
-import { isMobile } from './viewport.js'
+import { isMobile, sectionNavigation } from './viewport.js'
 
 test('the theme setting switches to light', async ({ page }) => {
   await page.goto('/')
@@ -27,7 +27,13 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   expect(await page.evaluate(() => localStorage.getItem('moxy:accent'))).toBe('violet')
   await page.reload()
   await expect(accents.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked()
-  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
+  const learn = sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true })
+  await learn.click()
+  const toggle = page.getByRole('banner').getByRole('button', { name: 'Hide map' })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
+  const accent = await learn.evaluate(element => getComputedStyle(element).color)
+  await expect(toggle).toHaveCSS('color', accent)
+  await expect(send).toHaveCSS('background-color', accent)
   const circle = page
     .getByRole('region', { name: 'Topic map' })
     .getByRole('button', { name: 'Science', exact: true })
@@ -36,7 +42,7 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   const fill = await circle.evaluate(element => getComputedStyle(element).fill)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
-  await page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true }).click()
+  await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
   expect(await circle.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
   await page.evaluate(() => localStorage.setItem('moxy:accent', 'default'))
   await page.reload()

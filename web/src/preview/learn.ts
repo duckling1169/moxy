@@ -77,7 +77,7 @@ const RAW_SAMPLES: RawSample[] = [
     lastChatAt: hoursAgo(1),
     history: [
       'Why does the prior matter?',
-      'A rare condition can produce fewer true positives than false positives. Compare both groups with a concrete base rate.',
+      String.raw`A rare condition can produce fewer true positives than false positives. Compare both groups to estimate \(P(\text{condition} \mid \text{positive})\).`,
     ],
   }),
   sample('conditional', 'Conditional probability', { score: 65, parents: ['probability'] }),

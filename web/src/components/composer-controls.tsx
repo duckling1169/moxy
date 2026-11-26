@@ -14,14 +14,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Text } from '@/components/ui/text'
-import { useFetched } from '@/hooks/use-fetched'
-import { api } from '@/lib/api'
+import { useModelCatalog } from '@/hooks/use-model-catalog'
+import { formatEffort } from '@/lib/model-label'
 
 type Choice = { value: string | null; label: string }
-
-function formatEffort(effort: string): string {
-  return effort.slice(0, 1).toUpperCase() + effort.slice(1)
-}
 
 export function ComposerControls({
   orchestrator,
@@ -32,11 +28,8 @@ export function ComposerControls({
   offline: boolean
   onConfigure: (choice: ModelChoice) => void
 }) {
-  const catalog = useFetched(
-    signal => (offline ? Promise.resolve(null) : api.models(orchestrator.engine, signal)),
-    [orchestrator.engine, offline],
-  )
-  const models = catalog.data?.engine === orchestrator.engine ? catalog.data.models : []
+  const catalog = useModelCatalog(orchestrator.engine)
+  const models = catalog.data?.models ?? []
   const selectedModel =
     models.find(model => model.id === orchestrator.model) ??
     (orchestrator.model === null ? models.find(model => model.isDefault) : undefined)
