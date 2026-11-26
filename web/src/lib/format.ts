@@ -33,3 +33,17 @@ export function relativeTime(iso: string, nowMs = Date.now()): string {
 export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 }
+
+const BRANCH_TAIL_MIN = 5
+const BRANCH_TAIL_MAX = 16
+const BRANCH_TAIL_FALLBACK = 10
+
+export function branchParts(branch: string): { head: string; tail: string } {
+  if (branch.length <= BRANCH_TAIL_MAX) return { head: '', tail: branch }
+  for (let index = branch.length - BRANCH_TAIL_MIN; index >= branch.length - BRANCH_TAIL_MAX; index--) {
+    const ch = branch[index]
+    if (ch === '-' || ch === '/') return { head: branch.slice(0, index), tail: branch.slice(index) }
+  }
+  const cut = branch.length - BRANCH_TAIL_FALLBACK
+  return { head: branch.slice(0, cut), tail: branch.slice(cut) }
+}

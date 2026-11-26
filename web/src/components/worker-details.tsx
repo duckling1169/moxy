@@ -18,7 +18,7 @@ import { WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
 import { engineError } from '@/lib/engine-error'
-import { clockTime, folderName } from '@/lib/format'
+import { branchParts, clockTime, folderName } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
 import { stack, working } from '@/lib/styles'
 import { cn } from '@/lib/utils'
@@ -59,28 +59,40 @@ function WorkerDetailsBody({
     <>
       <DetailsHead title={worker.title} {...props}>
         <div className={DETAILS_SUBTITLE}>
-          <WorkerIcon engine={worker.engine} running={running} small />
-          {!running && (
-            <>
+          <span className="inline-flex items-center gap-1.5">
+            <WorkerIcon engine={worker.engine} running={running} small />
+            {running ? (
+              <ModelLabel choice={worker} at={worker.createdAt} />
+            ) : (
               <Text size="xs" tone={worker.status === 'failed' ? 'destructive' : 'muted'}>
                 {STATUS_LABELS[worker.status]}
               </Text>
+            )}
+          </span>
+          {!running && (
+            <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true">·</span>
-            </>
+              <ModelLabel choice={worker} at={worker.createdAt} />
+            </span>
           )}
-          <ModelLabel choice={worker} at={worker.createdAt} />
+          {running && worker.turnCount > 1 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true">·</span>
+              <span>Turn {worker.turnCount}</span>
+            </span>
+          )}
           {running && (
-            <span title={worker.createdAt}>
-              · {worker.turnCount > 1 ? `Turn ${worker.turnCount} · ` : ''}
-              Running <Elapsed from={worker.turnStartedAt} />
+            <span className="inline-flex items-center gap-1.5" title={worker.createdAt}>
+              <span aria-hidden="true">·</span>
+              <span>
+                Running <Elapsed from={worker.turnStartedAt} />
+              </span>
             </span>
           )}
         </div>
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           {worker.repo ? (
-            <Text size="xs" tone="muted" mono className="min-w-0 flex-1 truncate" title={worker.repo.branch}>
-              {worker.repo.branch}
-            </Text>
+            <BranchLabel branch={worker.repo.branch} />
           ) : (
             <Text size="xs" tone="muted" mono className="min-w-0 flex-1 truncate" title={worker.folder}>
               {folderName(worker.folder)}
@@ -140,6 +152,16 @@ function WorkerDetailsBody({
       </div>
       <WorkerActions key={worker.id} worker={worker} lastTurn={turns.at(-1)} offline={props.offline} onError={props.onError} />
     </>
+  )
+}
+
+function BranchLabel({ branch }: { branch: string }) {
+  const { head, tail } = branchParts(branch)
+  return (
+    <Text size="xs" tone="muted" mono className="flex min-w-0 flex-1" title={branch}>
+      {head && <span className="min-w-0 truncate">{head}</span>}
+      <span className="shrink-0">{tail}</span>
+    </Text>
   )
 }
 
