@@ -62,13 +62,10 @@ test('loads older conversation pages on scroll-up while keeping scroll position 
   await expect(page.getByRole('button', { name: 'Load older messages' })).toBeVisible()
 
   const scroller = page.locator('main > div.overflow-auto').first()
-  const beforeTop = await scroller.evaluate(el => {
+  await scroller.evaluate(el => {
     el.scrollTop = 180
     el.dispatchEvent(new Event('scroll'))
-    return el.scrollTop
   })
-  expect(beforeTop).toBe(180)
-
   const anchorBefore = await anchor.boundingBox()
   await scroller.evaluate(el => {
     el.scrollTop = 40

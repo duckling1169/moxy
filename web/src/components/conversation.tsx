@@ -55,7 +55,12 @@ export function Conversation({
   const sendNow = transport.sendNow
 
   return (
-    <div ref={stream} className="min-h-0 flex-1 overflow-auto px-7 pt-5 pb-3 max-md:px-4 max-md:pt-4 max-md:pb-2" onScroll={onScroll}>
+    <div
+      ref={stream}
+      className="min-h-0 flex-1 overflow-auto px-7 pt-5 pb-3 max-md:px-4 max-md:pt-4 max-md:pb-2"
+      style={{ overflowAnchor: 'none' }}
+      onScroll={onScroll}
+    >
       <div className={cn(readingColumn, 'flex flex-col gap-5.5')} aria-live="polite">
         {paging?.hasOlder && (
           <div className="flex justify-center">
