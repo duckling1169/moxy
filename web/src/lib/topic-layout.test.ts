@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { LEARN_AREAS } from '../../../src/contracts/learn'
 import type { LearnTopic } from '../../../src/contracts/learn'
 import { initialLearnTopics, topicRequest } from '../preview/learn'
-import { nextUpTopics, settleTopics, testedAgo } from './topic-layout'
+import { nextUpTopics, settleTopics, testedAgo, topicFill } from './topic-layout'
 import { createTopicSimulation } from './topic-simulation'
 import { fitMapView, MAP_SAFE_INSETS, overlapArea, placeTopicLabels, zoomControlsBox } from './topic-view'
 
@@ -218,5 +218,27 @@ describe('testedAgo', () => {
     expect(testedAgo('2026-11-22T11:45:00.000Z', now)).toBe('Tested 15m ago')
     expect(testedAgo('2026-11-22T09:00:00.000Z', now)).toBe('Tested 3h ago')
     expect(testedAgo('2026-11-19T12:00:00.000Z', now)).toBe('Tested 3d ago')
+  })
+})
+
+describe('topicFill', () => {
+  it('uses semantic muted, warning, and success tokens instead of app accent', () => {
+    const untested = topicFill(makeTopic('untested', { score: 0 }))
+    expect(untested.unexplored).toBe(true)
+    expect(untested.color).toContain('var(--muted-foreground)')
+    expect(untested.color).not.toContain('var(--app-accent)')
+
+    const limited = topicFill(makeTopic('limited', { score: 50 }))
+    expect(limited.unexplored).toBe(false)
+    expect(limited.color).toContain('var(--warning)')
+    expect(limited.arcColor).toBe('var(--warning)')
+
+    const proficient = topicFill(makeTopic('proficient', { score: 100 }))
+    expect(proficient.unexplored).toBe(false)
+    expect(proficient.color).toContain('var(--success)')
+    expect(proficient.arcColor).toBe('var(--success)')
+
+    const partialParent = topicFill(makeTopic('parent', { subtopics: ['a', 'b'], score: null, breadth: 50, depth: 100 }))
+    expect(partialParent.color).toContain('var(--warning)')
   })
 })

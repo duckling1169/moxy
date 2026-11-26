@@ -23,7 +23,7 @@ export function quotaBarClass(limit: Limit, offline: boolean): string {
   const pct = remainingPercent(limit) ?? 0
   if (pct <= 10) return 'bg-destructive'
   if (pct <= 25) return 'bg-warning'
-  return 'bg-primary'
+  return 'bg-success'
 }
 
 export function limitLabel(name: string): string {

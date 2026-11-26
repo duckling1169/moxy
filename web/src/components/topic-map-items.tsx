@@ -38,7 +38,7 @@ export function MapTopic({
   onHover: (id: string | null) => void
   onSelect: (id: string) => void
 }) {
-  const { color, unexplored, value } = topicFill(item.topic)
+  const { color, stroke, arcColor, unexplored, value } = topicFill(item.topic)
   const radius = renderRadius(item, scale)
   const hitRadius = topicHitRadius(item, allTopics, scale)
   const breadth = item.topic.breadth ?? 0
@@ -72,7 +72,7 @@ export function MapTopic({
           data-breadth-arc
           r={radius + 2.5 / scale}
           fill="none"
-          stroke="var(--app-accent)"
+          stroke={arcColor}
           strokeOpacity={0.85}
           strokeWidth={1.4 / scale}
           strokeLinecap="round"
@@ -86,7 +86,7 @@ export function MapTopic({
         r={radius}
         fill={color}
         fillOpacity={unexplored ? 0.8 : 1}
-        stroke={selected ? 'var(--app-accent)' : 'var(--topic-outline)'}
+        stroke={selected ? 'var(--app-accent)' : stroke}
         strokeWidth={(selected ? 1.75 : 0.9) / scale}
         className="group-focus-visible:stroke-ring"
       />
