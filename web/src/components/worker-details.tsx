@@ -99,12 +99,13 @@ function WorkerDetailsBody({
         </div>
       </DetailsHead>
       {worker.repo && (
-        <div className="border-b px-4 py-2">
+        <div className="border-b px-4 py-2 max-md:py-1.5">
           <Segmented
             label="Worker detail"
             options={['turns', 'changes'] as const}
             value={activeTab}
             onChange={onTabChange}
+            itemClassName="max-md:min-h-11 max-md:px-3"
             names={{
               turns: `Turns (${turns.length})`,
               changes: changedCount !== null ? `Changes (${changedCount})` : 'Changes',
@@ -173,7 +174,7 @@ function TurnView({
             <Button
               variant="text"
               size="inline"
-              className="gap-0.5 text-2xs"
+              className="relative gap-0.5 text-2xs max-md:-mt-0.5 max-md:-mb-2.5 max-md:min-h-11 max-md:px-1"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >

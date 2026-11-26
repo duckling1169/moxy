@@ -37,7 +37,10 @@ export function PanelHeader({
           <Button
             variant="icon"
             size="icon"
-            className={cn('-ml-1.5 size-7 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-4', backMobileOnly && 'md:hidden')}
+            className={cn(
+              '-ml-1.5 size-7 shrink-0 justify-center p-0 max-md:-my-1 max-md:-ml-2.5 max-md:size-11 [&_svg]:size-4',
+              backMobileOnly && 'md:hidden',
+            )}
             aria-label={backLabel}
             title={backLabel}
             onClick={onBack}

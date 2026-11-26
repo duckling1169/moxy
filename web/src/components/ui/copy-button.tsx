@@ -41,7 +41,7 @@ export function CopyButton({
     <Button
       variant="icon"
       size="icon"
-      className={cn('size-6 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-3.5', className)}
+      className={cn('size-6 shrink-0 justify-center p-0 max-md:-m-1 max-md:size-11 [&_svg]:size-3.5', className)}
       aria-label={copied ? 'Copied' : label}
       title={copied ? 'Copied' : label}
       onClick={copy}
