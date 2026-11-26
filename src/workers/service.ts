@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorktreeDiff } from '../contracts/api.js'
+import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorkerPage, WorktreeDiff } from '../contracts/api.js'
 import { isEngine, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
@@ -179,6 +179,18 @@ export class Workers {
 
   listForTask(taskId: string): Worker[] {
     return this.store.listForTask(taskId)
+  }
+
+  listForTasks(taskIds: readonly string[]): Worker[] {
+    return this.store.listForTasks(taskIds)
+  }
+
+  countStandalone(): number {
+    return this.store.countStandalone()
+  }
+
+  listStandalonePage(options?: { limit?: number; before?: string }): WorkerPage {
+    return this.store.listStandalonePage(options)
   }
 
   get(id: string): Worker {

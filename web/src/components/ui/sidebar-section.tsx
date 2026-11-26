@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,7 @@ export function SidebarSection({
   defaultOpen = true,
   label,
   count,
+  onOpen,
   collapsedContent,
   children,
 }: {
@@ -20,10 +22,14 @@ export function SidebarSection({
   defaultOpen?: boolean
   label: string
   count: number
+  onOpen?: () => void
   collapsedContent?: (expand: () => void) => ReactNode
   children: ReactNode
 }) {
   const [open, setOpen] = useStoredFlag(storageKey, defaultOpen)
+  useEffect(() => {
+    if (open) onOpen?.()
+  }, [open, onOpen])
   let body: ReactNode = null
   if (open) {
     body =

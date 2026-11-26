@@ -1,4 +1,4 @@
-import type { Message, ModelChoice, OrchestratorTurn } from '../contracts/api.js'
+import type { ConversationPage, Message, ModelChoice, OrchestratorTurn } from '../contracts/api.js'
 import type { MessageAttachment } from '../contracts/attachments.js'
 import { userMessage } from './store.js'
 import type { ConversationStore, OrchestratorState } from './store.js'
@@ -12,6 +12,10 @@ export class Orchestrator {
 
   conversation(): Message[] {
     return this.store.conversation()
+  }
+
+  conversationPage(options?: { limit?: number; before?: string }): ConversationPage {
+    return this.store.conversationPage(options)
   }
 
   receiveUserMessage(text: string, id: string, attachments: MessageAttachment[] = []): { source: string; received: boolean } {

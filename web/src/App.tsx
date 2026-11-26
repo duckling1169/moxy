@@ -35,7 +35,8 @@ const ERROR_SHOWN_MS = 10_000
 const sandbox = import.meta.env.MODE === 'sandbox'
 
 export function App() {
-  const { snapshot, connection, denial, reconnect } = useLiveState()
+  const live = useLiveState()
+  const { snapshot, connection, denial, reconnect } = live
   const theme = useTheme(sandbox)
   const accent = useAccent()
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('learn:hidden', value =>
@@ -174,7 +175,14 @@ export function App() {
                 <LearnTopicList topics={snapshot.learnTopics} selectedTopicId={route.topicId ?? null} onSelectTopic={selectLearnTopic} />
               </Suspense>
             ) : (
-              <TaskList tasks={snapshot.tasks} workers={snapshot.workers} route={route} onNavigate={openRoute} />
+              <TaskList
+                snapshot={snapshot}
+                completedTasks={live.completedTasks}
+                standaloneWorkers={live.standaloneWorkers}
+                offline={offline}
+                route={route}
+                onNavigate={openRoute}
+              />
             )}
             {route.kind !== 'quota' && (
               <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
@@ -201,7 +209,7 @@ export function App() {
               shown(route.kind === 'moxy' || route.kind === 'tasks' || hasDetails, route.kind === 'moxy'),
             )}
           >
-            <Conversation entries={snapshot.conversation} offline={offline} onError={setError} />
+            <Conversation entries={snapshot.conversation} offline={offline} onError={setError} paging={live.conversation} />
             <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
           </main>
           <section

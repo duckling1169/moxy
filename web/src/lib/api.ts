@@ -1,4 +1,5 @@
 import type {
+  ConversationPage,
   EngineLimits,
   EngineModels,
   ModelChoice,
@@ -7,10 +8,12 @@ import type {
   PostedMessage,
   Snapshot,
   TaskDetail,
+  TaskPage,
   Worker,
   WorkerActivity,
   WorkerChanges,
   WorkerDetail,
+  WorkerPage,
 } from '@contracts/api'
 import type { Engine } from '@contracts/engines'
 import type { LearnChatState } from '@contracts/learn'
@@ -50,8 +53,23 @@ export type ChatTransport = {
   sendNow?: () => Promise<{ stopped: boolean }>
 }
 
+function pageUrl(base: string, params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(key, String(value))
+  }
+  const qs = query.toString()
+  return qs ? `${base}?${qs}` : base
+}
+
 export const api = {
   state: (signal?: AbortSignal) => request<Snapshot>('/api/state', { signal }),
+  conversation: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
+    request<ConversationPage>(pageUrl('/api/conversation', { limit: options.limit, before: options.before }), { signal }),
+  completedTasks: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
+    request<TaskPage>(pageUrl('/api/tasks', { status: 'completed', limit: options.limit, before: options.before }), { signal }),
+  standaloneWorkers: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
+    request<WorkerPage>(pageUrl('/api/workers', { standalone: 'true', limit: options.limit, before: options.before }), { signal }),
   pushInfo: (endpoint?: string) => request<PushStatus>(`/api/push${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),
   pushSubscribe: (subscription: PushSubscriptionJson) => post<PushStatus>('/api/push/subscribe', { subscription }),
   pushUnsubscribe: (endpoint: string) => post<PushStatus>('/api/push/unsubscribe', { endpoint }),

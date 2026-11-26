@@ -107,11 +107,44 @@ export class WorkerStore {
   }
 
   list(): Worker[] {
-    return (this.database.prepare(`${WORKER_SELECT} ORDER BY w.created_at DESC`).all() as Row[]).map(toWorker)
+    return (this.database.prepare(`${WORKER_SELECT} ORDER BY w.created_at DESC, w.id DESC`).all() as Row[]).map(toWorker)
   }
 
   listForTask(taskId: string): Worker[] {
     return (this.database.prepare(`${WORKER_SELECT} WHERE w.task_id = ? ORDER BY w.created_at`).all(taskId) as Row[]).map(toWorker)
+  }
+
+  listForTasks(taskIds: readonly string[]): Worker[] {
+    if (taskIds.length === 0) return []
+    const placeholders = taskIds.map(() => '?').join(', ')
+    return (
+      this.database
+        .prepare(`${WORKER_SELECT} WHERE w.task_id IN (${placeholders}) ORDER BY w.created_at DESC, w.id DESC`)
+        .all(...taskIds) as Row[]
+    ).map(toWorker)
+  }
+
+  countStandalone(): number {
+    return Number(this.database.prepare('SELECT COUNT(*) AS total FROM workers WHERE task_id IS NULL').get()?.total ?? 0)
+  }
+
+  listStandalonePage(options: { limit?: number; before?: string } = {}): { workers: Worker[]; cursor: string | null } {
+    const limit = Math.max(1, Math.min(options.limit ?? 20, 100))
+    const sep = options.before ? options.before.indexOf('|') : -1
+    if (options.before && (sep <= 0 || sep === options.before.length - 1)) throw new Error('invalid worker cursor')
+    const rows = (
+      options.before
+        ? this.database
+            .prepare(
+              `${WORKER_SELECT} WHERE w.task_id IS NULL AND (w.created_at, w.id) < (?, ?) ORDER BY w.created_at DESC, w.id DESC LIMIT ?`,
+            )
+            .all(options.before.slice(0, sep), options.before.slice(sep + 1), limit + 1)
+        : this.database.prepare(`${WORKER_SELECT} WHERE w.task_id IS NULL ORDER BY w.created_at DESC, w.id DESC LIMIT ?`).all(limit + 1)
+    ) as Row[]
+    const hasMore = rows.length > limit
+    const selected = (hasMore ? rows.slice(0, limit) : rows).map(toWorker)
+    const oldest = hasMore ? selected.at(-1) : undefined
+    return { workers: selected, cursor: oldest ? `${oldest.createdAt}|${oldest.id}` : null }
   }
 
   turns(workerId: string): Turn[] {

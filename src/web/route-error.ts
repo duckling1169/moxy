@@ -12,6 +12,7 @@ const BAD_REQUEST_PATTERNS: readonly RegExp[] = [
   /^learn turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/,
   /^A turn is already in progress for this chat; wait for it or stop it first\.$/,
   /^worker [\w-]+ is still (?:finishing its last turn|working; wait for it or stop it first)$/,
+  /^invalid (?:conversation|task|worker) cursor$/,
 ]
 
 const PUSH_ERRORS = new Set(['Invalid push subscription', 'This push subscription belongs to another login', 'Push device limit reached'])
