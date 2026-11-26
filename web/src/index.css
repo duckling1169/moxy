@@ -121,6 +121,17 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
+  .markdown-math-display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-block: 0.25rem;
+  }
+  .markdown-math-display math {
+    width: max-content;
+    margin-inline: auto;
+    font-size: var(--text-base);
+  }
   .markdown-table:last-child {
     margin-bottom: 0;
   }

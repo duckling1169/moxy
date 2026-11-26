@@ -99,12 +99,15 @@ describe('LearnService', () => {
     expect(topicRecord?.options.systemPrompt).toContain('Explain wave-particle duality')
 
     reply({ output: 'Mapped under Science.', error: null, nativeSessionId: 'native-home-1' }, 0)
-    reply({ output: 'What happens in the double-slit experiment?', error: null, nativeSessionId: 'native-q-1' }, 1)
+    const math = String.raw`What happens when \(\text{path difference} \approx \frac{\lambda}{2}\)?`
+    reply({ output: math, error: null, nativeSessionId: 'native-q-1' }, 1)
     await learn.idle()
 
     expect(ended).toHaveLength(2)
     expect(learn.chat('home').running).toBe(false)
     expect(learn.chat('topic:quantum').running).toBe(false)
+    const answer = learn.chat('topic:quantum').entries.find(entry => entry.role === 'orchestrator')
+    expect(answer?.turn.output).toBe(math)
   })
 
   it('resumes native sessions and resets with handoff context on model change or after 20 turns', async () => {

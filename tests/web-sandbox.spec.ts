@@ -71,9 +71,12 @@ test('preview assets and deep links are prefix safe with connection blocking CSP
   const assets = await page
     .locator('script[src],link[href]')
     .evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? node.getAttribute('href') ?? ''))
+  const origin = new URL(page.url()).origin
   for (const asset of assets) {
-    expect(asset).toMatch(/^\/preview\/assets\//)
-    expect((await request.get(asset)).status()).toBe(200)
+    const url = new URL(asset, origin)
+    expect(url.origin).toBe(origin)
+    expect(url.pathname).toMatch(/^\/preview\/assets\//)
+    expect((await request.get(url.href)).status()).toBe(200)
   }
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("connect-src 'none'")
   expect(

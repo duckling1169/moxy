@@ -126,6 +126,20 @@ describe('AcpAdapter', () => {
     await session.close()
   })
 
+  it('preserves LaTeX across ACP message chunks', async () => {
+    const math = String.raw`\[\frac{4}{3}\approx 1.33\]`
+    const { adapter } = adapterWith({ reply: math })
+    const session = await adapter.newSession(sessionOptions({ engine: 'codex' }))
+    const chunks: string[] = []
+    const reply = await session.prompt('Show the slope', update => {
+      if (update.kind === 'text') chunks.push(update.text)
+    })
+    await session.close()
+    expect(chunks).toHaveLength(2)
+    expect(chunks.join('')).toBe(math)
+    expect(reply.output).toBe(math)
+  })
+
   it('loads the earlier session over HTTP MCP with an appended system prompt', async () => {
     const { adapter, log } = adapterWith({ http: true, loadSession: true, systemPrompt: true, reply: 'Again.' })
     const session = await adapter.loadSession('native-7', sessionOptions({ engine: 'codex' }))

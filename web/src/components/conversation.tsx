@@ -68,6 +68,7 @@ export function Conversation({
       visible = nextVisible
     })
     observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
     return () => observer.disconnect()
   }, [])
 
