@@ -20,7 +20,7 @@ test('Learn journey: 10 Areas, starter chips, topic creation via MCP, objectives
   await expect(page).toHaveURL(/#\/learn$/)
   await expect(sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-current', 'page')
   if (testInfo.project.name === 'mobile') {
-    await expect(sectionNavigation(page).getByRole('button')).toHaveText(['Moxy', 'Tasks', 'Limits', 'Settings', 'Learn'])
+    await expect(sectionNavigation(page).getByRole('button')).toHaveText(['Tasks', 'Limits', 'Moxy', 'Learn', 'Settings'])
     await expect(page.getByRole('banner').getByRole('button', { name: 'Learn', exact: true })).toHaveCount(0)
   }
 
