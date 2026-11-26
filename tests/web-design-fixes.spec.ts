@@ -18,7 +18,7 @@ test('composer keeps its pill on one line and uses panel corners for multiline d
   await expect.poll(radius).toBe(25)
 })
 
-test('main and worker composers share textarea parity, mobile font size, and keep Stop visible while drafting', async ({ page }) => {
+test('main and worker composers share textarea parity and switch Stop to Send while drafting', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('status').filter({ has: page.getByText(/^Moxy is working · /) })).toHaveCount(0, { timeout: 20_000 })
 
@@ -29,13 +29,10 @@ test('main and worker composers share textarea parity, mobile font size, and kee
   await expect(stopButton).toBeVisible()
 
   await mainBox.fill('Drafting while running')
-  await expect(stopButton).toBeVisible()
+  await expect(stopButton).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Queue message', exact: true })).toBeVisible()
-  const stopBg = await stopButton.evaluate(element => getComputedStyle(element).backgroundColor)
-  const queueBg = await page
-    .getByRole('button', { name: 'Queue message', exact: true })
-    .evaluate(element => getComputedStyle(element).backgroundColor)
-  expect(stopBg).not.toBe(queueBg)
+  await mainBox.fill('')
+  await expect(stopButton).toBeVisible()
   await stopButton.click()
   await expect(page.getByRole('status').filter({ has: page.getByText(/^Moxy is working · /) })).toHaveCount(0)
 

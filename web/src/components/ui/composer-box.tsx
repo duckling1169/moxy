@@ -107,7 +107,7 @@ export function ComposerBox({
             }}
           />
           <div className="flex shrink-0 items-center gap-1 pr-1 pb-1 max-md:pb-0.5">
-            {running && onStop && (
+            {!showSend && onStop && (
               <Button
                 variant="ghost"
                 size="icon"
