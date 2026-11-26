@@ -271,11 +271,11 @@ function ObjectiveStateMark({ state }: { state: LearnObjectiveState }) {
         {state === 'untested' && <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" />}
         {state === 'limited' && (
           <>
-            <circle cx="8" cy="8" r="6" fill="none" stroke="var(--app-accent)" strokeWidth="1.5" />
-            <path d="M 8 2 A 6 6 0 0 0 8 14 Z" fill="var(--app-accent)" />
+            <circle cx="8" cy="8" r="6" fill="none" className="stroke-primary" strokeWidth="1.5" />
+            <path d="M 8 2 A 6 6 0 0 0 8 14 Z" className="fill-primary" />
           </>
         )}
-        {state === 'proficient' && <circle cx="8" cy="8" r="6" fill="var(--app-accent)" />}
+        {state === 'proficient' && <circle cx="8" cy="8" r="6" className="fill-primary" />}
       </svg>
       <span className="sr-only">{label}</span>
     </span>
