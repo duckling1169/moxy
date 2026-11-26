@@ -72,7 +72,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
       size="xs"
       aria-pressed={active}
       className={cn(
-        'rounded-full px-2.5 text-xs max-md:min-h-8',
+        'shrink-0 rounded-full px-2 text-xs max-md:min-h-8 max-md:px-1.5',
         active ? 'bg-accent text-primary hover:text-primary' : 'text-muted-foreground hover:text-foreground',
       )}
       onClick={onClick}
@@ -108,7 +108,11 @@ export function TopicList({
   const matched = filterAndSortTopics(topics, { query, statuses, kind, sort, direction })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="group" aria-label="Filter topics" className="flex shrink-0 flex-wrap items-center gap-1 border-b px-3 py-1">
+      <div
+        role="group"
+        aria-label="Filter topics"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b px-3 py-1 max-md:gap-0.5 max-md:px-2"
+      >
         {TOPIC_STATUS_OPTIONS.map(option => (
           <FilterChip
             key={option.value}

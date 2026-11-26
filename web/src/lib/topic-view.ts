@@ -104,14 +104,22 @@ function candidatesFor(item: SettledTopic, scale: number): LabelPlacement[] {
   ]
 }
 
+function overflowPenalty(box: Rect, viewport?: Rect): number {
+  if (!viewport) return 0
+  const left = Math.max(0, viewport.left - box.left)
+  const right = Math.max(0, box.right - viewport.right)
+  const top = Math.max(0, viewport.top - box.top)
+  const bottom = Math.max(0, box.bottom - viewport.bottom)
+  return (left + right + top + bottom) * 40
+}
+
 function candidatePenalty(
   candidate: { id: string; box: Rect },
-  placed: readonly Rect[],
-  topicBoxes: readonly { id: string; rect: Rect }[],
+  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[]; viewport?: Rect },
 ): number {
-  let score = 0
-  for (const other of placed) score += overlapArea(candidate.box, other) * 100
-  for (const entry of topicBoxes) {
+  let score = overflowPenalty(candidate.box, state.viewport)
+  for (const other of state.placed) score += overlapArea(candidate.box, other) * 100
+  for (const entry of state.topicBoxes) {
     if (entry.id !== candidate.id) score += overlapArea(candidate.box, entry.rect) * 8
   }
   return score
@@ -120,13 +128,13 @@ function candidatePenalty(
 function pickPlacement(
   item: SettledTopic,
   scale: number,
-  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[] },
+  state: { placed: readonly Rect[]; topicBoxes: readonly { id: string; rect: Rect }[]; viewport?: Rect },
 ): LabelPlacement | undefined {
   const candidates = candidatesFor(item, scale)
   let best = candidates[0]
   let bestPenalty = Infinity
   for (const candidate of candidates) {
-    const penalty = candidatePenalty({ id: item.id, box: candidate.box }, state.placed, state.topicBoxes)
+    const penalty = candidatePenalty({ id: item.id, box: candidate.box }, state)
     if (penalty >= bestPenalty) continue
     bestPenalty = penalty
     best = candidate
@@ -138,9 +146,9 @@ function pickPlacement(
 export function placeTopicLabels(
   topics: readonly SettledTopic[],
   visibleIds: ReadonlySet<string>,
-  options: { scale: number; avoid?: readonly Rect[] },
+  options: { scale: number; avoid?: readonly Rect[]; viewport?: Rect },
 ): Map<string, LabelPlacement> {
-  const { scale, avoid = [] } = options
+  const { scale, avoid = [], viewport } = options
   const topicBoxes = topics.map(item => {
     const cx = item.x * scale
     const cy = item.y * scale
@@ -153,7 +161,7 @@ export function placeTopicLabels(
   const placed: Rect[] = [...avoid]
   const result = new Map<string, LabelPlacement>()
   for (const item of ordered) {
-    const best = pickPlacement(item, scale, { placed, topicBoxes })
+    const best = pickPlacement(item, scale, { placed, topicBoxes, viewport })
     if (!best) continue
     placed.push(best.box)
     result.set(item.id, best)
