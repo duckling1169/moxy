@@ -90,7 +90,7 @@ function WorkerDetailsBody({
             <Button
               variant="link"
               size="inline"
-              className="shrink-0 max-md:hidden"
+              className="shrink-0 max-md:-my-1 max-md:py-1"
               onClick={() => props.onNavigate({ kind: 'task', id: worker.taskId as string })}
             >
               Open task
