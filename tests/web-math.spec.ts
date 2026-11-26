@@ -1,8 +1,28 @@
 import { expect, test } from '@playwright/test'
+import type { Locator, Page, Response } from '@playwright/test'
 
 import type { LearnChatState } from '../src/contracts/learn.js'
 
+function observeMathAssets(page: Page) {
+  const assets: Response[] = []
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname
+    if (/\/(?:KaTeX_(?:Main|Math)-[^/]+\.woff2|markdown-content-[^/]+\.css)$/.test(path)) assets.push(response)
+  })
+  return async (katex: Locator, prefix: string) => {
+    await expect(katex).toHaveCSS('font-family', /KaTeX_Main/)
+    await expect
+      .poll(() => page.evaluate(() => [...document.fonts].some(font => font.family === 'KaTeX_Main' && font.status === 'loaded')))
+      .toBe(true)
+    for (const name of ['markdown-content-', 'KaTeX_Main-Regular-', 'KaTeX_Math-Italic-']) {
+      const asset = assets.find(response => new URL(response.url()).pathname.startsWith(`${prefix}${name}`))
+      expect(asset?.ok(), name).toBe(true)
+    }
+  }
+}
+
 test('Learn renders saved equations and keeps long display math inside the message', async ({ page }, testInfo) => {
+  const checkAssets = observeMathAssets(page)
   const width = testInfo.project.name === 'mobile' ? 390 : 820
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1180 })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -38,6 +58,7 @@ test('Learn renders saved equations and keeps long display math inside the messa
   await page.goto('/#/learn')
   await page.getByRole('banner').getByRole('button', { name: 'Hide map' }).click()
   const reply = page.getByRole('region', { name: 'Learn', exact: true }).getByTestId('moxy-message').last()
+  await checkAssets(reply.locator('.katex').first(), '/assets/')
   await expect(reply.locator('math mtext')).toHaveText('slope')
   const equation = reply.locator('.markdown-math-display').first()
   await expect(equation.locator('mfrac')).toHaveCount(3)
@@ -47,4 +68,11 @@ test('Learn renders saved equations and keeps long display math inside the messa
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   if (width === 820) await reply.hover()
   await page.screenshot({ path: `test-results/learn-math-${width}.png` })
+})
+
+test('Learn preview loads local KaTeX stylesheet and fonts under its CSP', async ({ page }) => {
+  const checkAssets = observeMathAssets(page)
+  await page.goto('/preview/index.html#/learn/bayes')
+  const reply = page.getByRole('region', { name: 'Learn', exact: true }).getByTestId('moxy-message').last()
+  await checkAssets(reply.locator('.katex'), '/preview/assets/')
 })

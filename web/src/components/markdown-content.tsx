@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import 'katex/dist/katex.min.css'
 import { Marked, Renderer } from 'marked'
 import type { Token, Tokens } from 'marked'
 import { lazy, Suspense, useMemo } from 'react'

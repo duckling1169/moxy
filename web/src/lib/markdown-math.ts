@@ -27,7 +27,7 @@ function displayBlock(source: string): MathToken | undefined {
 function renderMath(token: Tokens.Generic): string {
   const { raw, text, display } = token as MathToken
   try {
-    const html = katex.renderToString(text, { displayMode: display, output: 'mathml', maxSize: 20, strict: 'ignore' })
+    const html = katex.renderToString(text, { displayMode: display, output: 'htmlAndMathml', maxSize: 20, strict: 'ignore' })
     return display ? '<span class="markdown-math-display">' + html + '</span>' : html
   } catch (error) {
     if (!(error instanceof katex.ParseError)) throw error
