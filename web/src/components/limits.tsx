@@ -44,6 +44,20 @@ export function LimitsPanel({
 }) {
   const [refreshing, setRefreshing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [pageErrors, setPageErrors] = useState<Record<string, string>>({})
+  const [pageBusy, setPageBusy] = useState(false)
+  const refreshPage = async (includeClaude: boolean) => {
+    setPageBusy(true)
+    setPageErrors({})
+    for (const entry of limits.filter(item => includeClaude || item.engine !== 'claude')) {
+      try {
+        await api.refreshLimits(entry.engine)
+      } catch (failure) {
+        setPageErrors(previous => ({ ...previous, [entry.engine]: errorMessage(failure) }))
+      }
+    }
+    setPageBusy(false)
+  }
   const refresh = async (entry: EngineLimits) => {
     setRefreshing(entry.engine)
     setError(null)
@@ -57,7 +71,15 @@ export function LimitsPanel({
   }
 
   if (mode === 'page') {
-    return <LimitsPage limits={limits} offline={offline} error={error} refreshing={refreshing} onRefresh={entry => void refresh(entry)} />
+    return (
+      <LimitsPage
+        limits={limits.map(entry => ({ ...entry, error: pageErrors[entry.engine] ?? entry.error }))}
+        offline={offline}
+        error={error}
+        refreshing={pageBusy ? 'all' : null}
+        onRefresh={includeClaude => void refreshPage(includeClaude)}
+      />
+    )
   }
 
   return (

@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react'
+import { useRef } from 'react'
 
 import type { EngineLimits, Limit } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
@@ -28,8 +29,9 @@ export function LimitsPage({
   offline: boolean
   error: string | null
   refreshing: string | null
-  onRefresh: (entry: EngineLimits) => void
+  onRefresh: (includeClaude: boolean) => void
 }) {
+  const pressedAt = useRef(0)
   const hasClaude = limits.some(entry => entry.engine === 'claude')
   return (
     <section className="mx-auto flex w-full max-w-140 flex-col gap-4" aria-label="Engine limits" data-mode="page">
@@ -43,33 +45,41 @@ export function LimitsPage({
           Offline — showing last known readings.
         </Text>
       )}
+      <div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-full"
+          disabled={offline || refreshing !== null}
+          title="Hold to include Claude (uses a Haiku turn)"
+          onPointerDown={() => {
+            pressedAt.current = Date.now()
+          }}
+          onClick={() => {
+            onRefresh(pressedAt.current > 0 && Date.now() - pressedAt.current >= 500)
+            pressedAt.current = 0
+          }}
+        >
+          <RefreshCw className={cn('size-3', refreshing && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
+          {refreshing ? 'Checking…' : 'Recheck'}
+        </Button>
+      </div>
       <div className="divide-y">
         {limits.map(entry => (
-          <PageEngineCard key={entry.engine} entry={entry} offline={offline} refreshing={refreshing} onRefresh={() => onRefresh(entry)} />
+          <PageEngineCard key={entry.engine} entry={entry} offline={offline} />
         ))}
       </div>
       {hasClaude && (
         <Text as="p" size="xs" tone="faint">
-          Claude is checked only when you press Recheck (uses one small Haiku turn).
+          Hold to include Claude (uses a Haiku turn).
         </Text>
       )}
     </section>
   )
 }
 
-function PageEngineCard({
-  entry,
-  offline,
-  refreshing,
-  onRefresh,
-}: {
-  entry: EngineLimits
-  offline: boolean
-  refreshing: string | null
-  onRefresh: () => void
-}) {
+function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: boolean }) {
   const name = engineName(entry.engine)
-  const busy = entry.busy || refreshing === entry.engine
   const items = orderedLimits(entry.limits)
 
   return (
@@ -91,18 +101,6 @@ function PageEngineCard({
             )}
           </Text>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={offline || entry.busy || refreshing !== null}
-          onClick={onRefresh}
-          aria-label={`Recheck ${name} limits`}
-          title={entry.engine === 'claude' ? 'Uses one small Haiku turn' : `Recheck ${name} limits`}
-        >
-          <RefreshCw className={cn('size-3', busy && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
-          {busy ? 'Checking…' : 'Recheck'}
-        </Button>
       </div>
       {entry.error && (
         <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">

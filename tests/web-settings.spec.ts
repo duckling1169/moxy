@@ -115,25 +115,45 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
   await expect(claudeCard.getByText(/Resets /).first()).toBeVisible()
   await expect(claudeCard.getByText('Stale', { exact: true }).first()).toBeVisible()
   await expect(claudeCard.getByRole('meter').first()).toBeVisible()
-  const recheck = claudeCard.getByRole('button', { name: 'Recheck Claude limits' })
+  const recheck = panel.getByRole('button', { name: 'Recheck', exact: true })
   const recheckBox = await recheck.boundingBox()
   if (!recheckBox) throw new Error('Expected Recheck button bounding box')
   if (isMobile(page)) expect(recheckBox.height).toBeGreaterThanOrEqual(36)
-  await recheck.click()
+  await recheck.click({ delay: 600 })
   await expect(claudeCard.getByLabel('5h limit remaining')).toContainText('58%')
   const agyCard = panel.getByRole('article', { name: 'Antigravity limits' })
   await expect(agyCard.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
-  await expect(panel.getByText(/one small Haiku turn/)).toBeVisible()
+  await expect(panel.getByText(/Hold to include Claude/)).toBeVisible()
   expect(await limitsPage.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
   await page.screenshot({ path: `test-results/flat-limits-${isMobile(page) ? 'mobile' : 'desktop'}.png` })
+})
+
+test('recheck tap skips Claude and hold includes it', async ({ page }) => {
+  const engines: string[] = []
+  await page.route('**/api/limits/*/refresh', async route => {
+    engines.push(new URL(route.request().url()).pathname.split('/')[3] ?? '')
+    await route.fulfill({ json: [] })
+  })
+  await page.goto('/#/quota')
+  const button = page
+    .getByRole('region', { name: 'Engine limits' })
+    .filter({ visible: true })
+    .getByRole('button', { name: 'Recheck', exact: true })
+  await button.click()
+  await expect.poll(() => engines.length).toBe(2)
+  expect(engines.sort()).toEqual(['agy', 'codex'])
+  engines.length = 0
+  await button.click({ delay: 600 })
+  await expect.poll(() => engines.length).toBe(3)
+  expect(engines.sort()).toEqual(['agy', 'claude', 'codex'])
 })
 
 test('limits color-code low quota, retain readings offline, and show refresh errors once', async ({ page }) => {
   await page.route('**/api/limits/*/refresh', route => route.fulfill({ status: 500, json: { error: 'Simulated refresh failure' } }))
   await page.goto('/#/quota')
   const panel = page.getByRole('region', { name: 'Engine limits' }).filter({ visible: true })
-  await panel.getByRole('button', { name: 'Recheck Codex limits' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh failure' })).toHaveCount(1)
+  await panel.getByRole('button', { name: 'Recheck', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh failure' })).toHaveCount(2)
 
   const now = new Date().toISOString()
   const snapshot = (await (await page.request.get('/api/state')).json()) as Snapshot
