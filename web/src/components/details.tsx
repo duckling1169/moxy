@@ -195,7 +195,7 @@ function WorkerSummary({ worker, onOpen }: { worker: Worker; onOpen: () => void 
 
 function Delivery({ task }: { task: Task }) {
   return (
-    <div className={cn(stack, 'rounded-md border bg-background px-3 py-2.5')}>
+    <div className={cn(stack, '-mx-2.5 rounded-md bg-background p-2.5 inset-ring inset-ring-border')}>
       <SectionTitle as="h3">How to try it</SectionTitle>
       <Markdown text={task.howToTry ?? ''} />
       {(task.revision || task.supersededBy) && (
