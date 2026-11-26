@@ -94,7 +94,36 @@ export class TaskStore {
   }
 
   list(): Task[] {
-    return (this.database.prepare('SELECT * FROM tasks ORDER BY updated_at DESC').all() as Row[]).map(toTask)
+    return (this.database.prepare('SELECT * FROM tasks ORDER BY updated_at DESC, id DESC').all() as Row[]).map(toTask)
+  }
+
+  listOpen(): Task[] {
+    return (this.database.prepare(`SELECT * FROM tasks WHERE status = 'in_progress' ORDER BY updated_at DESC, id DESC`).all() as Row[]).map(
+      toTask,
+    )
+  }
+
+  countCompleted(): number {
+    return Number(this.database.prepare(`SELECT COUNT(*) AS total FROM tasks WHERE status = 'completed'`).get()?.total ?? 0)
+  }
+
+  listCompletedPage(options: { limit?: number; before?: string } = {}): { tasks: Task[]; cursor: string | null } {
+    const limit = Math.max(1, Math.min(options.limit ?? 20, 100))
+    const parsed = options.before ? parseKeyCursor(options.before) : null
+    if (options.before && !parsed) throw new Error('invalid task cursor')
+    const rows = (
+      parsed
+        ? this.database
+            .prepare(
+              `SELECT * FROM tasks WHERE status = 'completed' AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?`,
+            )
+            .all(parsed.at, parsed.id, limit + 1)
+        : this.database.prepare(`SELECT * FROM tasks WHERE status = 'completed' ORDER BY updated_at DESC, id DESC LIMIT ?`).all(limit + 1)
+    ) as Row[]
+    const hasMore = rows.length > limit
+    const selected = (hasMore ? rows.slice(0, limit) : rows).map(toTask)
+    const oldest = hasMore ? selected.at(-1) : undefined
+    return { tasks: selected, cursor: oldest ? `${oldest.updatedAt}|${oldest.id}` : null }
   }
 
   startMerge(merge: Pick<Merge, 'taskId' | 'workerId' | 'repoRoot' | 'branch'>): number {
@@ -133,6 +162,12 @@ export class TaskStore {
   private changed(run: { changes: number | bigint }, id: string): void {
     if (Number(run.changes) === 0) throw new Error(`unknown task ${id}`)
   }
+}
+
+function parseKeyCursor(cursor: string): { at: string; id: string } | null {
+  const sep = cursor.indexOf('|')
+  if (sep <= 0 || sep === cursor.length - 1) return null
+  return { at: cursor.slice(0, sep), id: cursor.slice(sep + 1) }
 }
 
 function toTask(row: Row): Task {

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { z } from 'zod'
 
-import type { PostedMessage, Snapshot } from '../contracts/api.js'
+import type { PostedMessage } from '../contracts/api.js'
 import { isEngine } from '../contracts/engines.js'
 import { MoxySettingsBody } from '../contracts/settings.js'
 import { LIMIT_ENGINES } from '../engines/limits/readers.js'
@@ -23,6 +23,7 @@ import type { Identity } from './identity.js'
 import { identify, writeCheck } from './identity.js'
 import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './learn-routes.js'
 import { routeError } from './route-error.js'
+import { parsePageParams, StateSync } from './state-sync.js'
 import { serveStatic } from './static.js'
 import { UPLOAD_TYPE, Uploads } from './uploads.js'
 
@@ -38,8 +39,11 @@ type ChangeFeed = {
 export type WebServerOptions = {
   orchestrator: Orchestrator
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
-  tasks: Pick<Tasks, 'list' | 'get'>
-  workers: Pick<Workers, 'list' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'>
+  tasks: Pick<Tasks, 'list' | 'listOpen' | 'countCompleted' | 'listCompletedPage' | 'get'>
+  workers: Pick<
+    Workers,
+    'list' | 'listForTasks' | 'countStandalone' | 'listStandalonePage' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'
+  >
   learn: LearnService
   changes: ChangeFeed
   allowedLogins: readonly string[]
@@ -74,40 +78,40 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   }
   await uploads.initialize(referenced)
   const checkWrite = writeCheck()
-  let revision = changes.revision
-
-  const snapshot = (login: string): Snapshot => {
-    const state = orchestrator.state()
-    return {
-      revision,
-      login,
-      host: options.host,
-      orchestrator: { engine: state.engine, model: state.model, effort: state.effort },
-      settings: settings.current(),
-      limits: limits.snapshot(),
-      conversation: orchestrator.conversation(),
-      tasks: tasks.list(),
-      workers: workers.list(),
-      learnTopics: learn.listTopics(),
-      learnHomeRunning: learn.homeRunning(),
-    }
-  }
+  const sync = new StateSync({
+    host: options.host,
+    orchestrator,
+    tasks,
+    workers,
+    learn,
+    limits,
+    settings,
+    initialRevision: changes.revision,
+  })
 
   let pending: NodeJS.Timeout | null = null
-  const publish = () => {
-    revision++
-    if (pending || streams.size === 0) return
-    pending = setTimeout(() => {
+  const flushAndBroadcast = () => {
+    if (pending) {
+      clearTimeout(pending)
       pending = null
-      for (const [res, login] of streams) res.write(`event: state\ndata: ${JSON.stringify(snapshot(login))}\n\n`)
-    }, SNAPSHOT_DELAY_MS)
+    }
+    const delta = sync.flush()
+    if (!delta || streams.size === 0) return
+    const payload = `event: delta\ndata: ${JSON.stringify(delta)}\n\n`
+    for (const res of streams.keys()) res.write(payload)
+  }
+  const publish = () => {
+    sync.markDirty()
+    if (pending || streams.size === 0) return
+    pending = setTimeout(flushAndBroadcast, SNAPSHOT_DELAY_MS)
   }
   const unsubscribe = changes.onChange(publish)
   limits.on('change', publish)
   settings.on('change', publish)
 
   const openStream = (res: ServerResponse, login: string): void => {
-    const first = JSON.stringify(snapshot(login))
+    flushAndBroadcast()
+    const first = JSON.stringify(sync.snapshot(login))
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
     res.write(`retry: 1000\n\nevent: state\ndata: ${first}\n\n`)
     const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS)
@@ -225,7 +229,22 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
         openStream(res, login)
         return
       case 'GET /api/state':
-        return snapshot(login)
+        flushAndBroadcast()
+        return sync.snapshot(login)
+      case 'GET /api/conversation':
+        return orchestrator.conversationPage(parsePageParams(req))
+      case 'GET /api/tasks': {
+        const { limit, before, searchParams } = parsePageParams(req)
+        const status = searchParams.get('status')
+        if (status === 'completed') return tasks.listCompletedPage({ limit, before })
+        if (status === null) return tasks.list()
+        throw new HttpError(400, `unsupported task status filter: ${status}`)
+      }
+      case 'GET /api/workers': {
+        const { limit, before, searchParams } = parsePageParams(req)
+        if (searchParams.get('standalone') === 'true') return workers.listStandalonePage({ limit, before })
+        return workers.list()
+      }
       case 'POST /api/shutdown':
         if (!local) throw new HttpError(403, 'Moxy can be stopped only from its own machine')
         setImmediate(options.shutdown)

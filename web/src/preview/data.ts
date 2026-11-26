@@ -36,6 +36,7 @@ export const initialSnapshot: Snapshot = {
       },
     },
   ],
+  conversationCursor: null,
   tasks: [
     {
       id: 'sample-task',
@@ -52,6 +53,7 @@ export const initialSnapshot: Snapshot = {
       updatedAt: at,
     },
   ],
+  completedTaskCount: 0,
   workers: [
     {
       id: 'sample-worker',
@@ -70,6 +72,7 @@ export const initialSnapshot: Snapshot = {
       turnStartedAt: at,
     },
   ],
+  standaloneWorkerCount: 0,
   learnTopics: initialLearnTopics,
   learnHomeRunning: false,
 }

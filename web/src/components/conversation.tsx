@@ -1,5 +1,4 @@
 import { CircleAlert } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
@@ -12,6 +11,8 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Elapsed } from '@/components/ui/elapsed'
 import { Text } from '@/components/ui/text'
 import { WorkerIcon } from '@/components/worker-icon'
+import { useConversationScroll } from '@/hooks/use-conversation-scroll'
+import type { ConversationPaging } from '@/hooks/use-conversation-scroll'
 import { api } from '@/lib/api'
 import type { ChatTransport } from '@/lib/api'
 import { reportingTo } from '@/lib/errors'
@@ -33,6 +34,7 @@ export function Conversation({
   transport = api,
   children,
   emptyMessage = 'Hi! What would you like to do?',
+  paging,
 }: {
   entries: Message[]
   offline: boolean
@@ -40,52 +42,28 @@ export function Conversation({
   transport?: Pick<ChatTransport, 'retry' | 'sendNow'>
   children?: ReactNode
   emptyMessage?: string | null
+  paging?: ConversationPaging
 }) {
-  const stream = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-  const measuredSize = useRef({ width: 0, height: 0 })
+  const { stream, onScroll } = useConversationScroll(entries, paging, offline)
   const turns = new Map(entries.flatMap(entry => (entry.role === 'orchestrator' ? [[entry.turn.id, entry.turn] as const] : [])))
   const lastUserOfTurn = new Map<number, number>()
   for (const entry of entries)
     if (entry.role === 'user' && entry.orchestratorTurnId !== null) lastUserOfTurn.set(entry.orchestratorTurnId, entry.inboxId)
   const running = entries.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
 
-  useLayoutEffect(() => {
-    if (pinned.current && stream.current) stream.current.scrollTop = stream.current.scrollHeight
-  }, [entries])
-
-  useLayoutEffect(() => {
-    const element = stream.current
-    if (!element) return
-    let visible = false
-    const observer = new ResizeObserver(() => {
-      const nextVisible = element.clientHeight > 0 && element.clientWidth > 0
-      measuredSize.current = { width: element.clientWidth, height: element.clientHeight }
-      if (nextVisible && (!visible || pinned.current)) {
-        pinned.current = true
-        element.scrollTop = element.scrollHeight
-      }
-      visible = nextVisible
-    })
-    observer.observe(element)
-    if (element.firstElementChild) observer.observe(element.firstElementChild)
-    return () => observer.disconnect()
-  }, [])
-
   const act = reportingTo(onError)
   const sendNow = transport.sendNow
 
   return (
-    <div
-      ref={stream}
-      className="min-h-0 flex-1 overflow-auto px-7 pt-5 pb-3 max-md:px-4 max-md:pt-4 max-md:pb-2"
-      onScroll={event => {
-        const element = event.currentTarget
-        if (element.clientHeight !== measuredSize.current.height || element.clientWidth !== measuredSize.current.width) return
-        pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40
-      }}
-    >
+    <div ref={stream} className="min-h-0 flex-1 overflow-auto px-7 pt-5 pb-3 max-md:px-4 max-md:pt-4 max-md:pb-2" onScroll={onScroll}>
       <div className={cn(readingColumn, 'flex flex-col gap-5.5')} aria-live="polite">
+        {paging?.hasOlder && (
+          <div className="flex justify-center">
+            <Button variant="ghost" size="sm" disabled={offline || paging.loading} onClick={paging.loadOlder}>
+              {paging.loading ? 'Loading older messages…' : 'Load older messages'}
+            </Button>
+          </div>
+        )}
         {entries.length === 0 && emptyMessage && (
           <div className={MOXY_MESSAGE}>
             <Text as="p" tone="muted">

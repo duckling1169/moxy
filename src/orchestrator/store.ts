@@ -1,11 +1,12 @@
-import type { Message, ModelChoice, OrchestratorTurn, Recovery, Turn, Worker } from '../contracts/api.js'
+import type { ConversationPage, Message, ModelChoice, OrchestratorTurn, Recovery, Turn, Worker } from '../contracts/api.js'
 import type { MessageAttachment } from '../contracts/attachments.js'
 import type { Engine } from '../contracts/engines.js'
 import { ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
 import type { Database } from '../db/database.js'
-import { numberOrNull, textOrNull, turnFields } from '../db/rows.js'
+import { numberOrNull, textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
+import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
 
 export type OrchestratorState = ModelChoice & {
   nativeSessionId: string | null
@@ -215,6 +216,10 @@ export class ConversationStore {
     return timed.sort(([a], [b]) => a.localeCompare(b)).map(([, entry]) => entry)
   }
 
+  conversationPage(options?: { limit?: number; before?: string }): ConversationPage {
+    return queryConversationPage(this.database, options)
+  }
+
   private pendingItems(): ReceivedItem[] {
     const rows = this.database.prepare('SELECT * FROM inbox WHERE orchestrator_turn_id IS NULL ORDER BY id').all() as Row[]
     return rows.map(toItem)
@@ -252,14 +257,4 @@ function toItem(row: Row): ReceivedItem {
     orchestratorTurnId: numberOrNull(row, 'orchestrator_turn_id'),
     interruptedDeliveries: Number(row.interrupted_deliveries),
   } as ReceivedItem
-}
-
-function toTurn(row: Row): OrchestratorTurn {
-  return {
-    ...turnFields(row),
-    id: Number(row.id),
-    engine: String(row.engine) as Engine,
-    retried: row.retried_at !== null,
-    recovery: row.recovery === null || row.recovery === undefined ? null : (JSON.parse(String(row.recovery)) as Recovery),
-  }
 }

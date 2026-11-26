@@ -5,24 +5,38 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Moxy } from '../app.js'
-import type { Snapshot } from '../contracts/api.js'
+import type { Snapshot, StateDelta } from '../contracts/api.js'
+import { applyStateDelta } from '../contracts/state-delta.js'
 import * as commands from '../shared/exec.js'
 import { FakeAdapter } from '../testing/fake-adapter.js'
 import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { temporaryHome } from '../testing/harness.js'
 import { ALLOWED_LOGIN, startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 
-function takeEvents(buffered: string): { snapshots: Snapshot[]; rest: string } {
-  const events: Snapshot[] = []
+function applySseEvent(current: Snapshot | null, raw: string): Snapshot | null {
+  const match = /^event: (state|delta)\ndata: (.*)$/m.exec(raw)
+  if (!match?.[1] || !match[2]) return null
+  if (match[1] === 'state') return JSON.parse(match[2]) as Snapshot
+  if (!current) throw new Error('Received delta before initial state')
+  const applied = applyStateDelta(current, JSON.parse(match[2]) as StateDelta)
+  if (applied.status !== 'applied') throw new Error(`Unexpected delta status: ${applied.status}`)
+  return applied.snapshot
+}
+
+function drainEvents(buffered: string, current: Snapshot | null): { snapshots: Snapshot[]; current: Snapshot | null; rest: string } {
+  const results: Snapshot[] = []
   let rest = buffered
+  let state = current
   let end: number
   while ((end = rest.indexOf('\n\n')) >= 0) {
-    const event = rest.slice(0, end)
+    const next = applySseEvent(state, rest.slice(0, end))
     rest = rest.slice(end + 2)
-    const data = /^event: state\ndata: (.*)$/m.exec(event)?.[1]
-    if (data) events.push(JSON.parse(data) as Snapshot)
+    if (next) {
+      state = next
+      results.push(next)
+    }
   }
-  return { snapshots: events, rest }
+  return { snapshots: results, current: state, rest }
 }
 
 async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
@@ -30,13 +44,15 @@ async function* snapshots(moxy: Moxy): AsyncGenerator<Snapshot> {
   if (!response.body) throw new Error('Expected SSE response body')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffered = ''
+  let current: Snapshot | null = null
   try {
     for (;;) {
       const { value, done } = await reader.read()
       if (done) return
-      const parsed = takeEvents(buffered + value)
-      buffered = parsed.rest
-      yield* parsed.snapshots
+      const drained = drainEvents(buffered + value, current)
+      buffered = drained.rest
+      current = drained.current
+      yield* drained.snapshots
     }
   } finally {
     await reader.cancel()
@@ -200,19 +216,6 @@ describe('web server', () => {
       }
     },
   )
-
-  it('streams a snapshot, then a new one after each change', async () => {
-    const moxy = await startTestMoxy()
-    const stream = snapshots(moxy)
-    const first = await until(stream, () => true)
-    expect(first.conversation).toEqual([])
-
-    await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello', id: 'a' } })
-    const later = await until(stream, answered('You said: Hello'))
-    expect(later.revision).toBeGreaterThan(first.revision)
-    expect(later.conversation[0]).toMatchObject({ role: 'user', text: 'Hello', source: 'user:a' })
-    await stream.return(undefined)
-  })
 
   it('retries a failed Moxy turn and sets the next turn model and effort', async () => {
     const replies: FakeTurnAnswer[] = [

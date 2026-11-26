@@ -114,6 +114,22 @@ export type EngineModels = { engine: Engine; models: ModelOption[]; error: strin
 
 export type MoxySettings = { limitsRefreshMinutes: number }
 
+export type ConversationPage = {
+  entries: Message[]
+  cursor: string | null
+}
+
+export type TaskPage = {
+  tasks: Task[]
+  workers: Worker[]
+  cursor: string | null
+}
+
+export type WorkerPage = {
+  workers: Worker[]
+  cursor: string | null
+}
+
 export type Snapshot = {
   revision: number
   login: string
@@ -122,10 +138,32 @@ export type Snapshot = {
   settings: MoxySettings
   limits: EngineLimits[]
   conversation: Message[]
+  conversationCursor: string | null
   tasks: Task[]
+  completedTaskCount: number
   workers: Worker[]
+  standaloneWorkerCount: number
   learnTopics: LearnTopic[]
   learnHomeRunning: boolean
+}
+
+export type StateDelta = {
+  prevRevision: number
+  revision: number
+  orchestrator?: ModelChoice
+  settings?: MoxySettings
+  limits?: EngineLimits[]
+  messages?: Message[]
+  removedMessages?: string[]
+  tasks?: Task[]
+  removedTasks?: string[]
+  completedTaskCount?: number
+  workers?: Worker[]
+  removedWorkers?: string[]
+  standaloneWorkerCount?: number
+  learnTopics?: LearnTopic[]
+  removedLearnTopics?: string[]
+  learnHomeRunning?: boolean
 }
 
 export type TaskDetail = { task: Task; workers: Worker[]; merges: Merge[] }

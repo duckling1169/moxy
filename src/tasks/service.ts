@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import type { Merge, Task, TaskDetail, TaskStatus, Worker } from '../contracts/api.js'
+import type { Merge, Task, TaskDetail, TaskPage, TaskStatus, Worker } from '../contracts/api.js'
 import { samePath } from '../repos/folders.js'
 import type { Merger } from '../repos/merge.js'
 import type { Worktrees } from '../repos/worktrees.js'
@@ -79,6 +79,20 @@ export class Tasks {
 
   list(): Task[] {
     return this.store.list()
+  }
+
+  listOpen(): Task[] {
+    return this.store.listOpen()
+  }
+
+  countCompleted(): number {
+    return this.store.countCompleted()
+  }
+
+  listCompletedPage(options?: { limit?: number; before?: string }): TaskPage {
+    const { tasks, cursor } = this.store.listCompletedPage(options)
+    const workers = this.options.workers.listForTasks(tasks.map(task => task.id))
+    return { tasks, workers, cursor }
   }
 
   async startWorker(taskId: string, input: TaskWorkerInput): Promise<Worker> {
