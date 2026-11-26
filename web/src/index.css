@@ -217,9 +217,8 @@
   }
   #app {
     position: fixed;
-    top: var(--app-top, 0px);
-    width: 100%;
-    height: var(--app-height, 100dvh);
+    inset: var(--app-top, 0px) 0 0;
+    height: var(--app-height, auto);
     padding-top: var(--app-safe-top);
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
     overflow: hidden;
