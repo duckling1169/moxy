@@ -1,7 +1,7 @@
 import type { LearnTopic } from '@contracts/learn'
 import type { SettledTopic } from './topic-layout'
 
-export type RawLink = { source: string; target: string; related: boolean }
+type RawLink = { source: string; target: string; related: boolean }
 export type SavedPositions = ReadonlyMap<string, { x: number; y: number }>
 
 export function buildRawLinks(topics: readonly LearnTopic[], topicIds: ReadonlySet<string>): RawLink[] {

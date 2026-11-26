@@ -21,6 +21,15 @@ export function zoomControlsBox(size: { width: number; height: number }, transla
   }
 }
 
+export function mapViewportBox(size: { width: number; height: number }, translate: { x: number; y: number }): Rect {
+  return {
+    left: -size.width / 2 + 6 - translate.x,
+    right: size.width / 2 - 6 - translate.x,
+    top: -size.height / 2 + 6 - translate.y,
+    bottom: size.height / 2 - 6 - translate.y,
+  }
+}
+
 export function fitMapView(bounds: MapBounds, size: { width: number; height: number }): { fit: number; offsetX: number; offsetY: number } {
   const usableWidth = Math.max(40, size.width - MAP_SAFE_INSETS.left - MAP_SAFE_INSETS.right)
   const usableHeight = Math.max(40, size.height - MAP_SAFE_INSETS.top - MAP_SAFE_INSETS.bottom)

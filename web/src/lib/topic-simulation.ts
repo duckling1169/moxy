@@ -7,8 +7,8 @@ import { estimatedLabelWidth } from './topic-layout'
 import { buildRawLinks, seedHierarchicalPositions } from './topic-seed'
 import type { SavedPositions } from './topic-seed'
 
-export type TopicLink = SimulationLinkDatum<SettledTopic> & { related: boolean }
-export type SettledLink = { source: SettledTopic; target: SettledTopic; related: boolean }
+type TopicLink = SimulationLinkDatum<SettledTopic> & { related: boolean }
+type SettledLink = { source: SettledTopic; target: SettledTopic; related: boolean }
 
 export type TopicMapData = {
   topics: SettledTopic[]

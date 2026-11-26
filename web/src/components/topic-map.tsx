@@ -8,7 +8,7 @@ import { PanelToggle } from '@/components/ui/panel-toggle'
 import { connectedIds, linkOpacity } from '@/lib/topic-layout'
 import type { SettledTopic } from '@/lib/topic-layout'
 import { createTopicSimulation } from '@/lib/topic-simulation'
-import { fitMapView, placeTopicLabels, zoomControlsBox } from '@/lib/topic-view'
+import { fitMapView, mapViewportBox, placeTopicLabels, zoomControlsBox } from '@/lib/topic-view'
 
 type View = { x: number; y: number; scale: number }
 type Point = {
@@ -172,17 +172,11 @@ export function TopicMap({
       )
       .map(item => item.id),
   )
-  const translateX = offsetX + view.x
-  const translateY = offsetY + view.y
+  const translate = { x: offsetX + view.x, y: offsetY + view.y }
   const labels = placeTopicLabels(map.topics, visibleLabelIds, {
     scale,
-    avoid: [zoomControlsBox(size, { x: translateX, y: translateY })],
-    viewport: {
-      left: -size.width / 2 + 6 - translateX,
-      right: size.width / 2 - 6 - translateX,
-      top: -size.height / 2 + 6 - translateY,
-      bottom: size.height / 2 - 6 - translateY,
-    },
+    avoid: [zoomControlsBox(size, translate)],
+    viewport: mapViewportBox(size, translate),
   })
 
   return (
