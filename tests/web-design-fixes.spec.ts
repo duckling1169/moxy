@@ -3,6 +3,21 @@ import { expect, test } from '@playwright/test'
 import type { WorkerActivity, WorkerChanges, WorkerDetail } from '../src/contracts/api.js'
 import { isMobile, showTasks } from './viewport.js'
 
+test('composer keeps its pill on one line and uses panel corners for multiline drafts', async ({ page }) => {
+  await page.goto('/')
+  const composer = page.getByTestId('message-box')
+  const input = composer.getByRole('textbox')
+  await input.fill('One line')
+  const radius = () => composer.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))
+  await expect.poll(radius).toBeGreaterThan(100)
+  await input.fill('One\nTwo\nThree\nFour')
+  await expect(composer).toHaveCSS('border-top-left-radius', '12px')
+  await input.fill('A word '.repeat(100))
+  await expect(composer).toHaveCSS('border-top-left-radius', '12px')
+  await input.fill('One line again')
+  await expect.poll(radius).toBeGreaterThan(100)
+})
+
 test('main and worker composers share textarea parity, mobile font size, and keep Stop visible while drafting', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('status').filter({ has: page.getByText(/^Moxy is working · /) })).toHaveCount(0, { timeout: 20_000 })
