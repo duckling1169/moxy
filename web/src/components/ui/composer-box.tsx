@@ -81,7 +81,7 @@ export function ComposerBox({
     <div className={className}>
       <div
         className={cn(
-          'cursor-text border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50',
+          'cursor-text border border-control-border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50',
           multiline ? 'rounded-xl' : 'rounded-full',
         )}
         data-testid={testId}

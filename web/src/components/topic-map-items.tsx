@@ -86,7 +86,7 @@ export function MapTopic({
         r={radius}
         fill={color}
         fillOpacity={unexplored ? 0.8 : 1}
-        stroke={selected ? 'var(--app-accent)' : 'color-mix(in srgb, var(--app-accent) 40%, var(--border))'}
+        stroke={selected ? 'var(--app-accent)' : 'var(--topic-outline)'}
         strokeWidth={(selected ? 1.75 : 0.9) / scale}
         className="group-focus-visible:stroke-ring"
       />
