@@ -4,12 +4,13 @@ export function followViewport(): () => void {
   const root = document.documentElement
   const update = () => {
     if (viewport.scale !== 1) return
-    root.style.setProperty('--app-height', `${viewport.height}px`)
+    const safeBottom = Number.parseFloat(getComputedStyle(root).getPropertyValue('--app-safe-bottom')) || 0
+    const bottomGap = root.clientHeight - Math.round(viewport.height + viewport.offsetTop)
+    const obscured = bottomGap > safeBottom
+    const height = bottomGap > 0 && !obscured ? root.clientHeight - viewport.offsetTop : viewport.height
+    root.style.setProperty('--app-height', `${height}px`)
     root.style.setProperty('--app-top', `${viewport.offsetTop}px`)
-    root.style.setProperty(
-      '--app-bottom-inset',
-      Math.round(viewport.height + viewport.offsetTop) < root.clientHeight ? '0px' : 'var(--app-safe-bottom)',
-    )
+    root.style.setProperty('--app-bottom-inset', obscured ? '0px' : 'var(--app-safe-bottom)')
   }
   update()
   viewport.addEventListener('resize', update)

@@ -53,6 +53,14 @@ test('phone shell follows the visible viewport without doubled safe areas', asyn
   await expect.poll(() => nav.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('34px')
   await page.evaluate(() => {
     if (!window.visualViewport) throw new Error('Missing visualViewport')
+    Object.assign(window.visualViewport, { height: 912 })
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(946)
+  await expect.poll(() => nav.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('34px')
+  await page.screenshot({ path: 'test-results/nav-safe-area-390.png' })
+  await page.evaluate(() => {
+    if (!window.visualViewport) throw new Error('Missing visualViewport')
     Object.assign(window.visualViewport, { height: 945.75 })
     window.visualViewport.dispatchEvent(new Event('resize'))
   })
