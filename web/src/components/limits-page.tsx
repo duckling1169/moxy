@@ -117,7 +117,7 @@ function PageEngineCard({
       ) : (
         !entry.error && (
           <Text as="p" size="xs" tone="faint">
-            No limit readings available yet.
+            No readings yet. Select Recheck to check this engine.
           </Text>
         )
       )}

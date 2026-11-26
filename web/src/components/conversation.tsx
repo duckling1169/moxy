@@ -188,7 +188,7 @@ function UserMessage({
             <Button
               variant="text"
               size="inline"
-              title="Stop Moxy's current turn and start a new one with this message"
+              title="Interrupt Moxy and send this message now"
               disabled={offline}
               onClick={onSendNow}
             >

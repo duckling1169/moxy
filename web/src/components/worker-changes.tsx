@@ -70,19 +70,19 @@ export function WorkerChanges({ worker, offline }: { worker: Worker; offline: bo
   return (
     <>
       <div className={meta}>
-        {data && <span>Fetched {clockTime(data.fetchedAt)}</span>}
+        {data && <span>Checked {clockTime(data.fetchedAt)}</span>}
         <Button variant="outline" size="sm" disabled={offline || loading} onClick={reload}>
           <RefreshCw className={cn('size-3', loading && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
           {loading ? 'Refreshing…' : 'Refresh'}
         </Button>
-        {running && <span>Refreshes every 15 s while it runs</span>}
+        {running && <span>Refreshes every 15 seconds while the worker runs</span>}
       </div>
       {error && (
         <Text as="div" tone="destructive" className="whitespace-pre-wrap" role="alert">
           {error}
         </Text>
       )}
-      {data && !diff && <EmptyState description="No worktree diff is available." />}
+      {data && !diff && <EmptyState description="File changes are unavailable for this worker." />}
       {diff && (
         <>
           {diff.files.length ? (
@@ -92,7 +92,7 @@ export function WorkerChanges({ worker, offline }: { worker: Worker; offline: bo
               ))}
             </div>
           ) : (
-            <EmptyState description="No changes against where it started." />
+            <EmptyState description="No file changes since this worker started." />
           )}
           {blocks.length > 0 && (
             <div className="flex flex-col gap-3">
@@ -108,7 +108,7 @@ export function WorkerChanges({ worker, offline }: { worker: Worker; offline: bo
           )}
           {diff.truncated && (
             <Text as="div" size="xs" tone="faint">
-              The diff is too long to show in full.
+              Some changes are hidden because the diff is too long.
             </Text>
           )}
         </>

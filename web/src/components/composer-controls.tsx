@@ -40,7 +40,7 @@ export function ComposerControls({
     <>
       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs">
         <Picker
-          label="Next-turn orchestrator"
+          label="Engine for Moxy's next reply"
           trigger={<EngineIcon engine={orchestrator.engine} className="size-3.5" />}
           triggerLabel={`Orchestrator: ${engineName(orchestrator.engine)}`}
           choices={ORCHESTRATOR_ENGINES.map(engine => ({ value: engine, label: engineName(engine) }))}
@@ -52,7 +52,7 @@ export function ComposerControls({
           }}
         />
         <Picker
-          label="Next-turn model"
+          label="Model for Moxy's next reply"
           trigger={<span className="max-w-40 truncate">{modelLabel}</span>}
           triggerLabel={`Next-turn model: ${modelLabel}`}
           choices={withCurrent(
@@ -64,7 +64,7 @@ export function ComposerControls({
           onChange={model => onConfigure({ engine: orchestrator.engine, model, effort: null })}
         />
         <Picker
-          label="Next-turn effort"
+          label="Effort for Moxy's next reply"
           trigger={effortLabel}
           triggerLabel={`Next-turn effort: ${orchestrator.effort ? formatEffort(orchestrator.effort) : 'Default'}`}
           choices={withCurrent(
