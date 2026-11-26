@@ -35,7 +35,7 @@ const ERROR_SHOWN_MS = 10_000
 const sandbox = import.meta.env.MODE === 'sandbox'
 
 export function App() {
-  const { snapshot, connection, denial } = useLiveState()
+  const { snapshot, connection, denial, reconnect } = useLiveState()
   const theme = useTheme(sandbox)
   const accent = useAccent()
   const [learnHidden, setLearnHidden] = useStoredState<HiddenLearnPane>('learn:hidden', value =>
@@ -82,7 +82,7 @@ export function App() {
     return () => clearTimeout(timer)
   }, [error])
 
-  if (!snapshot || denial) return <Splash connection={connection} denial={denial} />
+  if (!snapshot || denial) return <Splash connection={connection} denial={denial} onReconnect={reconnect} />
 
   const offline = connection === 'offline'
   const learning = route.kind === 'learn'
@@ -147,6 +147,7 @@ export function App() {
         {sandbox && <PreviewBanner error={error} />}
         <Header
           connection={connection}
+          onReconnect={reconnect}
           route={route}
           learnRoute={learnRoute}
           learnHidden={learnHidden}
@@ -243,7 +244,6 @@ export function App() {
           )}
         </div>
         <nav className="grid flex-none grid-cols-5 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
-          <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
           <TabButton
             on={route.kind === 'tasks' || hasDetails}
             icon={<ListTodo />}
@@ -251,13 +251,14 @@ export function App() {
             onClick={() => openRoute({ kind: 'tasks' })}
           />
           <TabButton on={route.kind === 'quota'} icon={<Gauge />} label="Limits" onClick={() => openRoute({ kind: 'quota' })} />
+          <TabButton on={route.kind === 'moxy'} icon={<MessageSquare />} label="Moxy" onClick={() => openRoute({ kind: 'moxy' })} />
+          <TabButton on={learning} icon={<BookOpen />} label="Learn" onClick={() => openRoute(learnRoute)} />
           <TabButton
             on={route.kind === 'settings'}
             icon={<SettingsIcon />}
             label="Settings"
             onClick={() => openRoute({ kind: 'settings' })}
           />
-          <TabButton on={learning} icon={<BookOpen />} label="Learn" onClick={() => openRoute(learnRoute)} />
         </nav>
       </div>
     </ModelCatalogOffline>

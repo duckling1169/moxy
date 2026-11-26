@@ -27,7 +27,9 @@
   --muted-foreground: #525252;
   --faint: #6b6b6b;
   --border: #e5e5e5;
-  --warning: #a16207;
+  --control-border: #8a8a8a;
+  --topic-outline: color-mix(in srgb, var(--app-accent) 80%, var(--control-border));
+  --warning: #854d0e;
   --destructive: #c81e24;
   --added: light-dark(#15803d, #4ade80);
   --removed: #b91c1c;
@@ -44,6 +46,8 @@
   --muted-foreground: #a3a3a3;
   --faint: #8f8f8f;
   --border: #262626;
+  --control-border: var(--border);
+  --topic-outline: color-mix(in srgb, var(--app-accent) 40%, var(--border));
   --warning: #f5a524;
   --destructive: #f2555a;
   --removed: #f87171;
@@ -74,6 +78,7 @@
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-control-border: var(--control-border);
   --color-ring: var(--app-accent);
   --color-faint: var(--faint);
   --color-warning: var(--warning);

@@ -7,9 +7,10 @@ import { DraftAttachment } from '@/components/attachments'
 import { ComposerControls } from '@/components/composer-controls'
 import { Button } from '@/components/ui/button'
 import { ComposerBox } from '@/components/ui/composer-box'
+import { EmptyState } from '@/components/ui/empty-state'
 import { api } from '@/lib/api'
 import type { ChatTransport } from '@/lib/api'
-import { reportingTo } from '@/lib/errors'
+import { errorMessage, reportingTo } from '@/lib/errors'
 import { composerGutter, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
@@ -35,9 +36,11 @@ export function Composer({
   onChange?: (value: string) => void
 }) {
   const [internalText, setInternalText] = useState('')
+  const [sendError, setSendError] = useState<string | null>(null)
   const text = value ?? internalText
   const setText = (next: string) => {
     setInternalText(next)
+    setSendError(null)
     onChange?.(next)
   }
   const [files, setFiles] = useState<{ id: number; file: File }[]>([])
@@ -65,13 +68,15 @@ export function Composer({
       onError(`${oversized.name} is too large. Each file must be ${MAX_ATTACHMENT_MB} MB or smaller.`)
       return
     }
+    setSendError(null)
     setFiles(current => [...current, ...selectedFiles.map(file => ({ file, id: nextFileId.current++ }))])
   }
 
   const submit = async () => {
     if (empty || offline || sending) return
     setSending(true)
-    await act(async () => {
+    setSendError(null)
+    try {
       const message = text.trim()
       const previous = lastSubmission.current
       const id = previous?.text === message && previous.files === files ? previous.id : crypto.randomUUID()
@@ -86,8 +91,11 @@ export function Composer({
       setText('')
       setFiles([])
       lastSubmission.current = null
-    })
-    setSending(false)
+    } catch (failure) {
+      setSendError(errorMessage(failure))
+    } finally {
+      setSending(false)
+    }
   }
 
   const attachments = (
@@ -99,7 +107,10 @@ export function Composer({
               key={id}
               file={file}
               disabled={offline || sending}
-              onRemove={() => setFiles(current => current.filter(item => item.id !== id))}
+              onRemove={() => {
+                setSendError(null)
+                setFiles(current => current.filter(item => item.id !== id))
+              }}
             />
           ))}
         </div>
@@ -119,6 +130,19 @@ export function Composer({
 
   return (
     <div className={cn(composerGutter, 'pt-1.5 pb-4 max-md:pb-2.5')}>
+      {sendError && (
+        <div role="alert" className={cn(readingColumn, 'pb-2')}>
+          <EmptyState
+            title="Couldn't send your message"
+            description={sendError}
+            action={
+              <Button variant="link" size="inline" disabled={offline || empty || sending} onClick={() => void submit()}>
+                Retry send
+              </Button>
+            }
+          />
+        </div>
+      )}
       <ComposerBox
         className={readingColumn}
         testId="message-box"

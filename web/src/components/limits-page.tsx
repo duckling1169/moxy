@@ -13,6 +13,7 @@ import {
 } from '@/components/limits-format'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { engineError } from '@/lib/engine-error'
 import { clockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -105,7 +106,7 @@ function PageEngineCard({
       </div>
       {entry.error && (
         <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
-          {entry.error}
+          {engineError(entry.engine, entry.error)}
         </Text>
       )}
       {items.length > 0 ? (
@@ -117,7 +118,7 @@ function PageEngineCard({
       ) : (
         !entry.error && (
           <Text as="p" size="xs" tone="faint">
-            No limit readings available yet.
+            No readings yet. Select Recheck to check this engine.
           </Text>
         )
       )}
@@ -159,7 +160,7 @@ function PageLimitRow({ limit, offline }: { limit: Limit; offline: boolean }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        className="h-1.5 overflow-hidden rounded-full bg-border dark:bg-muted"
       >
         <div className={cn('h-full rounded-full', quotaBarClass(limit, offline))} style={{ width: `${pct}%` }} />
       </div>

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Text } from '@/components/ui/text'
 import { useModelCatalog } from '@/hooks/use-model-catalog'
+import { engineError } from '@/lib/engine-error'
 import { formatEffort } from '@/lib/model-label'
 
 type Choice = { value: string | null; label: string }
@@ -29,6 +30,7 @@ export function ComposerControls({
   onConfigure: (choice: ModelChoice) => void
 }) {
   const catalog = useModelCatalog(orchestrator.engine)
+  const catalogError = catalog.error ?? catalog.data?.error
   const models = catalog.data?.models ?? []
   const selectedModel =
     models.find(model => model.id === orchestrator.model) ??
@@ -40,7 +42,7 @@ export function ComposerControls({
     <>
       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs">
         <Picker
-          label="Next-turn orchestrator"
+          label="Engine for Moxy's next reply"
           trigger={<EngineIcon engine={orchestrator.engine} className="size-3.5" />}
           triggerLabel={`Orchestrator: ${engineName(orchestrator.engine)}`}
           choices={ORCHESTRATOR_ENGINES.map(engine => ({ value: engine, label: engineName(engine) }))}
@@ -52,7 +54,7 @@ export function ComposerControls({
           }}
         />
         <Picker
-          label="Next-turn model"
+          label="Model for Moxy's next reply"
           trigger={<span className="max-w-40 truncate">{modelLabel}</span>}
           triggerLabel={`Next-turn model: ${modelLabel}`}
           choices={withCurrent(
@@ -64,7 +66,7 @@ export function ComposerControls({
           onChange={model => onConfigure({ engine: orchestrator.engine, model, effort: null })}
         />
         <Picker
-          label="Next-turn effort"
+          label="Effort for Moxy's next reply"
           trigger={effortLabel}
           triggerLabel={`Next-turn effort: ${orchestrator.effort ? formatEffort(orchestrator.effort) : 'Default'}`}
           choices={withCurrent(
@@ -80,11 +82,11 @@ export function ComposerControls({
           onChange={effort => onConfigure({ engine: orchestrator.engine, model: orchestrator.model, effort })}
         />
       </div>
-      {(catalog.error || catalog.data?.error) && (
-        <Text as="div" size="xs" tone="destructive">
-          Model list: {catalog.error ?? catalog.data?.error}{' '}
+      {catalogError && (
+        <Text as="div" size="xs" tone="destructive" role="alert">
+          <span>{engineError(orchestrator.engine, catalogError)}</span>{' '}
           <Button variant="link" size="inline" disabled={offline} onClick={catalog.reload}>
-            Retry
+            Retry model list
           </Button>
         </Text>
       )}
