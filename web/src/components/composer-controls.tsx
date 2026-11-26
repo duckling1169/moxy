@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Text } from '@/components/ui/text'
 import { useModelCatalog } from '@/hooks/use-model-catalog'
+import { engineError } from '@/lib/engine-error'
 import { formatEffort } from '@/lib/model-label'
 
 type Choice = { value: string | null; label: string }
@@ -29,6 +30,7 @@ export function ComposerControls({
   onConfigure: (choice: ModelChoice) => void
 }) {
   const catalog = useModelCatalog(orchestrator.engine)
+  const catalogError = catalog.error ?? catalog.data?.error
   const models = catalog.data?.models ?? []
   const selectedModel =
     models.find(model => model.id === orchestrator.model) ??
@@ -80,11 +82,11 @@ export function ComposerControls({
           onChange={effort => onConfigure({ engine: orchestrator.engine, model: orchestrator.model, effort })}
         />
       </div>
-      {(catalog.error || catalog.data?.error) && (
-        <Text as="div" size="xs" tone="destructive">
-          Model list: {catalog.error ?? catalog.data?.error}{' '}
+      {catalogError && (
+        <Text as="div" size="xs" tone="destructive" role="alert">
+          <span>{engineError(orchestrator.engine, catalogError)}</span>{' '}
           <Button variant="link" size="inline" disabled={offline} onClick={catalog.reload}>
-            Retry
+            Retry model list
           </Button>
         </Text>
       )}

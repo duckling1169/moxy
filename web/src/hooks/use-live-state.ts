@@ -8,13 +8,15 @@ export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
 const OFFLINE_AFTER_MS = 15_000
 const ACCESS_CHECK_MS = 5_000
 
-export function useLiveState(): { snapshot: Snapshot | null; connection: Connection; denial: string | null } {
+export function useLiveState() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [connection, setConnection] = useState<Connection>('connecting')
   const [denial, setDenial] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const events = new EventSource('/api/events')
-    let offline: ReturnType<typeof setTimeout> | null = null
+    const markOffline = () => setConnection('offline')
+    let offline: ReturnType<typeof setTimeout> | null = setTimeout(markOffline, OFFLINE_AFTER_MS)
     let probe: AbortController | null = null
     const clearOffline = () => {
       if (offline) clearTimeout(offline)
@@ -28,7 +30,7 @@ export function useLiveState(): { snapshot: Snapshot | null; connection: Connect
     })
     events.addEventListener('error', () => {
       setConnection(current => (current === 'offline' ? current : 'reconnecting'))
-      offline ??= setTimeout(() => setConnection('offline'), OFFLINE_AFTER_MS)
+      offline ??= setTimeout(markOffline, OFFLINE_AFTER_MS)
       if (probe) return
       const controller = new AbortController()
       probe = controller
@@ -50,6 +52,6 @@ export function useLiveState(): { snapshot: Snapshot | null; connection: Connect
       probe?.abort()
       events.close()
     }
-  }, [])
-  return { snapshot, connection, denial }
+  }, [attempt])
+  return { snapshot, connection, denial, reconnect: () => setAttempt(current => current + 1) }
 }

@@ -185,13 +185,7 @@ function UserMessage({
             Queued
           </Text>
           {onSendNow && (
-            <Button
-              variant="text"
-              size="inline"
-              title="Interrupt Moxy and send this message now"
-              disabled={offline}
-              onClick={onSendNow}
-            >
+            <Button variant="text" size="inline" title="Interrupt Moxy and send this message now" disabled={offline} onClick={onSendNow}>
               Send now
             </Button>
           )}

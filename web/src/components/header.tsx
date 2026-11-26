@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 
 export function Header({
   connection,
+  onReconnect,
   route,
   learnRoute,
   learnHidden,
@@ -23,6 +24,7 @@ export function Header({
   onToggleDetails,
 }: {
   connection: Connection
+  onReconnect: () => void
   route: Route
   learnRoute: Route
   learnHidden: HiddenLearnPane
@@ -79,6 +81,11 @@ export function Header({
           />
           {offline ? 'Offline' : 'Reconnecting…'}
         </span>
+      )}
+      {offline && (
+        <Button variant="link" size="sm" onClick={onReconnect}>
+          Reconnect
+        </Button>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <div role="group" aria-label="Layout controls" className="flex items-center gap-0.5">

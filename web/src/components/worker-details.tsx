@@ -7,17 +7,17 @@ import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { ModelLabel } from '@/components/model-label'
 import { Button } from '@/components/ui/button'
-import { ComposerBox, StopIcon } from '@/components/ui/composer-box'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Elapsed } from '@/components/ui/elapsed'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Segmented } from '@/components/ui/segmented'
 import { Text } from '@/components/ui/text'
+import { WorkerActions } from '@/components/worker-actions'
 import { WorkerChanges } from '@/components/worker-changes'
 import { WorkerIcon } from '@/components/worker-icon'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
-import { reportingTo } from '@/lib/errors'
+import { engineError } from '@/lib/engine-error'
 import { clockTime, folderName } from '@/lib/format'
 import { STATUS_LABELS } from '@/lib/status'
 import { stack, working } from '@/lib/styles'
@@ -137,7 +137,7 @@ function WorkerDetailsBody({
           <WorkerChanges worker={worker} offline={props.offline} />
         )}
       </div>
-      <WorkerActions worker={worker} offline={props.offline} onError={props.onError} />
+      <WorkerActions key={worker.id} worker={worker} lastTurn={turns.at(-1)} offline={props.offline} onError={props.onError} />
     </>
   )
 }
@@ -213,7 +213,7 @@ function TurnView({
       )}
       {turn.error && (
         <Text as="div" tone={turn.status === 'failed' ? 'destructive' : 'faint'} className="whitespace-pre-wrap">
-          {turn.error}
+          {engineError(worker.engine, turn.error)}
         </Text>
       )}
       {!turn.output && !turn.error && turn.status !== 'in_progress' && (
@@ -221,61 +221,6 @@ function TurnView({
           {STATUS_LABELS[turn.status]}
         </Text>
       )}
-    </div>
-  )
-}
-
-const ACTIONS = 'border-t px-4 py-2.5'
-
-function WorkerActions({ worker, offline, onError }: { worker: Worker; offline: boolean; onError: (message: string) => void }) {
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  const act = reportingTo(onError)
-  if (worker.status === 'in_progress') {
-    return (
-      <div className={cn(ACTIONS, 'flex items-center justify-end')}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="bg-muted text-foreground hover:bg-border [&_svg]:size-3.5"
-          disabled={offline}
-          onClick={() => void act(() => api.stopWorker(worker.id))}
-        >
-          <StopIcon />
-          Stop
-        </Button>
-      </div>
-    )
-  }
-  const send = async () => {
-    const message = text.trim()
-    if (!message || offline || sending) return
-    setSending(true)
-    await act(async () => {
-      await api.messageWorker(worker.id, message)
-      setText('')
-    })
-    setSending(false)
-  }
-  return (
-    <div className={ACTIONS}>
-      <ComposerBox
-        testId="worker-message-box"
-        value={text}
-        onChange={setText}
-        onSend={() => void send()}
-        canSend={text.trim() !== ''}
-        sending={sending}
-        disabled={offline}
-        label="Message this worker"
-        placeholder="Message this worker"
-        sendLabel="Send"
-        footer={
-          <Text as="div" size="2xs" tone="faint" className="mt-1 px-1 text-right">
-            <ModelLabel choice={worker} />
-          </Text>
-        }
-      />
     </div>
   )
 }

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
+import { engineError } from '@/lib/engine-error'
 import { errorMessage } from '@/lib/errors'
 import { clockTime, shortClockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -49,7 +50,7 @@ export function LimitsPanel({
     try {
       await api.refreshLimits(entry.engine)
     } catch (failure) {
-      setError(errorMessage(failure))
+      setError(engineError(entry.engine, errorMessage(failure)))
     } finally {
       setRefreshing(null)
     }
@@ -190,7 +191,7 @@ function CompactTable({
             {entry.error && (
               <tr>
                 <td colSpan={4} className="px-1 pt-0 pb-1.5 text-2xs text-destructive wrap-anywhere">
-                  {entry.error}
+                  {engineError(entry.engine, entry.error)}
                 </td>
               </tr>
             )}

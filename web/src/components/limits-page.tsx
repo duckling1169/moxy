@@ -13,6 +13,7 @@ import {
 } from '@/components/limits-format'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { engineError } from '@/lib/engine-error'
 import { clockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -105,7 +106,7 @@ function PageEngineCard({
       </div>
       {entry.error && (
         <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
-          {entry.error}
+          {engineError(entry.engine, entry.error)}
         </Text>
       )}
       {items.length > 0 ? (
