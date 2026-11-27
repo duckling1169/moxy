@@ -32,7 +32,7 @@ const buttonVariants = cva(
         default: '',
         failed:
           'bg-destructive/5 inset-ring inset-ring-destructive/60 hover:bg-destructive/10 dark:bg-destructive/8 dark:hover:bg-destructive/14',
-        cancelled: 'bg-faint/6 inset-ring inset-ring-faint/60 hover:bg-faint/12 dark:bg-faint/8 dark:hover:bg-faint/14',
+        cancelled: 'text-faint hover:bg-accent hover:text-foreground',
       },
     },
     defaultVariants: {

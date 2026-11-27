@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { sectionNavigation } from './viewport.js'
+import { isMobile, sectionNavigation } from './viewport.js'
 
 test('non-green accent keeps semantic score and objective colours and shares selected tint across controls', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -65,4 +65,13 @@ test('non-green accent keeps semantic score and objective colours and shares sel
   expect(activeTabBg).toBe(toggleBg)
   expect(selectedRowBg).toBe(toggleBg)
   expect(segmentedBg).not.toBe(unselectedBg)
+
+  if (!isMobile(page)) {
+    await sectionNavigation(page).getByRole('button', { name: 'Moxy', exact: true }).click()
+    const coldStart = page.getByRole('button', { name: 'Profile cold start' })
+    await expect(coldStart).toHaveCSS('box-shadow', 'none')
+    await coldStart.click()
+    await expect(coldStart).toHaveCSS('box-shadow', 'none')
+    expect(await coldStart.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(toggleBg)
+  }
 })
