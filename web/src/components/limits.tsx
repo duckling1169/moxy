@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { EngineLimits } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
 import { observation, quotaTone, remainingText, shortLimitLabel } from '@/components/limits-format'
-import { LimitsPage } from '@/components/limits-page'
+import { CLAUDE_RECHECK_HINT, LimitsPage, RecheckButton } from '@/components/limits-page'
 import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
@@ -42,72 +42,53 @@ export function LimitsPanel({
   open?: boolean
   onToggle?: () => void
 }) {
-  const [refreshing, setRefreshing] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [pageErrors, setPageErrors] = useState<Record<string, string>>({})
-  const [pageBusy, setPageBusy] = useState(false)
-  const refreshPage = async (includeClaude: boolean) => {
-    setPageBusy(true)
-    setPageErrors({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [refreshing, setRefreshing] = useState(false)
+  const busy = refreshing || limits.some(entry => entry.busy)
+  const mergedLimits = limits.map(entry => ({ ...entry, error: errors[entry.engine] ?? entry.error }))
+  const hasClaude = limits.some(entry => entry.engine === 'claude')
+
+  const refresh = async (includeClaude: boolean) => {
+    setRefreshing(true)
+    setErrors({})
     for (const entry of limits.filter(item => includeClaude || item.engine !== 'claude')) {
       try {
         await api.refreshLimits(entry.engine)
       } catch (failure) {
-        setPageErrors(previous => ({ ...previous, [entry.engine]: errorMessage(failure) }))
+        setErrors(previous => ({ ...previous, [entry.engine]: errorMessage(failure) }))
       }
     }
-    setPageBusy(false)
-  }
-  const refresh = async (entry: EngineLimits) => {
-    setRefreshing(entry.engine)
-    setError(null)
-    try {
-      await api.refreshLimits(entry.engine)
-    } catch (failure) {
-      setError(engineError(entry.engine, errorMessage(failure)))
-    } finally {
-      setRefreshing(null)
-    }
+    setRefreshing(false)
   }
 
   if (mode === 'page') {
-    return (
-      <LimitsPage
-        limits={limits.map(entry => ({ ...entry, error: pageErrors[entry.engine] ?? entry.error }))}
-        offline={offline}
-        error={error}
-        refreshing={pageBusy ? 'all' : null}
-        onRefresh={includeClaude => void refreshPage(includeClaude)}
-      />
-    )
+    return <LimitsPage limits={mergedLimits} offline={offline} busy={busy} onRefresh={includeClaude => void refresh(includeClaude)} />
   }
 
   return (
     <section className="text-xs" aria-label="Engine limits" data-mode="compact">
-      {onToggle ? (
-        <Button variant="ghost" className="w-full px-1.5 py-1" aria-expanded={open} onClick={onToggle}>
-          <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', open && 'rotate-90')} aria-hidden="true" />
-          <SectionTitle as="span">Limits</SectionTitle>
-          {!open && (
-            <Text size="2xs" tone="faint" className="ml-auto truncate tabular-nums">
-              {compactSummary(limits)}
-            </Text>
-          )}
-        </Button>
-      ) : (
-        <SectionTitle className="px-1.5 pb-1.5">Limits</SectionTitle>
-      )}
+      <div className="flex items-center gap-1">
+        {onToggle ? (
+          <Button variant="ghost" className="min-w-0 flex-1 px-1.5 py-1" aria-expanded={open} onClick={onToggle}>
+            <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', open && 'rotate-90')} aria-hidden="true" />
+            <SectionTitle as="span">Limits</SectionTitle>
+            {!open && (
+              <Text size="2xs" tone="faint" className="ml-auto truncate tabular-nums">
+                {compactSummary(limits)}
+              </Text>
+            )}
+          </Button>
+        ) : (
+          <SectionTitle className="flex-1 px-1.5 py-1">Limits</SectionTitle>
+        )}
+        {open && <RecheckButton offline={offline} busy={busy} size="xs" onRefresh={includeClaude => void refresh(includeClaude)} />}
+      </div>
       {open && (
         <>
-          {error && (
-            <Text as="div" size="xs" tone="destructive" className="px-1 pb-1 whitespace-pre-wrap" role="alert">
-              {error}
-            </Text>
-          )}
-          <CompactTable limits={limits} offline={offline} refreshing={refreshing} onRefresh={entry => void refresh(entry)} />
-          {limits.some(entry => entry.engine === 'claude') && (
+          <CompactTable limits={mergedLimits} offline={offline} />
+          {hasClaude && (
             <Text as="div" size="2xs" tone="faint" className="px-1 py-0.75">
-              Claude is checked only when you press Recheck (uses one small Haiku turn).
+              {CLAUDE_RECHECK_HINT}
             </Text>
           )}
         </>
@@ -116,17 +97,7 @@ export function LimitsPanel({
   )
 }
 
-function CompactTable({
-  limits,
-  offline,
-  refreshing,
-  onRefresh,
-}: {
-  limits: EngineLimits[]
-  offline: boolean
-  refreshing: string | null
-  onRefresh: (entry: EngineLimits) => void
-}) {
+function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: boolean }) {
   return (
     <table className="w-full table-fixed border-collapse" aria-label="Engine limits">
       <colgroup>
@@ -172,7 +143,7 @@ function CompactTable({
                 </div>
               </th>
               <td className={cn(CELL, 'overflow-hidden')}>
-                <div className="grid justify-items-start gap-px text-2xs leading-tight">
+                <div className="grid justify-items-start text-2xs leading-tight">
                   <time
                     className="max-w-full truncate whitespace-nowrap tabular-nums"
                     dateTime={entry.checkedAt ?? undefined}
@@ -180,17 +151,6 @@ function CompactTable({
                   >
                     {entry.checkedAt ? shortClockTime(entry.checkedAt) : 'never'}
                   </time>
-                  <Button
-                    variant="text"
-                    size="inline"
-                    className="text-2xs leading-tight"
-                    disabled={offline || entry.busy || refreshing !== null}
-                    onClick={() => onRefresh(entry)}
-                    aria-label={`Recheck ${name} limits`}
-                    title={entry.engine === 'claude' ? 'Uses one small Haiku turn' : `Recheck ${name} limits`}
-                  >
-                    {entry.busy || refreshing === entry.engine ? 'Checking…' : 'Recheck'}
-                  </Button>
                 </div>
               </td>
               {['5h', 'week'].map(limitName => {

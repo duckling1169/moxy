@@ -18,51 +18,62 @@ import { engineError } from '@/lib/engine-error'
 import { clockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+export const CLAUDE_RECHECK_HINT = 'Hold to include Claude (uses a Haiku turn).'
+
+export function RecheckButton({
+  offline,
+  busy,
+  size = 'sm',
+  onRefresh,
+}: {
+  offline: boolean
+  busy: boolean
+  size?: 'sm' | 'xs'
+  onRefresh: (includeClaude: boolean) => void
+}) {
+  const pressedAt = useRef(0)
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      className="rounded-full"
+      disabled={offline || busy}
+      title="Hold to include Claude (uses a Haiku turn)"
+      onPointerDown={() => {
+        pressedAt.current = Date.now()
+      }}
+      onClick={() => {
+        onRefresh(pressedAt.current > 0 && Date.now() - pressedAt.current >= 500)
+        pressedAt.current = 0
+      }}
+    >
+      <RefreshCw className={cn('size-3', busy && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
+      {busy ? 'Checking…' : 'Recheck'}
+    </Button>
+  )
+}
+
 export function LimitsPage({
   limits,
   offline,
-  error,
-  refreshing,
+  busy,
   onRefresh,
 }: {
   limits: EngineLimits[]
   offline: boolean
-  error: string | null
-  refreshing: string | null
+  busy: boolean
   onRefresh: (includeClaude: boolean) => void
 }) {
-  const pressedAt = useRef(0)
   const hasClaude = limits.some(entry => entry.engine === 'claude')
   return (
     <section className="mx-auto flex w-full max-w-140 flex-col gap-4" aria-label="Engine limits" data-mode="page">
-      {error && (
-        <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
-          {error}
-        </Text>
-      )}
       {offline && (
         <Text as="p" size="xs" tone="faint">
           Offline — showing last known readings.
         </Text>
       )}
       <div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full"
-          disabled={offline || refreshing !== null}
-          title="Hold to include Claude (uses a Haiku turn)"
-          onPointerDown={() => {
-            pressedAt.current = Date.now()
-          }}
-          onClick={() => {
-            onRefresh(pressedAt.current > 0 && Date.now() - pressedAt.current >= 500)
-            pressedAt.current = 0
-          }}
-        >
-          <RefreshCw className={cn('size-3', refreshing && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
-          {refreshing ? 'Checking…' : 'Recheck'}
-        </Button>
+        <RecheckButton offline={offline} busy={busy} onRefresh={onRefresh} />
       </div>
       <div className="divide-y">
         {limits.map(entry => (
@@ -71,7 +82,7 @@ export function LimitsPage({
       </div>
       {hasClaude && (
         <Text as="p" size="xs" tone="faint">
-          Hold to include Claude (uses a Haiku turn).
+          {CLAUDE_RECHECK_HINT}
         </Text>
       )}
     </section>
