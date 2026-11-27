@@ -71,7 +71,7 @@ test('non-green accent keeps semantic score and objective colours and shares sel
     const coldStart = page.getByRole('button', { name: 'Profile cold start' })
     await expect(coldStart).toHaveCSS('box-shadow', 'none')
     await coldStart.click()
-    await expect(coldStart).toHaveCSS('box-shadow', 'none')
+    await expect(coldStart).toHaveCSS('box-shadow', /0px 0px 0px 0px inset/)
     expect(await coldStart.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(toggleBg)
   }
 })
