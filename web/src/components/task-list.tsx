@@ -10,16 +10,10 @@ import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import type { Route } from '@/lib/route'
 import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
-import { rowLabel } from '@/lib/styles'
+import { rowLabel, selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
-
-const SELECTED_CLASS: Record<RowTone | 'default', string> = {
-  default: 'bg-accent',
-  failed: 'bg-destructive/15 inset-ring-destructive dark:bg-destructive/20',
-  cancelled: 'bg-faint/16 inset-ring-foreground/50 dark:bg-faint/20',
-}
 
 type CompletedPaging = { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }
 type StandalonePaging = { hasMore: boolean; loading: boolean; loadMore: () => void }
@@ -172,7 +166,7 @@ function Row({
       variant="row"
       size="row"
       tone={tone ?? 'default'}
-      className={cn(selected && SELECTED_CLASS[tone ?? 'default'])}
+      className={cn(selected && selectedItem)}
       title={tip}
       aria-current={selected || undefined}
       onClick={onOpen}

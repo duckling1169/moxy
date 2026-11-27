@@ -24,7 +24,7 @@ import { usePaneLayout } from '@/hooks/use-pane-layout'
 import { useRoute } from '@/hooks/use-route'
 import { useStoredFlag, useStoredState } from '@/hooks/use-stored-state'
 import type { Route } from '@/lib/route'
-import { contentColumn } from '@/lib/styles'
+import { contentColumn, selectedItem } from '@/lib/styles'
 import { useAccent, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { PreviewBanner } from '@/preview/banner'
@@ -251,7 +251,7 @@ export function App() {
             </Column>
           )}
         </div>
-        <nav className="grid flex-none grid-cols-5 border-t bg-card pt-1 pb-safe md:hidden" aria-label="Sections">
+        <nav className="grid flex-none grid-cols-5 gap-1 border-t bg-card px-1 pt-1 pb-safe md:hidden" aria-label="Sections">
           <TabButton
             on={route.kind === 'tasks' || hasDetails}
             icon={<ListTodo />}
@@ -297,7 +297,7 @@ function TabButton({ on, icon, label, onClick }: { on: boolean; icon: ReactNode;
     <Button
       variant="tab"
       size="tab"
-      className={cn(on && 'font-medium text-primary')}
+      className={cn('font-medium', on && selectedItem)}
       aria-current={on ? 'page' : undefined}
       onClick={onClick}
     >

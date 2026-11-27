@@ -12,11 +12,11 @@ const buttonVariants = cva(
         primary: 'bg-primary text-primary-foreground hover:opacity-90 disabled:hover:opacity-45',
         ghost: 'hover:bg-accent disabled:hover:bg-transparent',
         outline: 'border border-control-border bg-popover text-xs hover:bg-accent disabled:hover:bg-popover',
-        link: 'underline underline-offset-2 hover:bg-transparent hover:text-primary',
+        link: 'text-muted-foreground underline-offset-2 hover:bg-transparent hover:text-foreground hover:underline disabled:hover:text-muted-foreground disabled:hover:no-underline',
         text: 'font-medium text-muted-foreground hover:bg-transparent hover:text-foreground disabled:hover:text-muted-foreground',
         icon: 'text-faint hover:bg-accent hover:text-foreground disabled:hover:bg-transparent disabled:hover:text-faint',
-        row: 'w-full gap-2.5 hover:bg-accent disabled:hover:bg-transparent',
-        tab: 'flex-col justify-center gap-0.5 rounded-none text-2xs text-faint hover:bg-transparent [&_svg]:size-5',
+        row: 'w-full gap-2.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:hover:bg-transparent disabled:hover:text-muted-foreground',
+        tab: 'flex-col justify-center gap-0.5 text-2xs text-faint hover:bg-accent hover:text-foreground [&_svg]:size-5',
       },
       size: {
         default: 'min-h-7.5 px-2.5 py-1 max-md:min-h-9',
@@ -32,7 +32,7 @@ const buttonVariants = cva(
         default: '',
         failed:
           'bg-destructive/5 inset-ring inset-ring-destructive/60 hover:bg-destructive/10 dark:bg-destructive/8 dark:hover:bg-destructive/14',
-        cancelled: 'bg-faint/6 inset-ring inset-ring-faint/60 hover:bg-faint/12 dark:bg-faint/8 dark:hover:bg-faint/14',
+        cancelled: 'text-faint hover:bg-accent hover:text-foreground',
       },
     },
     defaultVariants: {

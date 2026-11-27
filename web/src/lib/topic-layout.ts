@@ -2,6 +2,7 @@ import type { SimulationNodeDatum } from 'd3-force'
 
 import type { LearnTopic } from '@contracts/learn'
 import { relativeTime } from './format'
+import { topicStatus } from './topic-list'
 import { createTopicSimulation } from './topic-simulation'
 import type { TopicMapData } from './topic-simulation'
 
@@ -65,12 +66,44 @@ export function prerequisiteSegment(link: SettledPrerequisite, scale: number): {
   }
 }
 
-export function topicFill(topic: LearnTopic): { color: string; unexplored: boolean; value: number } {
+type TopicVisual = {
+  color: string
+  stroke: string
+  arcColor: string
+  unexplored: boolean
+  value: number
+}
+
+export function topicFill(topic: LearnTopic): TopicVisual {
   const isParent = topic.subtopics.length > 0
   const value = isParent ? (topic.depth ?? 0) : (topic.score ?? 0)
-  const unexplored = isParent ? (topic.breadth ?? 0) === 0 && value === 0 : value === 0
-  const mix = unexplored ? 22 : 34 + value * 0.66
-  return { color: `color-mix(in srgb, var(--app-accent) ${mix}%, var(--background))`, unexplored, value }
+  const status = topicStatus(topic)
+  if (status === 'proficient') {
+    return {
+      color: 'color-mix(in srgb, var(--success) 85%, var(--background))',
+      stroke: 'color-mix(in srgb, var(--success) 60%, var(--border))',
+      arcColor: 'var(--success)',
+      unexplored: false,
+      value,
+    }
+  }
+  if (status === 'limited') {
+    const mix = Math.round(38 + value * 0.5)
+    return {
+      color: `color-mix(in srgb, var(--warning) ${mix}%, var(--background))`,
+      stroke: 'color-mix(in srgb, var(--warning) 55%, var(--border))',
+      arcColor: 'var(--warning)',
+      unexplored: false,
+      value,
+    }
+  }
+  return {
+    color: 'color-mix(in srgb, var(--muted-foreground) 22%, var(--background))',
+    stroke: 'var(--topic-outline)',
+    arcColor: 'var(--muted-foreground)',
+    unexplored: true,
+    value,
+  }
 }
 
 export function topicTooltip(topic: LearnTopic): string {

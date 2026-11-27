@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 export function PanelToggle({
@@ -22,11 +23,7 @@ export function PanelToggle({
     <Button
       variant="icon"
       size="icon"
-      className={cn(
-        'size-7 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-4',
-        on && 'bg-accent text-primary hover:text-primary',
-        className,
-      )}
+      className={cn('size-7 shrink-0 justify-center p-0 max-md:size-9 [&_svg]:size-4', on && selectedItem, className)}
       aria-label={label}
       title={label}
       aria-pressed={on}

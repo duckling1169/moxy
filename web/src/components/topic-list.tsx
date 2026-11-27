@@ -15,6 +15,7 @@ import { PanelToggle } from '@/components/ui/panel-toggle'
 import { ScoreBar } from '@/components/ui/score-bar'
 import { Text } from '@/components/ui/text'
 import { AREA_CREDIT } from '@/lib/topic-layout'
+import { selectedItem } from '@/lib/styles'
 import { filterAndSortTopics, TOPIC_SORT_OPTIONS, TOPIC_STATUS_OPTIONS } from '@/lib/topic-list'
 import type { SortDirection, TopicKindFilter, TopicSortKey, TopicStatusFilter } from '@/lib/topic-list'
 import { cn } from '@/lib/utils'
@@ -72,8 +73,8 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
       size="xs"
       aria-pressed={active}
       className={cn(
-        'shrink-0 rounded-full px-2 text-xs max-md:min-h-8 max-md:px-1.5',
-        active ? 'bg-accent text-primary hover:text-primary' : 'text-muted-foreground hover:text-foreground',
+        'shrink-0 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground max-md:min-h-8 max-md:px-1.5',
+        active && selectedItem,
       )}
       onClick={onClick}
     >
@@ -149,7 +150,13 @@ function TopicListRow({ topic, selected, onSelect }: { topic: LearnTopic; select
   const score = topic.score ?? 0
   return (
     <li>
-      <Button variant="row" size="row" className={cn('gap-3 text-sm', selected && 'bg-accent')} onClick={() => onSelect(topic.id)}>
+      <Button
+        variant="row"
+        size="row"
+        className={cn('gap-3 text-sm', selected && selectedItem)}
+        aria-current={selected || undefined}
+        onClick={() => onSelect(topic.id)}
+      >
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span data-topic-name className="truncate text-left">
             {topic.title}

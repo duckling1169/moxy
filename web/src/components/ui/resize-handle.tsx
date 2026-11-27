@@ -83,7 +83,7 @@ export function ResizeHandle({
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute bg-ring opacity-0 transition-opacity group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100',
+          'pointer-events-none absolute bg-muted-foreground opacity-0 transition-opacity group-hover/handle:opacity-100 group-focus-visible/handle:bg-ring group-focus-visible/handle:opacity-100',
           axis === 'vertical' ? 'inset-x-0 bottom-2 h-0.5 translate-y-1/2 max-md:bottom-2.5' : 'inset-y-0 left-1/2 w-0.5 -translate-x-1/2',
           dragging && 'opacity-100',
         )}
@@ -92,8 +92,8 @@ export function ResizeHandle({
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute bottom-2 left-1/2 h-1 w-9 -translate-x-1/2 translate-y-1/2 rounded-full bg-border transition-colors group-hover/handle:bg-ring group-focus-visible/handle:bg-ring max-md:bottom-2.5',
-            dragging && 'bg-ring',
+            'pointer-events-none absolute bottom-2 left-1/2 h-1 w-9 -translate-x-1/2 translate-y-1/2 rounded-full bg-border transition-colors group-hover/handle:bg-muted-foreground group-focus-visible/handle:bg-ring max-md:bottom-2.5',
+            dragging && 'bg-muted-foreground',
           )}
         />
       )}

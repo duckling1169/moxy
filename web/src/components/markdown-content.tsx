@@ -27,7 +27,7 @@ const PROSE = cn(
   'min-w-0 break-words',
   '[&_:is(p,ul,ol,pre,blockquote)]:mb-2 [&_:is(p,ul,ol,pre,blockquote):last-child]:mb-0',
   '[&_:is(ul,ol)]:pl-5 [&_ul]:list-disc [&_ol]:list-decimal [&_li]:my-0.5',
-  '[&_a]:underline [&_a]:underline-offset-2 [&_a]:hover:text-primary',
+  '[&_a]:text-muted-foreground [&_a]:underline-offset-2 [&_a]:hover:text-foreground [&_a]:hover:underline',
   '[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground',
   '[&_hr]:my-3 [&_hr]:border-border',
   '[&_code]:rounded-md [&_code]:bg-accent [&_code]:px-1.25 [&_code]:py-px [&_code]:font-mono [&_code]:text-xs',

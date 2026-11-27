@@ -43,7 +43,7 @@ test('accent presets apply across Moxy and Learn and persist per device', async 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await accents.getByRole('radio', { name: 'Teal', exact: true }).click()
   await sectionNavigation(page).getByRole('button', { name: 'Learn', exact: true }).click()
-  expect(await circle.evaluate(element => getComputedStyle(element).fill)).not.toBe(fill)
+  expect(await circle.evaluate(element => getComputedStyle(element).fill)).toBe(fill)
   await page.evaluate(() => localStorage.setItem('moxy:accent', 'default'))
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -94,6 +94,9 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
     await expect(claude.getByLabel('7d limit remaining')).toContainText('28%')
     await expect(fiveHour).toHaveAttribute('title', /Resets.*Observed/)
     await expect(compact.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
+    await expect(compact.getByRole('button', { name: 'Recheck', exact: true })).toHaveCount(1)
+    await expect(compact.getByText('Hold to include Claude (uses a Haiku turn).')).toBeVisible()
+    await expect(compact.getByText(/Claude is checked only/)).toHaveCount(0)
     const engine = await claude.getByText('Claude', { exact: true }).filter({ visible: true }).boundingBox()
     const checked = await claude.locator('time').boundingBox()
     const usage = await fiveHour.boundingBox()
@@ -134,6 +137,21 @@ test('recheck tap skips Claude and hold includes it', async ({ page }) => {
     engines.push(new URL(route.request().url()).pathname.split('/')[3] ?? '')
     await route.fulfill({ json: [] })
   })
+  if (!isMobile(page)) {
+    await page.goto('/')
+    const compactButton = page
+      .getByRole('region', { name: 'Engine limits' })
+      .filter({ visible: true })
+      .getByRole('button', { name: 'Recheck', exact: true })
+    await compactButton.click()
+    await expect.poll(() => engines.length).toBe(2)
+    expect(engines.sort()).toEqual(['agy', 'codex'])
+    engines.length = 0
+    await compactButton.click({ delay: 600 })
+    await expect.poll(() => engines.length).toBe(3)
+    expect(engines.sort()).toEqual(['agy', 'claude', 'codex'])
+    engines.length = 0
+  }
   await page.goto('/#/quota')
   const button = page
     .getByRole('region', { name: 'Engine limits' })

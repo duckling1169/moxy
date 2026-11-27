@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 const MOXY_MESSAGE = 'group/turn flex min-w-0 flex-col gap-1'
 const USER_BUBBLE = 'max-w-4/5 rounded-xl bg-accent px-3.5 py-2 whitespace-pre-wrap wrap-anywhere max-md:max-w-5/6'
 const AFTER_USER = 'flex flex-wrap items-center justify-end gap-2 text-xs'
+const ERROR_LINK = 'text-destructive hover:text-destructive disabled:hover:text-destructive'
 
 type UserEntry = Extract<Message, { role: 'user' }>
 type Retry = (turnId: number, settings?: ModelChoice) => void
@@ -148,7 +149,7 @@ function UserMessage({
           <Button
             variant="link"
             size="inline"
-            className="text-destructive max-md:min-h-8"
+            className={cn(ERROR_LINK, 'max-md:min-h-8')}
             aria-label="Failed. Retry"
             disabled={offline}
             onClick={() => onRetry(failed.id)}
@@ -206,7 +207,7 @@ function MoxyTurn({
       <div className={MOXY_MESSAGE} data-testid="moxy-message">
         <Text as="div" size="xs" tone="destructive">
           {turn.error ?? 'Moxy could not reply'}{' '}
-          <Button variant="link" size="inline" disabled={offline} onClick={() => onRetry()}>
+          <Button variant="link" size="inline" className={ERROR_LINK} disabled={offline} onClick={() => onRetry()}>
             Retry
           </Button>
         </Text>
@@ -244,7 +245,7 @@ function TurnRecovery({ recovery, offline, onRetry }: { recovery: Recovery; offl
         'Reset time unavailable. '
       )}
       {suggested && (
-        <Button variant="link" size="inline" disabled={offline} onClick={() => onRetry(suggested)}>
+        <Button variant="link" size="inline" className={ERROR_LINK} disabled={offline} onClick={() => onRetry(suggested)}>
           Switch to {engineName(suggested.engine)} and retry
         </Button>
       )}

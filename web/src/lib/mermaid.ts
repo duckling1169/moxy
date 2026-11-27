@@ -83,15 +83,12 @@ export function normalizeMermaidSvg(svg: string): string {
 }
 
 export function getThemeKey(): string {
-  const root = document.documentElement
-  const mode = root.classList.contains('dark') ? 'dark' : 'light'
-  const accent = root.style.getPropertyValue('--accent-choice').trim()
-  return `${mode}:${accent}`
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 }
 
 export function subscribeThemeKey(listener: () => void): () => void {
   const observer = new MutationObserver(listener)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   return () => observer.disconnect()
 }
 
@@ -121,12 +118,12 @@ function buildThemeVariables() {
     background: ['var(--background)', darkMode ? '#0a0a0a' : '#ffffff'],
     card: ['var(--card)', darkMode ? '#111111' : '#fafafa'],
     popover: ['var(--popover)', darkMode ? '#181818' : '#ffffff'],
+    muted: ['var(--muted)', darkMode ? '#1f1f1f' : '#f5f5f5'],
     foreground: ['var(--foreground)', darkMode ? '#ededed' : '#0a0a0a'],
     mutedForeground: ['var(--muted-foreground)', darkMode ? '#a3a3a3' : '#525252'],
+    faint: ['var(--faint)', darkMode ? '#8f8f8f' : '#6b6b6b'],
     border: ['var(--border)', darkMode ? '#262626' : '#e5e5e5'],
-    accent: ['var(--app-accent)', darkMode ? '#4ade80' : '#15803d'],
-    accentSurface: ['var(--accent)', darkMode ? '#141f18' : '#f1f7f3'],
-    green: ['var(--accent-green)', darkMode ? '#4ade80' : '#15803d'],
+    green: ['var(--success)', darkMode ? '#4ade80' : '#15803d'],
     blue: ['var(--accent-blue)', darkMode ? '#8bb2f4' : '#315fa8'],
     violet: ['var(--accent-violet)', darkMode ? '#bd9ae9' : '#7445a8'],
     teal: ['var(--accent-teal)', darkMode ? '#6cc6b8' : '#23776e'],
@@ -134,9 +131,7 @@ function buildThemeVariables() {
     rose: ['var(--accent-rose)', darkMode ? '#e897b1' : '#a34061'],
   })
 
-  const palette = [colors.accent, colors.blue, colors.violet, colors.teal, colors.amber, colors.rose, colors.green].filter(
-    (color, index, list) => list.indexOf(color) === index,
-  )
+  const palette = [colors.blue, colors.teal, colors.amber, colors.violet, colors.rose, colors.green]
   const fontFamily = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif'
 
   return {
@@ -144,9 +139,9 @@ function buildThemeVariables() {
     fontFamily,
     fontSize: '14px',
     background: colors.card,
-    primaryColor: colors.accentSurface,
+    primaryColor: colors.muted,
     primaryTextColor: colors.foreground,
-    primaryBorderColor: colors.accent,
+    primaryBorderColor: colors.faint,
     secondaryColor: colors.card,
     secondaryTextColor: colors.foreground,
     secondaryBorderColor: colors.border,
@@ -156,13 +151,13 @@ function buildThemeVariables() {
     lineColor: colors.mutedForeground,
     textColor: colors.foreground,
     mainBkg: colors.card,
-    nodeBorder: colors.accent,
+    nodeBorder: colors.faint,
     clusterBkg: colors.background,
     clusterBorder: colors.border,
     titleColor: colors.foreground,
     edgeLabelBackground: colors.card,
     actorBkg: colors.card,
-    actorBorder: colors.accent,
+    actorBorder: colors.faint,
     actorTextColor: colors.foreground,
     actorLineColor: colors.border,
     signalColor: colors.foreground,
@@ -171,7 +166,7 @@ function buildThemeVariables() {
     labelBoxBorderColor: colors.border,
     labelTextColor: colors.foreground,
     loopTextColor: colors.mutedForeground,
-    noteBkgColor: colors.accentSurface,
+    noteBkgColor: colors.muted,
     noteBorderColor: colors.border,
     noteTextColor: colors.foreground,
     pie1: palette[0],

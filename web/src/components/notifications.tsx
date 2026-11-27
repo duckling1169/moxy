@@ -97,7 +97,7 @@ export function NotificationSettings({ offline }: { offline: boolean }) {
           <div className={settingRow}>
             {hasDeviceStatus && state.kind !== 'on' && (
               <Button
-                variant="primary"
+                variant="outline"
                 size="sm"
                 disabled={offline || busy}
                 onClick={() => void act('enable', async () => setState(await enableNotifications(api)))}

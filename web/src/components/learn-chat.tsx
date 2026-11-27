@@ -7,6 +7,7 @@ import { Composer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { Button } from '@/components/ui/button'
 import { PanelHeader } from '@/components/ui/panel-header'
+import { ScoreBar } from '@/components/ui/score-bar'
 import { Text } from '@/components/ui/text'
 import { useFetched } from '@/hooks/use-fetched'
 import { api } from '@/lib/api'
@@ -147,16 +148,7 @@ function TopicHeader({ topic, onBack }: { topic: LearnTopic; onBack: () => void 
           >
             <span className="block h-full bg-muted-foreground/60" style={{ width: `${breadth}%` }} />
           </span>
-          <span
-            role="meter"
-            aria-label="Depth"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={depth}
-            className="h-1 overflow-hidden rounded-full bg-muted"
-          >
-            <span className="block h-full bg-primary" style={{ width: `${depth}%` }} />
-          </span>
+          <ScoreBar label="Depth" value={depth} className="w-full" />
         </div>
       )}
     </PanelHeader>
@@ -271,11 +263,11 @@ function ObjectiveStateMark({ state }: { state: LearnObjectiveState }) {
         {state === 'untested' && <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" />}
         {state === 'limited' && (
           <>
-            <circle cx="8" cy="8" r="6" fill="none" className="stroke-primary" strokeWidth="1.5" />
-            <path d="M 8 2 A 6 6 0 0 0 8 14 Z" className="fill-primary" />
+            <circle cx="8" cy="8" r="6" fill="none" className="stroke-warning" strokeWidth="1.5" />
+            <path d="M 8 2 A 6 6 0 0 0 8 14 Z" className="fill-warning" />
           </>
         )}
-        {state === 'proficient' && <circle cx="8" cy="8" r="6" className="fill-primary" />}
+        {state === 'proficient' && <circle cx="8" cy="8" r="6" className="fill-success" />}
       </svg>
       <span className="sr-only">{label}</span>
     </span>

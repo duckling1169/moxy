@@ -20,7 +20,7 @@ describe('limits formatting and quota tones', () => {
     expect(quotaTone(sample(74), false)).toBe('default')
     expect(quotaBarClass(sample(92), false)).toBe('bg-destructive')
     expect(quotaBarClass(sample(80), false)).toBe('bg-warning')
-    expect(quotaBarClass(sample(40), false)).toBe('bg-primary')
+    expect(quotaBarClass(sample(40), false)).toBe('bg-success')
   })
 
   it('keeps last known percentage text when offline and dims its tone', () => {
