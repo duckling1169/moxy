@@ -1,12 +1,13 @@
 import { mkdir } from 'node:fs/promises'
 import { hostname } from 'node:os'
 
+import type { MoxyOptions } from './app-options.js'
 import type { Engine } from './contracts/engines.js'
 import { Database } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'
 import type { EngineAdapters } from './engines/adapters/adapter.js'
 import { canRunOrchestrator, ORCHESTRATOR_SESSION_PREFIX, startEngineAdapters } from './engines/adapters/registry.js'
-import { CliLimitReaders, type LimitReaders } from './engines/limits/readers.js'
+import { CliLimitReaders } from './engines/limits/readers.js'
 import { Limits } from './engines/limits/service.js'
 import { ModelCatalog } from './engines/models.js'
 import { isEngineInstalled } from './engines/specs.js'
@@ -23,7 +24,7 @@ import { orchestratorPrompt } from './orchestrator/prompt.js'
 import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
 import { KeepAwake } from './platform/keep-awake.js'
-import { PushNotifier, type PushSender } from './platform/push.js'
+import { PushNotifier } from './platform/push.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
 import { knownRepos } from './repos/known.js'
@@ -32,7 +33,7 @@ import { Worktrees } from './repos/worktrees.js'
 import { loadConfig } from './shared/config.js'
 import { errorText } from './shared/errors.js'
 import { loadOrCreateToken } from './shared/files.js'
-import { fileLog, type Log } from './shared/log.js'
+import { fileLog } from './shared/log.js'
 import { moxyPaths, type MoxyPaths } from './shared/paths.js'
 import { Settings } from './shared/settings.js'
 import { MOXY_VERSION } from './shared/version.js'
@@ -44,25 +45,6 @@ import { Workers } from './workers/service.js'
 import { WorkerStore } from './workers/store.js'
 
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
-
-export type MoxyOptions = {
-  home?: string
-  mcpPort?: number
-  webPort?: number
-  workspace?: string
-  adapters?: EngineAdapters
-  adapterPort?: number
-  adapterCli?: string
-  orchestratorTimeoutMs?: number
-  tailscaleOwner?: () => Promise<string | null>
-  staticDir?: string
-  log?: Log
-  limitReaders?: LimitReaders
-  models?: Pick<ModelCatalog, 'get'>
-  pushSender?: PushSender
-  orchestratorAvailable?: (engine: Engine) => boolean
-  keepAwake?: Pick<KeepAwake, 'set' | 'release'>
-}
 
 export type Moxy = {
   paths: MoxyPaths
@@ -245,6 +227,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       learn,
       changes: database,
       allowedLogins: config.allowedLogins,
+      testOrPreviewTailscalePeerLookup: options.testOrPreviewTailscalePeerLookup,
       token: await loadOrCreateToken(paths.webToken),
       port: options.webPort ?? DEFAULT_WEB_PORT,
       host: hostname(),

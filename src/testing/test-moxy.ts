@@ -1,7 +1,8 @@
 import { onTestFinished } from 'vitest'
 
 import { startMoxy } from '../app.js'
-import type { Moxy, MoxyOptions } from '../app.js'
+import type { MoxyOptions } from '../app-options.js'
+import type { Moxy } from '../app.js'
 import { ModelCatalog } from '../engines/models.js'
 import { KeepAwake } from '../platform/keep-awake.js'
 import { echoAdapter } from './fake-adapter.js'
@@ -16,6 +17,7 @@ export async function startTestMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     webPort: 0,
     adapters: echoAdapter(),
     tailscaleOwner: async () => ALLOWED_LOGIN,
+    testOrPreviewTailscalePeerLookup: () => Promise.resolve(true),
     log: silentLog,
     limitReaders: {
       codex: async () => [],
