@@ -16,7 +16,7 @@ Moxy does not hold API keys. Each engine keeps its own login, and Moxy drives th
 - **Project notes and memory.** Each repository has one short project note. Standing instructions and preferences apply to every task.
 - **Skills.** Four packaged skills (brainstorming and frontend design) are listed in the orchestrator's prompt. It reads them on demand and passes them to workers. See [skills/README.md](skills/README.md).
 - **Mermaid in chat.** Fenced `mermaid` blocks render as diagrams.
-- **Learn (early preview).** A topic map above a chat. It runs on sample data only and has no backend yet. See [Status and limits](#status-and-limits).
+- **Learn.** A topic map above a tutor chat. Each topic has its own chat, a 0–100 score from objectives the tutor checks, and spaced reviews. See [docs/learn.md](docs/learn.md).
 
 ## Requirements
 
@@ -81,14 +81,14 @@ Moxy only listens on loopback. Remote access goes through Tailscale Serve. Moxy 
 
 Everything lives in `~/.moxy` (or the folder from `--home` or `MOXY_HOME`).
 
-| File or folder             | Holds                                                       |
-| -------------------------- | ----------------------------------------------------------- |
-| `config.json`              | Settings, described below.                                  |
-| `moxy.db`                  | Conversation, tasks, workers, notes, memory and follow-ups. |
-| `uploads/`                 | Chat attachments.                                           |
-| `limits.json`, `push.json` | Last engine limits and push subscriptions.                  |
-| `mcp-token`, `web-token`   | Local bearer tokens. Keep them private.                     |
-| `logs/moxy.log`            | The daemon log.                                             |
+| File or folder             | Holds                                                              |
+| -------------------------- | ------------------------------------------------------------------ |
+| `config.json`              | Settings, described below.                                         |
+| `moxy.db`                  | Conversation, tasks, workers, notes, memory, follow-ups and Learn. |
+| `uploads/`                 | Chat attachments.                                                  |
+| `limits.json`, `push.json` | Last engine limits and push subscriptions.                         |
+| `mcp-token`, `web-token`   | Local bearer tokens. Keep them private.                            |
+| `logs/moxy.log`            | The daemon log.                                                    |
 
 `config.json` keys:
 
@@ -113,7 +113,7 @@ Moxy is early and for one user.
 - Moxy removes clean, unlocked worker worktrees and their `moxy/` branches after a verified merge. Worker diffs remain available from the merge commit. Run `moxy prune` to preview cleanup across known repositories or `moxy prune --apply` to clean up eligible leftovers. Moxy retains branches without a verified merge diff. Moxy leaves `.env` files in the original checkout.
 - There is no overlap warning when two workers touch the same files, no fresh-worker retry, and no merge or acceptance screen. Feedback happens in the conversation.
 - The orchestrator's tools are reachable only by the orchestrator. Attaching an external host is not implemented.
-- Learn shows sample topics and scores in a force graph with a chat. It is reachable at `/#/learn` only in the fake-backed preview (`npm run web:preview`) or with `?preview=learn`. It does not teach anything yet. The design notes are in [docs/research/learn-mode.md](docs/research/learn-mode.md).
+- Learn scores come from a model's judgment of your chat answers, held in check by server rules. Codex and Antigravity tutors cannot have their built-in tools turned off.
 - Claw is a separate project. Notification delivery depends on the device and its push service.
 
 ## Documentation
@@ -121,6 +121,7 @@ Moxy is early and for one user.
 - [ARCHITECTURE.md](ARCHITECTURE.md): code layout, request flow, rules and glossary.
 - [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks, code style, adding an engine or a schema upgrade.
 - [AGENTS.md](AGENTS.md): short rules for coding agents working in this repository.
+- [docs/learn.md](docs/learn.md): how Learn scores, reviews and tutors.
 
 ## Credits
 

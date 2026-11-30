@@ -1,4 +1,4 @@
-// Socratic tutoring and evidence rules follow docs/research/learn-backend.md and docs/research/learn-scoring.md.
+// Socratic tutoring and evidence rules follow docs/learn.md.
 
 import { engineSpec } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
