@@ -6,6 +6,7 @@ import type { Moxy } from './app.js'
 import { assertNotElevated } from './platform/elevation.js'
 import { install, restart, status, stop, uninstall, upgradeClaw } from './platform/install.js'
 import type { CommandContext } from './platform/install.js'
+import { pruneCommand } from './prune-command.js'
 import { errorText } from './shared/errors.js'
 import { loadOrCreateToken } from './shared/files.js'
 import { fileLog } from './shared/log.js'
@@ -23,6 +24,7 @@ const USAGE = `moxy <command>
   upgrade-claw   Stop Moxy, install the newest supported Claw, and start Moxy again (--force)
   serve          Run Moxy in this console
   say <text>     Send Moxy a message and print its reply
+  prune          List merged Moxy worktrees and branches (--apply removes eligible ones)
 
   --home <folder>   Moxy's data folder instead of ~/.moxy (or set MOXY_HOME)
 `
@@ -81,6 +83,7 @@ async function say(home: string | undefined, text: string): Promise<void> {
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv
   const home = takeOption(rest, '--home') ?? process.env.MOXY_HOME
+  if (command === 'prune') return pruneCommand(home ?? moxyHome(), rest)
   const force = takeFlag(rest, '--force')
   const context: CommandContext = { home: home ?? moxyHome(), customHome: home !== undefined, cli: fileURLToPath(import.meta.url) }
   if (command === 'serve') return serve(home)

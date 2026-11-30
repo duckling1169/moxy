@@ -57,7 +57,7 @@ flowchart LR
 2. The loop runs one orchestrator turn at a time and gives it every pending item. A turn cut off by a stop or a crash releases its items, and they come back with a note.
 3. The orchestrator calls tools over MCP. `worker_start` records the worker and its first turn, creates the worktree, then opens a session. The orchestrator turn then ends. Long work never runs inside it.
 4. When a worker turn ends, an inbox item wakes the orchestrator. It reads the result with `worker_result`.
-5. `worker_merge` commits what is left in the worktree and merges the branch with `--no-ff`. It refuses a dirty checkout, a different branch, a detached HEAD or a conflict.
+5. `worker_merge` commits what is left in the worktree and merges the branch with `--no-ff`. It refuses a dirty delivery checkout, a different branch, a detached HEAD or a conflict. When the new merge commit's second parent matches the worker branch tip, Moxy saves the merge in `refs/moxy/merged/` and reads the worker's diff against its first parent. Once the merge is recorded as completed, Moxy safely removes the clean worker checkout and its branch. Already-merged workers without a verified merge keep their worktree diffs.
 6. `task_update` with `status="completed"` needs a revision reachable from the delivery branch and instructions for trying it. It sends the notification.
 
 On restart, every `in_progress` worker turn and merge becomes `cancelled` and goes to the inbox like any ended turn. Leftover sessions are stopped.
@@ -102,7 +102,7 @@ A worker has no status of its own. It shows the status of its latest turn. Feedb
 
 - Record intent before every external call (adapter, git) and reconcile after a restart. Never promise exactly-once.
 - Spawn application commands through `src/shared/exec.ts`, without a shell.
-- Turn text lives in SQLite. Diffs come from git when asked. Config and secrets stay files.
+- Turn text lives in SQLite. Diffs come from git when asked. `moxy prune` previews cleanup against each known repository's main branch. With `--apply`, it uses the same safe checks as automatic cleanup and preserves branches without a durable worker diff. Config and secrets stay files.
 
 ## Glossary
 

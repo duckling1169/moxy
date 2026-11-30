@@ -1,11 +1,12 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
-import type { FileChange, WorktreeDiff } from '../contracts/api.js'
+import type { FileChange, Worker, WorktreeDiff } from '../contracts/api.js'
 import { exec as defaultExec } from '../shared/exec.js'
 import type { Exec } from '../shared/exec.js'
 import { git, gitOk } from './git.js'
 import { basename, gitPaths, parseDiff, parseStatusFiles, slugify, UNKNOWN_COUNTS } from './git-parse.js'
+import { recordedMerge, WORKER_BRANCH_PREFIX } from './merged-ref.js'
 
 export type Repo = { root: string; base: string }
 
@@ -17,7 +18,8 @@ export type WorktreeFacts = {
   lastCommit: { subject: string; at: string } | null
 }
 
-const BRANCH_PREFIX = 'moxy/'
+type WorkerCheckout = Pick<Worker, 'cwd'> & { repo: NonNullable<Worker['repo']> }
+
 const MAX_PATCH_CHARS = 200_000
 const MAX_NEW_FILES = 50
 const MAX_NEW_FILE_BYTES = 256 * 1024
@@ -46,7 +48,7 @@ export class Worktrees {
     return {
       repoRoot: repo.root,
       path: join(`${repo.root}-worktrees`, folder),
-      branch: `${BRANCH_PREFIX}${folder}`,
+      branch: `${WORKER_BRANCH_PREFIX}${folder}`,
       base: repo.base,
       baseCommit: await this.git(repo.root, ['rev-parse', repo.base]),
     }
@@ -84,20 +86,62 @@ export class Worktrees {
     ])
     const commitsAhead = Number(ahead) || 0
     const changedFiles = [...new Set([...gitPaths(committed), ...parseStatusFiles(status)])].sort()
-    let lastCommit: WorktreeFacts['lastCommit'] = null
-    if (commitsAhead > 0) {
-      const [subject = '', at = ''] = (await this.git(path, ['log', '-1', '--format=%s%x00%cI'])).split('\u0000')
-      lastCommit = { subject, at }
-    }
+    const lastCommit = commitsAhead > 0 ? await this.lastCommit(path, 'HEAD') : null
     return { commitsAhead, changedFiles, lastCommit }
   }
 
+  mergedRevision(repo: NonNullable<Worker['repo']>): Promise<string | null> {
+    return recordedMerge(this.run, repo.root, repo.branch)
+  }
+
+  workerFacts(worker: WorkerCheckout): Promise<WorktreeFacts> {
+    return this.withWorkerRevision(worker, async revision => {
+      const { root, baseCommit } = worker.repo
+      if (!revision) return this.facts(worker.cwd, baseCommit)
+      const tip = `${revision}^2`
+      const [ahead, changed, lastCommit] = await Promise.all([
+        this.git(root, ['rev-list', '--count', `${baseCommit}..${tip}`]),
+        this.git(root, ['diff', '--name-only', '-z', `${revision}^1`, revision, '--']),
+        this.lastCommit(root, tip),
+      ])
+      return { commitsAhead: Number(ahead), changedFiles: gitPaths(changed).sort(), lastCommit }
+    })
+  }
+
+  workerDiff(worker: WorkerCheckout, options: { full?: boolean } = {}): Promise<WorktreeDiff> {
+    return this.withWorkerRevision(worker, async revision => {
+      if (!revision) return this.diff(worker.cwd, worker.repo.baseCommit, options)
+      const output = await this.trackedDiff(worker.repo.root, [`${revision}^1`, revision])
+      return clipDiff(output, options.full ?? false)
+    })
+  }
+
+  private async withWorkerRevision<T>(worker: WorkerCheckout, read: (revision: string | null) => Promise<T>): Promise<T> {
+    const revision = await this.mergedRevision(worker.repo)
+    if (revision) return read(revision)
+    try {
+      return await read(null)
+    } catch (error) {
+      const merged = await this.mergedRevision(worker.repo)
+      if (!merged) throw error
+      return read(merged)
+    }
+  }
+
+  private async lastCommit(path: string, ref: string): Promise<NonNullable<WorktreeFacts['lastCommit']>> {
+    const [subject = '', at = ''] = (await this.git(path, ['log', '-1', '--format=%s%x00%cI', ref])).split('\u0000')
+    return { subject, at }
+  }
+
+  private async trackedDiff(path: string, revisions: string[]): Promise<ReturnType<typeof parseDiff>> {
+    return parseDiff(await this.git(path, [...DIFF, '--raw', '--find-renames', ...revisions, '--']))
+  }
+
   async diff(path: string, baseCommit: string, options: { full?: boolean } = {}): Promise<WorktreeDiff> {
-    const [tracked, untracked] = await Promise.all([
-      this.git(path, [...DIFF, '--raw', '--find-renames', baseCommit, '--']),
+    const [changes, untracked] = await Promise.all([
+      this.trackedDiff(path, [baseCommit]),
       this.git(path, ['ls-files', '-z', '--others', '--exclude-standard']),
     ])
-    const changes = parseDiff(tracked)
     const patches = [changes.patch]
     for (const [index, file] of gitPaths(untracked).entries()) {
       if (!options.full && index >= MAX_NEW_FILES) {
@@ -108,9 +152,7 @@ export class Worktrees {
       changes.files.push(added.file)
       patches.push(added.patch)
     }
-    const patch = patches.filter(Boolean).join('\n')
-    const truncated = !options.full && patch.length > MAX_PATCH_CHARS
-    return { files: changes.files, patch: truncated ? patch.slice(0, MAX_PATCH_CHARS) : patch, truncated }
+    return clipDiff({ files: changes.files, patch: patches.filter(Boolean).join('\n') }, options.full ?? false)
   }
 
   private async newFileDiff(path: string, file: string, full: boolean): Promise<{ file: FileChange; patch: string }> {
@@ -128,6 +170,11 @@ export class Worktrees {
   private git(cwd: string, args: string[]): Promise<string> {
     return gitOk(this.run, cwd, args)
   }
+}
+
+function clipDiff({ files, patch }: ReturnType<typeof parseDiff>, full: boolean): WorktreeDiff {
+  const truncated = !full && patch.length > MAX_PATCH_CHARS
+  return { files, patch: truncated ? patch.slice(0, MAX_PATCH_CHARS) : patch, truncated }
 }
 
 function skippedFile(path: string, skipped: string): FileChange {

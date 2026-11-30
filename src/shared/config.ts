@@ -18,10 +18,7 @@ export async function loadConfig(path: string, owner: () => Promise<string | nul
   if (!minutes.success) {
     throw new Error(`${path}: limitsRefreshMinutes must be 0 (off) or whole minutes from 1 to 1440`)
   }
-  const repoFolders = raw.repoFolders ?? []
-  if (!Array.isArray(repoFolders) || !repoFolders.every((folder): folder is string => typeof folder === 'string' && isAbsolute(folder))) {
-    throw new Error(`${path}: repoFolders must be a list of absolute folder paths`)
-  }
+  const repoFolders = configuredRepoFolders(raw, path)
   const allowedLogins = logins.map(login => login.trim()).filter(Boolean)
   if (raw.allowedLogins === undefined) {
     const login = await owner()
@@ -31,6 +28,14 @@ export async function loadConfig(path: string, owner: () => Promise<string | nul
     }
   }
   return { allowedLogins, limitsRefreshMinutes: minutes.data, repoFolders }
+}
+
+export function configuredRepoFolders(raw: Record<string, unknown>, path: string): string[] {
+  const folders = raw.repoFolders ?? []
+  if (!Array.isArray(folders) || !folders.every((folder): folder is string => typeof folder === 'string' && isAbsolute(folder))) {
+    throw new Error(`${path}: repoFolders must be a list of absolute folder paths`)
+  }
+  return folders
 }
 
 export async function readConfigFile(path: string): Promise<Record<string, unknown>> {

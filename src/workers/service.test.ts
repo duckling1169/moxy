@@ -155,7 +155,7 @@ describe('Workers', () => {
     adapter.answer(name, { output: 'Done', nativeSessionId: 'agy-native' })
     await workers.settled(worker.id)
 
-    workers.message(worker.id, 'Continue')
+    await workers.message(worker.id, 'Continue')
     await adapter.turnStarted(name)
     expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'agy-native', prompts: ['Continue'] })
     adapter.answer(name, { output: 'Done' })
@@ -195,11 +195,11 @@ describe('Workers', () => {
     const { adapter, workers } = await setup()
     const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Start' })
     await adapter.turnStarted(sessionName(worker.id))
-    expect(() => workers.message(worker.id, 'Too soon')).toThrow('still finishing')
+    await expect(workers.message(worker.id, 'Too soon')).rejects.toThrow('still finishing')
 
     adapter.answer(sessionName(worker.id), { output: 'Started.', nativeSessionId: 'native-1' })
     await workers.settled(worker.id)
-    expect(workers.message(worker.id, 'Continue', 'user')).toMatchObject({ status: 'in_progress', turnCount: 2 })
+    await expect(workers.message(worker.id, 'Continue', 'user')).resolves.toMatchObject({ status: 'in_progress', turnCount: 2 })
     await adapter.turnStarted(sessionName(worker.id))
     expect(adapter.records[1]?.resumeSessionId).toBe('native-1')
     adapter.answer(sessionName(worker.id), { output: 'Continued.' })
@@ -261,7 +261,7 @@ describe('Workers', () => {
 
     expect(workers.list().map(worker => [worker.id, worker.engine])).toEqual([['legacy01', 'cursor']])
     expect((await workers.result('legacy01')).turns[0]?.output).toBe('Done')
-    expect(() => workers.message('legacy01', 'Again')).toThrow('engine "cursor" is no longer supported')
+    await expect(workers.message('legacy01', 'Again')).rejects.toThrow('engine "cursor" is no longer supported')
   })
 })
 

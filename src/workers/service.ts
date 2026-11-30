@@ -66,6 +66,7 @@ export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], syste
 export class Workers {
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly sessions = new Map<string, AdapterSession>()
+  private readonly busyWorkers = new Set<string>()
 
   constructor(private readonly options: WorkersOptions) {}
 
@@ -111,12 +112,29 @@ export class Workers {
     return this.store.mustGet(id)
   }
 
-  message(id: string, text: string, sender: TurnSender = 'moxy'): Worker {
+  async whileIdle<T>(id: string, work: () => Promise<T>): Promise<T> {
+    if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn`)
+    if (this.busyWorkers.has(id)) throw new Error(`worker ${id} is already starting a turn or merging`)
+    this.busyWorkers.add(id)
+    try {
+      return await work()
+    } finally {
+      this.busyWorkers.delete(id)
+    }
+  }
+
+  message(id: string, text: string, sender: TurnSender = 'moxy'): Promise<Worker> {
+    return this.whileIdle(id, () => this.startMessage(id, text, sender))
+  }
+
+  private async startMessage(id: string, text: string, sender: TurnSender): Promise<Worker> {
     const message = text.trim()
     if (!message) throw new Error('message is empty')
-    if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn`)
     const existing = this.store.mustGet(id)
     if (!isEngine(existing.engine)) throw new Error(`engine "${String(existing.engine)}" is no longer supported`)
+    if (existing.repo && (await this.options.worktrees.mergedRevision(existing.repo))) {
+      throw new Error(`worker ${id} has been merged; start a new worker for follow-up changes`)
+    }
     const number = this.store.startTurn(id, message, sender)
     this.runInBackground(this.store.mustGet(id), { workerId: id, number }, message)
     return this.store.mustGet(id)
@@ -137,8 +155,9 @@ export class Workers {
   async result(id: string, options: { diff?: boolean; fullDiff?: boolean } = {}): Promise<WorkerResult> {
     const { worker, turns } = this.detail(id)
     const repo = hasWorktreeFailure(turns) ? null : worker.repo
-    const facts = repo ? await this.options.worktrees.facts(worker.cwd, repo.baseCommit) : null
-    const diff = repo && options.diff ? await this.options.worktrees.diff(worker.cwd, repo.baseCommit, { full: options.fullDiff }) : null
+    const facts = repo ? await this.options.worktrees.workerFacts({ cwd: worker.cwd, repo }) : null
+    const diff =
+      repo && options.diff ? await this.options.worktrees.workerDiff({ cwd: worker.cwd, repo }, { full: options.fullDiff }) : null
     return { worker, turns, facts, diff }
   }
 
@@ -148,7 +167,8 @@ export class Workers {
 
   async changes(id: string): Promise<WorkerChanges> {
     const { worker, turns } = this.detail(id)
-    const diff = worker.repo && !hasWorktreeFailure(turns) ? await this.options.worktrees.diff(worker.cwd, worker.repo.baseCommit) : null
+    const diff =
+      worker.repo && !hasWorktreeFailure(turns) ? await this.options.worktrees.workerDiff({ cwd: worker.cwd, repo: worker.repo }) : null
     return { diff, fetchedAt: now() }
   }
 
@@ -164,7 +184,7 @@ export class Workers {
           ).catch(() => null)
         : null,
       worker.repo
-        ? this.options.worktrees.facts(worker.cwd, worker.repo.baseCommit).then(
+        ? this.options.worktrees.workerFacts({ cwd: worker.cwd, repo: worker.repo }).then(
             facts => facts.changedFiles,
             () => [],
           )

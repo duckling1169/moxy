@@ -123,7 +123,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       store: new TaskStore(database),
       workers,
       worktrees,
-      merger: new Merger(),
+      merger: new Merger(undefined, log),
       onCompleted: task =>
         void push
           .ready(task)

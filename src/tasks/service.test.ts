@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -59,6 +59,41 @@ async function setup(onCompleted?: (task: Task) => void) {
 }
 
 describe('Tasks', () => {
+  it('keeps the worker diff across a merge, checkout removal and restart', async () => {
+    const { repo, tasks, work, workers, git, restart } = await setup()
+    const task = await tasks.create({ title: 'Add a file', folder: repo })
+    const worker = await work(task.id, 'Add a file', { 'new.txt': 'new\n' })
+    const before = await workers.changes(worker.id)
+
+    expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'completed' })
+    await expect(access(worker.cwd)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await git('branch', '--list', 'moxy/*')).toBe('')
+    expect(await git('worktree', 'list', '--porcelain')).not.toContain('refs/heads/moxy/')
+    const reopened = restart().workers
+    expect((await reopened.changes(worker.id)).diff).toEqual(before.diff)
+    expect(await reopened.result(worker.id, { diff: true })).toMatchObject({
+      diff: before.diff,
+      facts: { changedFiles: ['new.txt'] },
+    })
+  })
+
+  it('retains a fast-forwarded worker and uses its own diff even after an unrelated merge', async () => {
+    const { repo, tasks, work, workers, git } = await setup()
+    const task = await tasks.create({ title: 'Already delivered', folder: repo })
+    const worker = await work(task.id, 'First', { 'first.txt': 'first\n' })
+    const branch = String(worker.repo?.branch)
+    await execOk(exec, ['git', '-C', worker.cwd, 'add', '.'])
+    await execOk(exec, ['git', '-C', worker.cwd, 'commit', '-qm', 'First'])
+    await git('merge', '--ff-only', branch)
+    const other = await work(task.id, 'Second', { 'second.txt': 'second\n' })
+    const merged = await tasks.merge(task.id, other.id)
+
+    expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'completed', revision: merged.revision })
+    await expect(access(worker.cwd)).resolves.toBeUndefined()
+    expect(await git('branch', '--list', branch)).toContain(branch)
+    expect((await workers.changes(worker.id)).diff?.files.map(file => file.path)).toEqual(['first.txt'])
+  })
+
   it('announces concurrent identical repo deliveries only once', async () => {
     const deliveries: Task[] = []
     const { repo, tasks } = await setup(task => deliveries.push(task))

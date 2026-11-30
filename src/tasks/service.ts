@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 import type { Merge, Task, TaskDetail, TaskPage, TaskStatus, Worker } from '../contracts/api.js'
 import { samePath } from '../repos/folders.js'
-import type { Merger } from '../repos/merge.js'
+import type { MergeRequest, Merger } from '../repos/merge.js'
 import type { Worktrees } from '../repos/worktrees.js'
 import { errorText } from '../shared/errors.js'
 import type { StartWorkerInput, Workers } from '../workers/service.js'
@@ -114,21 +114,28 @@ export class Tasks {
     if (!worker.repo) throw new Error(`worker ${workerId} did not work in a git repo, so there is nothing to merge`)
     if (worker.status === 'in_progress') throw new Error(`worker ${workerId} is still working; wait for it or stop it first`)
     const repo = worker.repo
-    const id = this.store.startMerge({ taskId, workerId, repoRoot: repo.root, branch: repo.branch })
-    let revision: string
-    try {
-      revision = await this.options.merger.merge({
+    return this.options.workers.whileIdle(workerId, () =>
+      this.mergeWorker(taskId, workerId, {
         repoRoot: repo.root,
         base: repo.base,
         branch: repo.branch,
         worktree: worker.cwd,
         title: worker.title,
-      })
+      }),
+    )
+  }
+
+  private async mergeWorker(taskId: string, workerId: string, request: MergeRequest): Promise<Merge> {
+    const id = this.store.startMerge({ taskId, workerId, repoRoot: request.repoRoot, branch: request.branch })
+    let result: Awaited<ReturnType<Merger['merge']>>
+    try {
+      result = await this.options.merger.merge(request)
     } catch (error) {
       return this.store.endMerge(id, { status: 'failed', revision: null, error: errorText(error) })
     }
-    const merged = this.store.endMerge(id, { status: 'completed', revision, error: null })
-    this.store.supersedeCompleted(repo.root, revision)
+    const merged = this.store.endMerge(id, { status: 'completed', revision: result.revision, error: null })
+    if (!result.replayed) this.store.supersedeCompleted(request.repoRoot, result.revision)
+    if (result.verified) await this.options.merger.cleanup(request)
     return merged
   }
 
