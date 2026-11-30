@@ -74,7 +74,7 @@ Moxy keeps everything in `~/.moxy`: `config.json`, the `moxy.db` database, uploa
 | `repoFolders`          | The folders Moxy searches for repositories, such as `["C:\\Code"]`. Without it, put the path in your message. |
 | `limitsRefreshMinutes` | Minutes between limit checks, 1 to 1440, default 5. `0` turns them off.                                       |
 
-Run `moxy restart` after you edit the file. Moxy uses ports 18796 to 18798 on loopback. Claude's limit check costs a small Haiku turn, so it only runs when you select Check.
+Run `moxy restart` after you edit the file. Moxy uses ports 18796 to 18798 on loopback. Claude's limit check costs a small Haiku turn, so it only runs when you select Recheck.
 
 ## Status and limits
 

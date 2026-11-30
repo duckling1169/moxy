@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { EngineLimits } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
 import { observation, quotaTone, remainingText, shortLimitLabel } from '@/components/limits-format'
-import { ClaudeCheck, LimitsPage, RecheckButton } from '@/components/limits-page'
+import { LimitsPage, RecheckButton } from '@/components/limits-page'
 import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
@@ -47,21 +47,23 @@ export function LimitsPanel({
   const busy = refreshing || limits.some(entry => entry.busy)
   const mergedLimits = limits.map(entry => ({ ...entry, error: errors[entry.engine] ?? entry.error }))
 
-  const refresh = async (includeClaude: boolean) => {
+  const refresh = async () => {
     setRefreshing(true)
     setErrors({})
-    for (const entry of limits.filter(item => (includeClaude ? item.engine === 'claude' : item.engine !== 'claude'))) {
-      try {
-        await api.refreshLimits(entry.engine)
-      } catch (failure) {
-        setErrors(previous => ({ ...previous, [entry.engine]: errorMessage(failure) }))
-      }
-    }
+    await Promise.all(
+      limits.map(async entry => {
+        try {
+          await api.refreshLimits(entry.engine)
+        } catch (failure) {
+          setErrors(previous => ({ ...previous, [entry.engine]: errorMessage(failure) }))
+        }
+      }),
+    )
     setRefreshing(false)
   }
 
   if (mode === 'page') {
-    return <LimitsPage limits={mergedLimits} offline={offline} busy={busy} onRefresh={includeClaude => void refresh(includeClaude)} />
+    return <LimitsPage limits={mergedLimits} offline={offline} busy={busy} onRefresh={() => void refresh()} />
   }
 
   return (
@@ -80,28 +82,14 @@ export function LimitsPanel({
         ) : (
           <SectionTitle className="flex-1 px-1.5 py-1">Limits</SectionTitle>
         )}
-        {open && <RecheckButton offline={offline} busy={busy} size="xs" onRefresh={includeClaude => void refresh(includeClaude)} />}
+        {open && <RecheckButton offline={offline} busy={busy} size="xs" onRefresh={() => void refresh()} />}
       </div>
-      {open && (
-        <>
-          <CompactTable limits={mergedLimits} offline={offline} busy={busy} onCheck={() => void refresh(true)} />
-        </>
-      )}
+      {open && <CompactTable limits={mergedLimits} offline={offline} />}
     </section>
   )
 }
 
-function CompactTable({
-  limits,
-  offline,
-  busy,
-  onCheck,
-}: {
-  limits: EngineLimits[]
-  offline: boolean
-  busy: boolean
-  onCheck: () => void
-}) {
+function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: boolean }) {
   return (
     <table className="w-full table-fixed border-collapse" aria-label="Engine limits">
       <colgroup>
@@ -145,7 +133,6 @@ function CompactTable({
                     {name}
                   </Text>
                 </div>
-                {entry.engine === 'claude' && <ClaudeCheck offline={offline} busy={busy} onCheck={onCheck} />}
               </th>
               <td className={cn(CELL, 'overflow-hidden')}>
                 <div className="grid justify-items-start text-2xs leading-tight">

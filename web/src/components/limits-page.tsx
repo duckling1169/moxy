@@ -26,10 +26,10 @@ export function RecheckButton({
   offline: boolean
   busy: boolean
   size?: 'sm' | 'xs'
-  onRefresh: (includeClaude: boolean) => void
+  onRefresh: () => void
 }) {
   return (
-    <Button variant="outline" size={size} className="rounded-full" disabled={offline || busy} onClick={() => onRefresh(false)}>
+    <Button variant="outline" size={size} className="rounded-full" disabled={offline || busy} onClick={onRefresh}>
       <RefreshCw className={cn('size-3', busy && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
       {busy ? 'Checking…' : 'Recheck'}
     </Button>
@@ -45,7 +45,7 @@ export function LimitsPage({
   limits: EngineLimits[]
   offline: boolean
   busy: boolean
-  onRefresh: (includeClaude: boolean) => void
+  onRefresh: () => void
 }) {
   return (
     <section className="mx-auto flex w-full max-w-140 flex-col gap-4" aria-label="Engine limits" data-mode="page">
@@ -59,32 +59,14 @@ export function LimitsPage({
       </div>
       <div className="divide-y">
         {limits.map(entry => (
-          <PageEngineCard key={entry.engine} entry={entry} offline={offline} busy={busy} onRefresh={onRefresh} />
+          <PageEngineCard key={entry.engine} entry={entry} offline={offline} />
         ))}
       </div>
     </section>
   )
 }
 
-export function ClaudeCheck({ offline, busy, onCheck }: { offline: boolean; busy: boolean; onCheck: () => void }) {
-  return (
-    <Button variant="ghost" size="xs" disabled={offline || busy} aria-label="Check Claude" title="Uses a Haiku turn" onClick={onCheck}>
-      Check
-    </Button>
-  )
-}
-
-function PageEngineCard({
-  entry,
-  offline,
-  busy,
-  onRefresh,
-}: {
-  entry: EngineLimits
-  offline: boolean
-  busy: boolean
-  onRefresh: (includeClaude: boolean) => void
-}) {
+function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: boolean }) {
   const name = engineName(entry.engine)
   const items = orderedLimits(entry.limits)
 
@@ -107,7 +89,6 @@ function PageEngineCard({
             )}
           </Text>
         </div>
-        {entry.engine === 'claude' && <ClaudeCheck offline={offline} busy={busy} onCheck={() => onRefresh(true)} />}
       </div>
       {entry.error && (
         <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
