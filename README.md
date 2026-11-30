@@ -110,7 +110,7 @@ Moxy is early and for one user.
 
 - It is built and used on Windows. `moxy install` and the logon task are Windows-only. Elsewhere you run `moxy serve` yourself, and you publish it with `tailscale serve` yourself. CI runs the unit tests on Windows and Linux, but nobody has run the full app on macOS or Linux.
 - Workers run as your user and have network access. Codex and Antigravity workers run with full access, and Claude runs in auto permission mode. A worktree separates changes, not permissions. Anything on the PC that can reach loopback is trusted.
-- Moxy keeps worktrees and does not clean them up. It does not copy `.env` files into them.
+- Moxy removes clean, unlocked worker worktrees and their `moxy/` branches after a verified merge. Worker diffs remain available from the merge commit. Run `moxy prune` to preview cleanup across known repositories or `moxy prune --apply` to clean up eligible leftovers. Moxy retains branches without a verified merge diff. Moxy leaves `.env` files in the original checkout.
 - There is no overlap warning when two workers touch the same files, no fresh-worker retry, and no merge or acceptance screen. Feedback happens in the conversation.
 - The orchestrator's tools are reachable only by the orchestrator. Attaching an external host is not implemented.
 - Learn shows sample topics and scores in a force graph with a chat. It is reachable at `/#/learn` only in the fake-backed preview (`npm run web:preview`) or with `?preview=learn`. It does not teach anything yet. The design notes are in [docs/research/learn-mode.md](docs/research/learn-mode.md).

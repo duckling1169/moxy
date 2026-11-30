@@ -224,7 +224,7 @@ export function createOrchestratorMcpServer(
         'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
       inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker') },
     },
-    args => asToolResult(() => summarizeWorker(workers.message(args.worker_id, args.text))),
+    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, args.text))),
   )
 
   server.registerTool(

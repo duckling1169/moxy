@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import type { Message, OrchestratorTurn, PostedMessage, Snapshot } from '../contracts/api.js'
+import type { Message, OrchestratorTurn, PostedMessage, Snapshot, Task, Worker } from '../contracts/api.js'
 
 export class MoxyClient {
   constructor(
@@ -28,6 +28,13 @@ export class MoxyClient {
 
   state(): Promise<Snapshot> {
     return this.request<Snapshot>('GET', '/api/state')
+  }
+
+  async repoRoots(): Promise<string[]> {
+    const [tasks, workers] = await Promise.all([this.request<Task[]>('GET', '/api/tasks'), this.request<Worker[]>('GET', '/api/workers')])
+    return [...tasks.map(task => task.repoRoot), ...workers.map(worker => worker.repo?.root)].filter(
+      (root): root is string => typeof root === 'string',
+    )
   }
 
   shutdown(): Promise<{ pid: number }> {
