@@ -95,7 +95,7 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
     await expect(fiveHour).toHaveAttribute('title', /Resets.*Observed/)
     await expect(compact.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
     await expect(compact.getByRole('button', { name: 'Recheck', exact: true })).toHaveCount(1)
-    await expect(compact.getByText('Hold to include Claude (uses a Haiku turn).')).toBeVisible()
+    await expect(claude.getByRole('button', { name: 'Check Claude' })).toBeVisible()
     await expect(compact.getByText(/Claude is checked only/)).toHaveCount(0)
     const engine = await claude.getByText('Claude', { exact: true }).filter({ visible: true }).boundingBox()
     const checked = await claude.locator('time').boundingBox()
@@ -122,16 +122,16 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
   const recheckBox = await recheck.boundingBox()
   if (!recheckBox) throw new Error('Expected Recheck button bounding box')
   if (isMobile(page)) expect(recheckBox.height).toBeGreaterThanOrEqual(36)
-  await recheck.click({ delay: 600 })
+  await claudeCard.getByRole('button', { name: 'Check Claude' }).click()
   await expect(claudeCard.getByLabel('5h limit remaining')).toContainText('58%')
   const agyCard = panel.getByRole('article', { name: 'Antigravity limits' })
   await expect(agyCard.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
-  await expect(panel.getByText(/Hold to include Claude/)).toBeVisible()
+  await expect(claudeCard.getByRole('button', { name: 'Check Claude' })).toBeVisible()
   expect(await limitsPage.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
   await page.screenshot({ path: `test-results/flat-limits-${isMobile(page) ? 'mobile' : 'desktop'}.png` })
 })
 
-test('recheck tap skips Claude and hold includes it', async ({ page }) => {
+test('recheck skips Claude and its Check button checks only Claude', async ({ page }) => {
   const engines: string[] = []
   await page.route('**/api/limits/*/refresh', async route => {
     engines.push(new URL(route.request().url()).pathname.split('/')[3] ?? '')
@@ -147,9 +147,9 @@ test('recheck tap skips Claude and hold includes it', async ({ page }) => {
     await expect.poll(() => engines.length).toBe(2)
     expect(engines.sort()).toEqual(['agy', 'codex'])
     engines.length = 0
-    await compactButton.click({ delay: 600 })
-    await expect.poll(() => engines.length).toBe(3)
-    expect(engines.sort()).toEqual(['agy', 'claude', 'codex'])
+    await page.getByRole('row', { name: 'Claude limits' }).filter({ visible: true }).getByRole('button', { name: 'Check Claude' }).click()
+    await expect.poll(() => engines.length).toBe(1)
+    expect(engines).toEqual(['claude'])
     engines.length = 0
   }
   await page.goto('/#/quota')
@@ -161,9 +161,9 @@ test('recheck tap skips Claude and hold includes it', async ({ page }) => {
   await expect.poll(() => engines.length).toBe(2)
   expect(engines.sort()).toEqual(['agy', 'codex'])
   engines.length = 0
-  await button.click({ delay: 600 })
-  await expect.poll(() => engines.length).toBe(3)
-  expect(engines.sort()).toEqual(['agy', 'claude', 'codex'])
+  await page.getByRole('article', { name: 'Claude limits' }).getByRole('button', { name: 'Check Claude' }).click()
+  await expect.poll(() => engines.length).toBe(1)
+  expect(engines).toEqual(['claude'])
 })
 
 test('limits color-code low quota, retain readings offline, and show refresh errors once', async ({ page }) => {

@@ -102,7 +102,7 @@ export function Settings({
               {snapshot.settings.limitsRefreshMinutes === 0
                 ? 'Automatic refresh is off.'
                 : `Refreshes Codex and Antigravity every ${snapshot.settings.limitsRefreshMinutes} minutes.`}{' '}
-              Claude is only checked when you press Recheck. Set 0 to turn automatic refresh off.
+              Claude is only checked when you select Check on its row. Set 0 to turn automatic refresh off.
             </Text>
             {error && (
               <Text as="p" size="xs" tone="destructive" className="mt-1.5 whitespace-pre-wrap" role="alert">
