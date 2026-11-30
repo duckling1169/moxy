@@ -95,7 +95,7 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
     await expect(fiveHour).toHaveAttribute('title', /Resets.*Observed/)
     await expect(compact.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
     await expect(compact.getByRole('button', { name: 'Recheck', exact: true })).toHaveCount(1)
-    await expect(claude.getByRole('button', { name: 'Check Claude' })).toBeVisible()
+    await expect(claude.getByRole('button', { name: 'Check Claude' })).toHaveCount(0)
     await expect(compact.getByText(/Claude is checked only/)).toHaveCount(0)
     const engine = await claude.getByText('Claude', { exact: true }).filter({ visible: true }).boundingBox()
     const checked = await claude.locator('time').boundingBox()
@@ -122,48 +122,29 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
   const recheckBox = await recheck.boundingBox()
   if (!recheckBox) throw new Error('Expected Recheck button bounding box')
   if (isMobile(page)) expect(recheckBox.height).toBeGreaterThanOrEqual(36)
-  await claudeCard.getByRole('button', { name: 'Check Claude' }).click()
+  await recheck.click()
   await expect(claudeCard.getByLabel('5h limit remaining')).toContainText('58%')
   const agyCard = panel.getByRole('article', { name: 'Antigravity limits' })
   await expect(agyCard.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
-  await expect(claudeCard.getByRole('button', { name: 'Check Claude' })).toBeVisible()
+  await expect(claudeCard.getByRole('button', { name: 'Check Claude' })).toHaveCount(0)
   expect(await limitsPage.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
   await page.screenshot({ path: `test-results/flat-limits-${isMobile(page) ? 'mobile' : 'desktop'}.png` })
 })
 
-test('recheck skips Claude and its Check button checks only Claude', async ({ page }) => {
+test('Recheck refreshes every engine', async ({ page }) => {
   const engines: string[] = []
   await page.route('**/api/limits/*/refresh', async route => {
     engines.push(new URL(route.request().url()).pathname.split('/')[3] ?? '')
     await route.fulfill({ json: [] })
   })
-  if (!isMobile(page)) {
-    await page.goto('/')
-    const compactButton = page
-      .getByRole('region', { name: 'Engine limits' })
-      .filter({ visible: true })
-      .getByRole('button', { name: 'Recheck', exact: true })
-    await compactButton.click()
-    await expect.poll(() => engines.length).toBe(2)
-    expect(engines.sort()).toEqual(['agy', 'codex'])
-    engines.length = 0
-    await page.getByRole('row', { name: 'Claude limits' }).filter({ visible: true }).getByRole('button', { name: 'Check Claude' }).click()
-    await expect.poll(() => engines.length).toBe(1)
-    expect(engines).toEqual(['claude'])
+  const paths = isMobile(page) ? ['/#/quota'] : ['/', '/#/quota']
+  for (const path of paths) {
+    await page.goto(path)
+    const panel = page.getByRole('region', { name: 'Engine limits' }).filter({ visible: true })
+    await panel.getByRole('button', { name: 'Recheck', exact: true }).click()
+    await expect.poll(() => engines.toSorted()).toEqual(['agy', 'claude', 'codex'])
     engines.length = 0
   }
-  await page.goto('/#/quota')
-  const button = page
-    .getByRole('region', { name: 'Engine limits' })
-    .filter({ visible: true })
-    .getByRole('button', { name: 'Recheck', exact: true })
-  await button.click()
-  await expect.poll(() => engines.length).toBe(2)
-  expect(engines.sort()).toEqual(['agy', 'codex'])
-  engines.length = 0
-  await page.getByRole('article', { name: 'Claude limits' }).getByRole('button', { name: 'Check Claude' }).click()
-  await expect.poll(() => engines.length).toBe(1)
-  expect(engines).toEqual(['claude'])
 })
 
 test('limits color-code low quota, retain readings offline, and show refresh errors once', async ({ page }) => {
@@ -171,7 +152,7 @@ test('limits color-code low quota, retain readings offline, and show refresh err
   await page.goto('/#/quota')
   const panel = page.getByRole('region', { name: 'Engine limits' }).filter({ visible: true })
   await panel.getByRole('button', { name: 'Recheck', exact: true }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh failure' })).toHaveCount(2)
+  await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh failure' })).toHaveCount(3)
 
   const now = new Date().toISOString()
   const snapshot = (await (await page.request.get('/api/state')).json()) as Snapshot
