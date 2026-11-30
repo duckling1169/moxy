@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export type ExecResult = { code: number; stdout: string; stderr: string }
-export type Exec = (command: string, args: readonly string[], options?: { timeoutMs?: number; cwd?: string }) => Promise<ExecResult>
+type SpawnOptions = { cwd?: string; env?: Record<string, string> }
+export type Exec = (command: string, args: readonly string[], options?: SpawnOptions & { timeoutMs?: number }) => Promise<ExecResult>
 
 function resolveCommand(command: string, args: readonly string[]): [string, string[]] {
   if (process.platform === 'win32' && command.toLowerCase() === 'npm') {
@@ -15,10 +16,14 @@ function resolveCommand(command: string, args: readonly string[]): [string, stri
   return [command, [...args]]
 }
 
+function spawnOptions({ cwd, env }: SpawnOptions) {
+  return { windowsHide: true, ...(cwd ? { cwd } : {}), ...(env ? { env: { ...process.env, ...env } } : {}) }
+}
+
 export const exec: Exec = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
     const [file, argv] = resolveCommand(command, args)
-    const child = spawn(file, argv, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...(options.cwd ? { cwd: options.cwd } : {}) })
+    const child = spawn(file, argv, { ...spawnOptions(options), stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
@@ -39,19 +44,13 @@ export const exec: Exec = (command, args, options = {}) =>
     })
   })
 
-export type SpawnPiped = (
-  command: string,
-  args: readonly string[],
-  options?: { cwd?: string; env?: Record<string, string> },
-) => ChildProcessWithoutNullStreams
+export type SpawnPiped = (command: string, args: readonly string[], options?: SpawnOptions) => ChildProcessWithoutNullStreams
 
 export const spawnPiped: SpawnPiped = (command, args, options = {}) => {
   const [file, argv] = resolveCommand(command, args)
   return spawn(file, argv, {
-    windowsHide: true,
+    ...spawnOptions(options),
     stdio: ['pipe', 'pipe', 'pipe'],
-    ...(options.cwd ? { cwd: options.cwd } : {}),
-    ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
   })
 }
 

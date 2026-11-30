@@ -63,7 +63,12 @@ export class CliLimitReaders implements LimitReaders {
   async agy(): Promise<Limit[] | null> {
     const binary = this.directBinary('agy')
     const out = await inTempFolder(cwd =>
-      this.run(binary, ['-p', '/usage', '--output-format', 'json', '--print-timeout', '90s'], { timeoutMs: AGY_TIMEOUT_MS, cwd }),
+      this.run(binary, ['-p', '/usage', '--output-format', 'json', '--print-timeout', '90s'], {
+        timeoutMs: AGY_TIMEOUT_MS,
+        cwd,
+        // https://antigravity.google/docs/cli/troubleshooting#resolve-self-updater-locks-and-failures
+        env: process.platform === 'win32' ? { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } : undefined,
+      }),
     )
     const limits = parseAgyUsage(out.stdout, this.now().toISOString())
     if (!limits && out.code !== 0) throw new Error(`agy /usage: ${lastLine(out.stderr) || `exit ${out.code}`}`)

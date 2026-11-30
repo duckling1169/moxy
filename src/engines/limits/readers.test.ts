@@ -15,9 +15,9 @@ const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, imp
 const NOW = new Date('2026-11-17T22:00:00Z')
 
 function fakeExec(answers: Record<string, { code?: number; stdout?: string; stderr?: string }>) {
-  const calls: { command: string; args: readonly string[]; cwd: string | undefined }[] = []
+  const calls: { command: string; args: readonly string[]; options: Parameters<Exec>[2] }[] = []
   const run: Exec = async (command, args, options) => {
-    calls.push({ command, args, cwd: options?.cwd })
+    calls.push({ command, args, options })
     const a = answers[command]
     if (!a) throw new Error(`spawn ${command} ENOENT`)
     return { code: a.code ?? 0, stdout: a.stdout ?? '', stderr: a.stderr ?? '' }
@@ -118,7 +118,9 @@ describe('CliLimitReaders', () => {
     const limits = await new CliLimitReaders({ exec: run, now: () => NOW, directBinary: engine => engine }).agy()
     expect(limits).toHaveLength(5)
     expect(calls[0]?.args).toEqual(['-p', '/usage', '--output-format', 'json', '--print-timeout', '90s'])
-    expect(calls[0]?.cwd).toMatch(/moxy-probe-/)
+    expect(calls[0]?.options?.cwd).toMatch(/moxy-probe-/)
+    expect(calls[0]?.options?.timeoutMs).toBe(100_000)
+    expect(calls[0]?.options?.env).toEqual(process.platform === 'win32' ? { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } : undefined)
   })
 
   it('probes Claude on the cheapest model with no tools and no saved session', async () => {

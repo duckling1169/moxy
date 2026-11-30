@@ -10,7 +10,7 @@ Moxy does not hold API keys. Each engine keeps its own login, and Moxy drives th
 
 - **Task records.** Each task keeps its plan, notes, testing steps, workers and delivery. Tasks and worker results survive a restart.
 - **Workers in worktrees.** A worker in a git repository gets its own `<repo>-worktrees/<name>` checkout on a `moxy/` branch. Moxy merges it with `--no-ff` when the main checkout is clean.
-- **Engine limits.** Claude, Codex and Antigravity each have their own quota. Moxy shows what is left and when it resets. When a turn hits a limit, you can switch engine and retry.
+- **Engine limits.** Claude, Codex and Antigravity each have their own quota. Moxy shows what is left and when it resets. When a turn hits a limit, you can switch engine and retry. On Windows, Antigravity quota checks disable the CLI's background updater for that invocation to prevent terminal flashes.
 - **Follow-ups.** The orchestrator can set a timer, such as "retry when the limit resets at 15:00", and wakes up when it is due.
 - **History search.** The orchestrator can search and re-read earlier conversation instead of keeping it all in context.
 - **Project notes and memory.** Each repository has one short project note. Standing instructions and preferences apply to every task.
