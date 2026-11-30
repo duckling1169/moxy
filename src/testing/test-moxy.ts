@@ -18,6 +18,7 @@ export async function startTestMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     adapters: echoAdapter(),
     tailscaleOwner: async () => ALLOWED_LOGIN,
     testOrPreviewTailscalePeerLookup: () => Promise.resolve(true),
+    engineInstalled: () => true,
     log: silentLog,
     limitReaders: {
       codex: async () => [],

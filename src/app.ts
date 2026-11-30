@@ -110,7 +110,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       adapters: adaptersProxy,
       worktrees,
       protectedFolders: protectedFolders(paths.home),
-      isInstalled: isEngineInstalled,
+      isInstalled: options.engineInstalled ?? isEngineInstalled,
       log,
       onTurnEnded: (worker, turn) => {
         limits.afterTurn(worker.engine)

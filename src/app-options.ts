@@ -24,5 +24,6 @@ export type MoxyOptions = {
   models?: Pick<ModelCatalog, 'get'>
   pushSender?: PushSender
   orchestratorAvailable?: (engine: Engine) => boolean
+  engineInstalled?: (engine: Engine) => boolean
   keepAwake?: Pick<KeepAwake, 'set' | 'release'>
 }
