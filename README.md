@@ -75,7 +75,7 @@ moxy say "In C:\Code\my-project, read the README and suggest one small improveme
 3. Add the page to your home screen.
 4. Turn on notifications in Settings on each device that should get them. On iPhone or iPad, open the home-screen app first.
 
-Moxy only listens on loopback. Tailscale Serve is the only way in. A request needs a Tailscale login that appears in `allowedLogins`, and writes are checked against Host and Origin. Notifications carry the task title and a link, not code or output.
+Moxy only listens on loopback. Remote access goes through Tailscale Serve. Moxy accepts the identity header only after the OS identifies the TCP peer as the Tailscale daemon, and the login must appear in `allowedLogins`. If process ownership is unavailable, remote authentication fails. The local CLI uses a bearer token, and web writes are checked against Host and Origin. Notifications carry the task title and a link, not code or output.
 
 ## Configuration
 

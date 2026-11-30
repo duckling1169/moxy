@@ -1,4 +1,7 @@
-import { HttpError } from '../shared/http.js'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+import { errorText } from '../shared/errors.js'
+import { HttpError, sendJson } from '../shared/http.js'
 
 const NOT_FOUND_ROUTES: readonly [string, RegExp][] = [
   ['/api/tasks/', /^unknown task [\w-]+$/],
@@ -17,7 +20,7 @@ const BAD_REQUEST_PATTERNS: readonly RegExp[] = [
 
 const PUSH_ERRORS = new Set(['Invalid push subscription', 'This push subscription belongs to another login', 'Push device limit reached'])
 
-export function routeError(error: unknown, path: string): HttpError | undefined {
+function routeError(error: unknown, path: string): HttpError | undefined {
   if (error instanceof HttpError) return error.status < 500 ? error : undefined
   if (!(error instanceof Error)) return
   const message = error.message
@@ -27,4 +30,15 @@ export function routeError(error: unknown, path: string): HttpError | undefined 
   if (BAD_REQUEST_PATTERNS.some(pattern => pattern.test(message)) || (path === '/api/push/subscribe' && PUSH_ERRORS.has(message))) {
     return new HttpError(400, message)
   }
+}
+
+export function sendRouteFailure(req: IncomingMessage, res: ServerResponse, { path, error }: { path: string; error: unknown }): void {
+  const failure = routeError(error, path)
+  if (!failure) console.error(`Moxy web ${req.method} ${path}: ${errorText(error)}`)
+  if (res.headersSent) return void res.destroy()
+  if (!req.complete) {
+    if (failure?.status === 408) res.setHeader('Connection', 'close')
+    req.resume()
+  }
+  sendJson(res, failure?.status ?? 500, { error: failure?.message ?? 'internal error' })
 }

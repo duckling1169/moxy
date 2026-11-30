@@ -1,5 +1,4 @@
 import { cp, mkdtemp, rm } from 'node:fs/promises'
-import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { publishPreview } from './preview-artifacts.js'
 import { seedPreviewLearn } from './preview-learn-seed.js'
+import { createPreviewProxy } from './preview-proxy.js'
 
 import { startMoxy } from '../src/app.js'
 import type { Limit } from '../src/contracts/api.js'
@@ -176,6 +176,7 @@ const sampleLimits = (usedPercent: number, stale = false): Limit[] => {
     { name: 'week', usedPercent: 72, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), stale, observedAt },
   ]
 }
+const previewProxy = createPreviewProxy(LOGIN)
 const moxy = await startMoxy({
   staticDir,
   home,
@@ -204,6 +205,7 @@ const moxy = await startMoxy({
   },
   workspace: home,
   tailscaleOwner: async () => LOGIN,
+  testOrPreviewTailscalePeerLookup: previewProxy.lookup,
   log: () => {},
 })
 
@@ -286,26 +288,7 @@ for (const [index, text] of [
 }
 previewAdapter.delayMs = REPLY_DELAY_MS
 
-const proxy = createServer((incoming, outgoing) => {
-  const upstream = request(
-    {
-      host: '127.0.0.1',
-      port: moxy.webPort,
-      path: incoming.url,
-      method: incoming.method,
-      headers: { ...incoming.headers, 'tailscale-user-login': LOGIN },
-    },
-    response => {
-      outgoing.writeHead(response.statusCode ?? 502, response.headers)
-      response.pipe(outgoing)
-    },
-  )
-  upstream.on('error', () => {
-    if (!outgoing.headersSent) outgoing.writeHead(502)
-    outgoing.end('Preview server unavailable')
-  })
-  incoming.pipe(upstream)
-})
+const proxy = previewProxy.server(moxy.webPort)
 await new Promise<void>((resolve, reject) => {
   proxy.once('error', reject)
   proxy.listen(PREVIEW_PORT, '127.0.0.1', resolve)

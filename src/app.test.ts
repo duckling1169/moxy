@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { describe, expect, it } from 'vitest'
 
-import type { MoxyOptions } from './app.js'
+import type { MoxyOptions } from './app-options.js'
 import type { WorkerChanges } from './contracts/api.js'
 import { Database, DatabaseInUseError } from './db/database.js'
 import { MOXY_SCHEMA } from './db/schema.js'

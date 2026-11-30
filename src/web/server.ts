@@ -13,7 +13,7 @@ import type { LearnService } from '../learn/service.js'
 import type { OrchestratorLoop } from '../orchestrator/loop.js'
 import type { Orchestrator } from '../orchestrator/service.js'
 import type { PushNotifier } from '../platform/push.js'
-import { errorText } from '../shared/errors.js'
+import type { TailscalePeerLookup } from '../platform/tailscale-peer.js'
 import { HttpError, listenOnLoopback, sendJson } from '../shared/http.js'
 import type { LoopbackServer } from '../shared/http.js'
 import type { Settings } from '../shared/settings.js'
@@ -22,7 +22,7 @@ import type { Workers } from '../workers/service.js'
 import type { Identity } from './identity.js'
 import { identify, writeCheck } from './identity.js'
 import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './learn-routes.js'
-import { routeError } from './route-error.js'
+import { sendRouteFailure } from './route-error.js'
 import { parsePageParams, StateSync } from './state-sync.js'
 import { serveStatic } from './static.js'
 import { UPLOAD_TYPE, Uploads } from './uploads.js'
@@ -48,6 +48,7 @@ export type WebServerOptions = {
   changes: ChangeFeed
   allowedLogins: readonly string[]
   token: string
+  testOrPreviewTailscalePeerLookup?: TailscalePeerLookup
   port: number
   host: string
   staticDir: string
@@ -78,6 +79,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   }
   await uploads.initialize(referenced)
   const checkWrite = writeCheck()
+  const identifyRequest = identify(options.allowedLogins, options.token, options.testOrPreviewTailscalePeerLookup)
   const sync = new StateSync({
     host: options.host,
     orchestrator,
@@ -262,24 +264,13 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
     return routeCollection(req, res, path)
   }
 
-  const sendRouteFailure = (req: IncomingMessage, res: ServerResponse, { path, error }: { path: string; error: unknown }) => {
-    const failure = routeError(error, path)
-    if (!failure) console.error(`Moxy web ${req.method} ${path}: ${errorText(error)}`)
-    if (res.headersSent) return void res.destroy()
-    if (!req.complete) {
-      if (failure?.status === 408) res.setHeader('Connection', 'close')
-      req.resume()
-    }
-    sendJson(res, failure?.status ?? 500, { error: failure?.message ?? 'internal error' })
-  }
-
   const server = await listenOnLoopback(options.port, async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     if (req.method === 'GET' && path === '/health') {
       sendJson(res, 200, { ok: true, app: 'moxy' })
       return
     }
-    const who = identify(req.headers, options.allowedLogins, options.token)
+    const who = await identifyRequest(req)
     if (!who.ok) {
       sendJson(res, who.status, { error: who.error })
       return

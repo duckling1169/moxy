@@ -1,21 +1,17 @@
-import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
+import type { IncomingMessage } from 'node:http'
+import type { Socket } from 'node:net'
 
+import { isTailscalePeer, type TailscalePeerLookup } from '../platform/tailscale-peer.js'
 import { tailscaleHost } from '../platform/tailscale.js'
+import { errorText } from '../shared/errors.js'
 import { exec } from '../shared/exec.js'
 import { hasBearer, isLoopbackHost } from '../shared/http.js'
 
 export type Identity = { ok: true; login: string; local: boolean } | { ok: false; status: 401 | 403; error: string }
 
-const LOCAL_LOGIN = 'local'
+const NO_IDENTITY = 'No Tailscale identity. Open Moxy through its Tailscale Serve address.'
 
-export function identify(headers: IncomingHttpHeaders, allowedLogins: readonly string[], localToken: string): Identity {
-  // Any process that reaches loopback can supply the Tailscale identity header.
-  const raw = headers['tailscale-user-login']
-  const login = (Array.isArray(raw) ? raw[0] : raw)?.trim()
-  if (!login) {
-    if (isLoopbackHost(headers.host) && hasBearer(headers.authorization, localToken)) return { ok: true, login: LOCAL_LOGIN, local: true }
-    return { ok: false, status: 401, error: 'No Tailscale identity. Open Moxy through its Tailscale Serve address.' }
-  }
+function allowlistedIdentity(login: string, allowedLogins: readonly string[]): Identity {
   if (!allowedLogins.some(allowed => allowed.toLowerCase() === login.toLowerCase())) {
     const error =
       allowedLogins.length === 0
@@ -24,6 +20,31 @@ export function identify(headers: IncomingHttpHeaders, allowedLogins: readonly s
     return { ok: false, status: 403, error }
   }
   return { ok: true, login, local: false }
+}
+
+export function identify(allowedLogins: readonly string[], localToken: string, lookup: TailscalePeerLookup = isTailscalePeer) {
+  const peers = new WeakMap<Socket, Promise<boolean>>()
+  const trustedPeer = (socket: Socket) => {
+    const found = peers.get(socket)
+    if (found) return found
+    const pending = Promise.resolve().then(() => lookup(socket))
+    peers.set(socket, pending)
+    return pending
+  }
+  return async ({ headers, socket }: IncomingMessage): Promise<Identity> => {
+    const raw = headers['tailscale-user-login']
+    const login = (Array.isArray(raw) ? raw[0] : raw)?.trim()
+    let error = NO_IDENTITY
+    if (login) {
+      try {
+        if ((await trustedPeer(socket)) && !socket.destroyed) return allowlistedIdentity(login, allowedLogins)
+      } catch (cause) {
+        error = `Could not verify the Tailscale TCP peer. ${errorText(cause)}`
+      }
+    }
+    if (isLoopbackHost(headers.host) && hasBearer(headers.authorization, localToken)) return { ok: true, login: 'local', local: true }
+    return { ok: false, status: 401, error }
+  }
 }
 
 export function writeCheck(lookup = () => tailscaleHost(exec, 3000)) {

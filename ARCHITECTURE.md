@@ -62,6 +62,8 @@ flowchart LR
 
 On restart, every `in_progress` worker turn and merge becomes `cancelled` and goes to the inbox like any ended turn. Leftover sessions are stopped.
 
+The web listener verifies the loopback TCP peer before accepting a Tailscale Serve identity header. It caches the OS ownership verdict for the life of the socket and checks each login against the allowlist. Peer verification requires visibility into the Tailscale process. Local web CLI requests and the separate MCP listener use their own bearer tokens.
+
 ## Rules
 
 ### Import boundaries
