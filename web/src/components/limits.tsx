@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { EngineLimits } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
 import { observation, quotaTone, remainingText, shortLimitLabel } from '@/components/limits-format'
-import { CLAUDE_RECHECK_HINT, LimitsPage, RecheckButton } from '@/components/limits-page'
+import { ClaudeCheck, LimitsPage, RecheckButton } from '@/components/limits-page'
 import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
@@ -46,12 +46,11 @@ export function LimitsPanel({
   const [refreshing, setRefreshing] = useState(false)
   const busy = refreshing || limits.some(entry => entry.busy)
   const mergedLimits = limits.map(entry => ({ ...entry, error: errors[entry.engine] ?? entry.error }))
-  const hasClaude = limits.some(entry => entry.engine === 'claude')
 
   const refresh = async (includeClaude: boolean) => {
     setRefreshing(true)
     setErrors({})
-    for (const entry of limits.filter(item => includeClaude || item.engine !== 'claude')) {
+    for (const entry of limits.filter(item => (includeClaude ? item.engine === 'claude' : item.engine !== 'claude'))) {
       try {
         await api.refreshLimits(entry.engine)
       } catch (failure) {
@@ -85,19 +84,24 @@ export function LimitsPanel({
       </div>
       {open && (
         <>
-          <CompactTable limits={mergedLimits} offline={offline} />
-          {hasClaude && (
-            <Text as="div" size="2xs" tone="faint" className="px-1 py-0.75">
-              {CLAUDE_RECHECK_HINT}
-            </Text>
-          )}
+          <CompactTable limits={mergedLimits} offline={offline} busy={busy} onCheck={() => void refresh(true)} />
         </>
       )}
     </section>
   )
 }
 
-function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: boolean }) {
+function CompactTable({
+  limits,
+  offline,
+  busy,
+  onCheck,
+}: {
+  limits: EngineLimits[]
+  offline: boolean
+  busy: boolean
+  onCheck: () => void
+}) {
   return (
     <table className="w-full table-fixed border-collapse" aria-label="Engine limits">
       <colgroup>
@@ -129,7 +133,7 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
           <tbody key={entry.engine}>
             <tr aria-label={`${name} limits`}>
               <th scope="row" className={cn(CELL, 'overflow-hidden pr-0')}>
-                <div className="flex min-w-0 items-center gap-1 text-2xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 text-2xs">
                   <EngineIcon engine={entry.engine} className="size-3" />
                   <Text
                     size="2xs"
@@ -141,6 +145,7 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
                     {name}
                   </Text>
                 </div>
+                {entry.engine === 'claude' && <ClaudeCheck offline={offline} busy={busy} onCheck={onCheck} />}
               </th>
               <td className={cn(CELL, 'overflow-hidden')}>
                 <div className="grid justify-items-start text-2xs leading-tight">

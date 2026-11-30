@@ -100,7 +100,7 @@ Everything lives in `~/.moxy` (or the folder from `--home` or `MOXY_HOME`).
 
 Run `moxy restart` after editing the file.
 
-Limit checks read Codex through its app-server and Antigravity through `agy /usage`. Claude is checked with a small Haiku turn with tools off, and only when you press Recheck.
+Limit checks read Codex through its app-server and Antigravity through `agy /usage`. Claude is checked with a small Haiku turn with tools off, and only when you select Check on its row.
 
 Moxy uses ports 18798 (web), 18797 (MCP, bearer token) and 18796 (Claw), all on loopback.
 

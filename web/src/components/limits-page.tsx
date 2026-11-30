@@ -1,5 +1,4 @@
 import { RefreshCw } from 'lucide-react'
-import { useRef } from 'react'
 
 import type { EngineLimits, Limit } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
@@ -18,8 +17,6 @@ import { engineError } from '@/lib/engine-error'
 import { clockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-export const CLAUDE_RECHECK_HINT = 'Hold to include Claude (uses a Haiku turn).'
-
 export function RecheckButton({
   offline,
   busy,
@@ -31,22 +28,8 @@ export function RecheckButton({
   size?: 'sm' | 'xs'
   onRefresh: (includeClaude: boolean) => void
 }) {
-  const pressedAt = useRef(0)
   return (
-    <Button
-      variant="outline"
-      size={size}
-      className="rounded-full"
-      disabled={offline || busy}
-      title="Hold to include Claude (uses a Haiku turn)"
-      onPointerDown={() => {
-        pressedAt.current = Date.now()
-      }}
-      onClick={() => {
-        onRefresh(pressedAt.current > 0 && Date.now() - pressedAt.current >= 500)
-        pressedAt.current = 0
-      }}
-    >
+    <Button variant="outline" size={size} className="rounded-full" disabled={offline || busy} onClick={() => onRefresh(false)}>
       <RefreshCw className={cn('size-3', busy && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
       {busy ? 'Checking…' : 'Recheck'}
     </Button>
@@ -64,7 +47,6 @@ export function LimitsPage({
   busy: boolean
   onRefresh: (includeClaude: boolean) => void
 }) {
-  const hasClaude = limits.some(entry => entry.engine === 'claude')
   return (
     <section className="mx-auto flex w-full max-w-140 flex-col gap-4" aria-label="Engine limits" data-mode="page">
       {offline && (
@@ -77,19 +59,32 @@ export function LimitsPage({
       </div>
       <div className="divide-y">
         {limits.map(entry => (
-          <PageEngineCard key={entry.engine} entry={entry} offline={offline} />
+          <PageEngineCard key={entry.engine} entry={entry} offline={offline} busy={busy} onRefresh={onRefresh} />
         ))}
       </div>
-      {hasClaude && (
-        <Text as="p" size="xs" tone="faint">
-          {CLAUDE_RECHECK_HINT}
-        </Text>
-      )}
     </section>
   )
 }
 
-function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: boolean }) {
+export function ClaudeCheck({ offline, busy, onCheck }: { offline: boolean; busy: boolean; onCheck: () => void }) {
+  return (
+    <Button variant="ghost" size="xs" disabled={offline || busy} aria-label="Check Claude" title="Uses a Haiku turn" onClick={onCheck}>
+      Check
+    </Button>
+  )
+}
+
+function PageEngineCard({
+  entry,
+  offline,
+  busy,
+  onRefresh,
+}: {
+  entry: EngineLimits
+  offline: boolean
+  busy: boolean
+  onRefresh: (includeClaude: boolean) => void
+}) {
   const name = engineName(entry.engine)
   const items = orderedLimits(entry.limits)
 
@@ -112,6 +107,7 @@ function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: bool
             )}
           </Text>
         </div>
+        {entry.engine === 'claude' && <ClaudeCheck offline={offline} busy={busy} onCheck={() => onRefresh(true)} />}
       </div>
       {entry.error && (
         <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
