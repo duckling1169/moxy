@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 
+import { tailscaleHost } from '../platform/tailscale.js'
 import { exec } from '../shared/exec.js'
 import { hasBearer, isLoopbackHost } from '../shared/http.js'
 
@@ -25,7 +26,7 @@ export function identify(headers: IncomingHttpHeaders, allowedLogins: readonly s
   return { ok: true, login, local: false }
 }
 
-export function writeCheck(lookup = tailscaleHost) {
+export function writeCheck(lookup = () => tailscaleHost(exec, 3000)) {
   let cached: { until: number; host: Promise<string | null> } | undefined
   return async (req: IncomingMessage, contentType = 'application/json'): Promise<string | null> => {
     if (req.method === 'GET' || req.method === 'HEAD') return null
@@ -46,16 +47,5 @@ export function writeCheck(lookup = tailscaleHost) {
     if (!expected) return 'Host is not a Moxy address'
     const origin = req.headers.origin
     return origin === expected || (!originRequired && origin === undefined) ? null : 'Origin must match the Moxy address'
-  }
-}
-
-async function tailscaleHost(): Promise<string | null> {
-  try {
-    const result = await exec('tailscale', ['status', '--json'], { timeoutMs: 3000 })
-    if (result.code !== 0) return null
-    const status = JSON.parse(result.stdout) as { Self?: { DNSName?: string } }
-    return status.Self?.DNSName?.toLowerCase().replace(/\.$/, '') || null
-  } catch {
-    return null
   }
 }

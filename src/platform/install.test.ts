@@ -10,10 +10,11 @@ import { temporaryHome } from '../testing/harness.js'
 import { install, restart, status, stop, uninstall, upgradeClaw, workingText } from './install.js'
 import type { CommandContext, LocalMoxy } from './install.js'
 import { LogonTask, taskXml } from './logon-task.js'
-import { ensureServe, serveState } from './tailscale.js'
+import { ensureServe, readServe, serveState } from './tailscale.js'
 
 const PORT = 18798
-const serveJson = (proxy: string) => JSON.stringify({ Web: { 'pc.tail.ts.net:443': { Handlers: { '/': { Proxy: proxy } } } } })
+const HOST = 'pc.tail.ts.net'
+const serveJson = (proxy: string, host = HOST) => JSON.stringify({ Web: { [`${host}:443`]: { Handlers: { '/': { Proxy: proxy } } } } })
 const idle = { workers: [], conversation: [] } as unknown as Snapshot
 const busy = {
   workers: [{ status: 'in_progress' }, { status: 'completed' }],
@@ -55,7 +56,8 @@ async function machine(options: MachineOptions = {}) {
     if (line === 'npm root -g') return { code: 0, stdout: `${globalRoot}\n`, stderr: '' }
     if (line.startsWith('npm install -g')) await writeClaw('7.30.0')
     if (line === 'tailscale status --json') {
-      const stdout = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1 }, User: { 1: { LoginName: 'you@example.com' } } })
+      const self = { UserID: 1, DNSName: `${HOST}.` }
+      const stdout = JSON.stringify({ BackendState: 'Running', Self: self, User: { 1: { LoginName: 'you@example.com' } } })
       return { code: 0, stdout, stderr: '' }
     }
     if (line === 'tailscale serve status --json') return { code: 0, stdout: serve, stderr: '' }
@@ -240,17 +242,37 @@ describe('logon task', () => {
 })
 
 describe('tailscale serve', () => {
-  it('reads what serves the HTTPS root', () => {
-    expect(serveState(serveJson('http://127.0.0.1:18798'), PORT)).toEqual({ kind: 'moxy' })
-    expect(serveState(serveJson('http://localhost:18798/'), PORT)).toEqual({ kind: 'moxy' })
-    expect(serveState(serveJson('http://127.0.0.1:3000'), PORT)).toEqual({ kind: 'other', target: 'http://127.0.0.1:3000' })
-    expect(serveState('{}', PORT)).toEqual({ kind: 'none' })
-    expect(serveState('not json', PORT)).toMatchObject({ kind: 'unavailable' })
+  it("reads what serves this machine's HTTPS root", () => {
+    expect(serveState(serveJson('http://127.0.0.1:18798'), PORT, HOST)).toEqual({ kind: 'moxy' })
+    expect(serveState(serveJson('http://localhost:18798/'), PORT, HOST)).toEqual({ kind: 'moxy' })
+    expect(serveState(serveJson('http://127.0.0.1:3000'), PORT, HOST)).toEqual({ kind: 'other', target: 'http://127.0.0.1:3000' })
+    expect(serveState('{}', PORT, HOST)).toEqual({ kind: 'none' })
+    expect(serveState('not json', PORT, HOST)).toMatchObject({ kind: 'unavailable' })
+  })
+
+  it('ignores a mapping left under an old machine name', () => {
+    expect(serveState(serveJson('http://127.0.0.1:18798', 'old-pc.tail.ts.net'), PORT, HOST)).toEqual({ kind: 'none' })
+  })
+
+  it('publishes Moxy again after the machine is renamed', async () => {
+    const m = await machine({ serve: serveJson(`http://127.0.0.1:${PORT}`, 'old-pc.tail.ts.net') })
+    await status(m.context)
+    expect(m.lines).toContain('Tailscale  signed in as you@example.com; tailscale serve does not publish Moxy')
+    await install(m.context)
+    expect(m.calls).toContain(`tailscale serve --bg ${PORT}`)
+    expect(m.lines).toContain('published Moxy on your tailnet with tailscale serve')
   })
 
   it('reports a failed publish instead of throwing', async () => {
-    const run: Exec = async (_command, args) =>
-      args[1] === 'status' ? { code: 0, stdout: '{}', stderr: '' } : { code: 1, stdout: '', stderr: 'serve: access denied' }
+    const run: Exec = async (_command, args) => {
+      if (args[0] === 'status') return { code: 0, stdout: JSON.stringify({ Self: { DNSName: `${HOST}.` } }), stderr: '' }
+      return args[1] === 'status' ? { code: 0, stdout: '{}', stderr: '' } : { code: 1, stdout: '', stderr: 'serve: access denied' }
+    }
     expect(await ensureServe(PORT, run)).toEqual({ state: { kind: 'unavailable', reason: 'serve: access denied' }, changed: false })
+  })
+
+  it('says when Tailscale has no name for this machine', async () => {
+    const run: Exec = async () => ({ code: 1, stdout: '', stderr: 'not running' })
+    expect(await readServe(PORT, run)).toEqual({ kind: 'unavailable', reason: 'tailscale status has no name for this machine' })
   })
 })
