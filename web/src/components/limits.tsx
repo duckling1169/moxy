@@ -3,7 +3,8 @@ import { useState } from 'react'
 
 import type { EngineLimits } from '@contracts/api'
 import { EngineIcon, engineName } from '@/components/engine-icon'
-import { observation, quotaTone, remainingText, shortLimitLabel } from '@/components/limits-format'
+import { LimitReading } from '@/components/limit-reading'
+import { remainingText, shortLimitLabel } from '@/components/limits-format'
 import { LimitsPage, RecheckButton } from '@/components/limits-page'
 import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
@@ -149,15 +150,8 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
                 const limit = entry.limits.find(item => item.name === limitName)
                 const label = shortLimitLabel(limitName)
                 return (
-                  <td
-                    className={cn(CELL, REMAINING, 'text-2xs')}
-                    key={limitName}
-                    aria-label={`${label} limit remaining`}
-                    title={observation(limit)}
-                  >
-                    <Text size="2xs" tone={quotaTone(limit, offline)} className="tabular-nums">
-                      {remainingText(limit)}
-                    </Text>
+                  <td className={cn(CELL, REMAINING, 'text-2xs')} key={limitName} aria-label={`${label} limit remaining`}>
+                    <LimitReading limit={limit} offline={offline} />
                   </td>
                 )
               })}
@@ -171,11 +165,9 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
             )}
             {extraLimits.length > 0 && (
               <tr>
-                <td colSpan={4} className={cn(CELL, 'text-2xs wrap-anywhere [&>span+span]:ml-2')}>
+                <td colSpan={4} className={cn(CELL, 'text-2xs wrap-anywhere [&>button+button]:ml-2')}>
                   {extraLimits.map(limit => (
-                    <Text key={limit.name} size="2xs" tone={quotaTone(limit, offline)} title={observation(limit)} className="tabular-nums">
-                      {limit.name}: {remainingText(limit)} left
-                    </Text>
+                    <LimitReading key={limit.name} limit={limit} offline={offline} extra />
                   ))}
                 </td>
               </tr>

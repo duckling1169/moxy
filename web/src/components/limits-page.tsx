@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { engineError } from '@/lib/engine-error'
-import { clockTime } from '@/lib/format'
+import { clockTime, resetDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export function RecheckButton({
@@ -114,6 +114,7 @@ function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: bool
 
 function PageLimitRow({ limit, offline }: { limit: Limit; offline: boolean }) {
   const pct = remainingPercent(limit) ?? 0
+  const reset = resetDateTime(limit.resetsAt)
   const label = limitLabel(limit.name)
   const shortLabel = shortLimitLabel(limit.name)
   return (
@@ -151,7 +152,7 @@ function PageLimitRow({ limit, offline }: { limit: Limit; offline: boolean }) {
         <div className={cn('h-full rounded-full', quotaBarClass(limit, offline))} style={{ width: `${pct}%` }} />
       </div>
       <Text as="div" size="xs" tone="faint" className="flex flex-wrap items-center gap-x-1.5 tabular-nums">
-        <span>Resets {limit.resetsAt ? <time dateTime={limit.resetsAt}>{clockTime(limit.resetsAt)}</time> : 'unknown'}</span>
+        <span>Resets {reset ? <time dateTime={limit.resetsAt ?? undefined}>{reset}</time> : 'unknown'}</span>
         {limit.observedAt && (
           <>
             <span aria-hidden="true">·</span>

@@ -185,7 +185,7 @@ export function App() {
               />
             )}
             {route.kind !== 'quota' && (
-              <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2 max-md:hidden">
+              <div className="max-h-1/2 overflow-auto border-t px-1.5 py-2">
                 <LimitsPanel
                   limits={snapshot.limits}
                   offline={offline}
