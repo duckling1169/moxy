@@ -1,5 +1,5 @@
 import type { Limit } from '../../../src/contracts/api'
-import { clockTime } from '../lib/format'
+import { clockTime, resetDateTime } from '../lib/format'
 
 export function remainingPercent(limit: Limit | undefined): number | null {
   return limit ? Math.max(0, Math.min(100, Math.round(100 - limit.usedPercent))) : null
@@ -48,7 +48,7 @@ export function orderedLimits(items: Limit[]): Limit[] {
 
 export function observation(limit: Limit | undefined): string {
   if (!limit) return 'No limit reading available'
-  const reset = limit.resetsAt ? clockTime(limit.resetsAt) : 'unknown'
+  const reset = resetDateTime(limit.resetsAt) ?? 'unknown'
   const stale = limit.stale ? 'Stale reading · ' : ''
   const observed = limit.observedAt ? `Observed ${clockTime(limit.observedAt)}` : 'Observation time unavailable'
   return `Resets ${reset} · ${stale}${observed}`

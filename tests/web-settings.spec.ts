@@ -69,6 +69,16 @@ test('the ACP catalog supplies next-turn models and effort choices', async ({ pa
 
 test('compact sidebar and full-screen limits page show reset times, stale flags, errors, and tappable recheck', async ({ page }) => {
   await page.goto('/')
+  if (isMobile(page)) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
+    const reading = page.getByRole('row', { name: 'Claude limits' }).getByLabel('7d limit remaining').getByRole('button')
+    await reading.tap()
+    await expect(reading).toHaveAccessibleDescription(/Resets.*Observed/)
+    await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
+    await reading.tap()
+    await expect(reading).toHaveAttribute('aria-expanded', 'false')
+  }
   if (!isMobile(page)) {
     const resize = page.getByRole('separator', { name: 'Resize tasks' })
     await resize.focus()
@@ -92,7 +102,13 @@ test('compact sidebar and full-screen limits page show reset times, stale flags,
       }),
     ).toBe(1)
     await expect(claude.getByLabel('7d limit remaining')).toContainText('28%')
-    await expect(fiveHour).toHaveAttribute('title', /Resets.*Observed/)
+    const reading = fiveHour.getByRole('button')
+    await reading.hover()
+    await expect(reading).toHaveAccessibleDescription(/Resets.*Observed/)
+    await reading.click()
+    await expect(reading).toHaveAttribute('aria-expanded', 'true')
+    await reading.press('Escape')
+    await expect(reading).toHaveAttribute('aria-expanded', 'false')
     await expect(compact.getByText('Antigravity limits temporarily unavailable')).toBeVisible()
     await expect(compact.getByRole('button', { name: 'Recheck', exact: true })).toHaveCount(1)
     await expect(claude.getByRole('button', { name: 'Check Claude' })).toHaveCount(0)

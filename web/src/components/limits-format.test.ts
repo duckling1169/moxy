@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Limit } from '@contracts/api'
-import { orderedLimits, quotaBarClass, quotaTone, remainingText } from './limits-format'
+import { resetDateTime } from '../lib/format'
+import { observation, orderedLimits, quotaBarClass, quotaTone, remainingText } from './limits-format'
 
 const sample = (usedPercent: number, name = '5h'): Limit => ({
   name,
@@ -12,6 +13,22 @@ const sample = (usedPercent: number, name = '5h'): Limit => ({
 })
 
 describe('limits formatting and quota tones', () => {
+  it('includes the local date even for a reset today', () => {
+    const today = new Date()
+    const expected = today.toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    expect(resetDateTime(today.toISOString())).toBe(expected)
+  })
+
+  it.each([null, '1970-01-01T00:00:00Z', '1999-12-31T23:59:59Z', 'invalid'])('hides unknown reset %s', resetsAt => {
+    expect(observation({ ...sample(10), resetsAt })).toContain('Resets unknown')
+  })
+
   it('colors remaining quota <=10% destructive, <=25% warning, and >25% default', () => {
     expect(quotaTone(sample(95), false)).toBe('destructive')
     expect(quotaTone(sample(90), false)).toBe('destructive')

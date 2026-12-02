@@ -1,3 +1,16 @@
+const resetDay = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+export function resetDateTime(iso: string | null): string | null {
+  const timestamp = iso ? Date.parse(iso) : NaN
+  return timestamp >= Date.UTC(2000, 0, 1) ? resetDay.format(timestamp) : null
+}
+
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
