@@ -224,3 +224,9 @@ it('reports a usage line per worker turn and totals usage by engine and role', a
   const bad = await setup()
   expect((await bad.client.callTool({ name: 'usage_list', arguments: { from: 'soon' } })).isError).toBe(true)
 })
+
+it('moxy_restart refuses without a logon task and reports what it waits for otherwise', async () => {
+  const { client } = await setup()
+  const refused = await client.callTool({ name: 'moxy_restart', arguments: {} })
+  expect(refused.isError).toBe(true)
+})

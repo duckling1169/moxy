@@ -18,8 +18,10 @@ import { attachSkills } from '../shared/skills.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { UsageStore } from '../usage/store.js'
+import type { Restarter } from '../platform/restart.js'
 import { registerMemoryTools } from './memory-tools.js'
 import { asToolResult, clipped } from './tool-result.js'
+import { registerRestartTool } from './restart-tool.js'
 import { registerUsageTools } from './usage-tools.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
 
@@ -34,6 +36,7 @@ export type OrchestratorToolsDeps = {
   notes: ProjectNotes
   history: ConversationHistory
   usage: UsageStore
+  restart: Pick<Restarter, 'request'>
 }
 
 const workerId = z.string().describe('A worker id from worker_start or worker_list')
@@ -45,7 +48,7 @@ function acknowledge(task: Task, changed: string[]) {
 }
 
 export function createOrchestratorMcpServer(
-  { orchestrator, workers, tasks, models, limits, followUps, memory, notes, history, usage }: OrchestratorToolsDeps,
+  { orchestrator, workers, tasks, models, limits, followUps, memory, notes, history, usage, restart }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
@@ -59,6 +62,7 @@ export function createOrchestratorMcpServer(
   registerMemoryTools(server, { memory, notes, history }, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)
+  registerRestartTool(server, restart, asToolResult)
 
   server.registerTool(
     'follow_up_create',

@@ -4,10 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { startMoxy } from './app.js'
 import type { Moxy } from './app.js'
 import { assertNotElevated } from './platform/elevation.js'
-import { install, restart, status, stop, uninstall, upgradeClaw } from './platform/install.js'
+import { install, restart, startAfterExit, status, stop, uninstall, upgradeClaw } from './platform/install.js'
 import type { CommandContext } from './platform/install.js'
 import { pruneCommand } from './prune-command.js'
 import { errorText } from './shared/errors.js'
+import { LogonTask } from './platform/logon-task.js'
+import type { RestartLauncher } from './platform/restart.js'
+import { spawnDetached } from './shared/exec.js'
 import { loadOrCreateToken } from './shared/files.js'
 import { fileLog } from './shared/log.js'
 import { moxyHome, moxyPaths } from './shared/paths.js'
@@ -44,6 +47,14 @@ function takeFlag(args: string[], name: string): boolean {
   return at >= 0
 }
 
+function restartLauncher(home: string | undefined): RestartLauncher {
+  const cli = fileURLToPath(import.meta.url)
+  return {
+    available: async () => (await new LogonTask().definition()) !== null,
+    launch: () => spawnDetached(process.execPath, [cli, 'restart-helper', String(process.pid), ...(home ? ['--home', home] : [])]),
+  }
+}
+
 async function serve(home: string | undefined): Promise<void> {
   const log = fileLog(moxyPaths(home).moxyLog)
   process.on('uncaughtException', error => {
@@ -53,7 +64,7 @@ async function serve(home: string | undefined): Promise<void> {
   let moxy: Moxy
   try {
     await assertNotElevated()
-    moxy = await startMoxy({ ...(home ? { home } : {}), log })
+    moxy = await startMoxy({ ...(home ? { home } : {}), log, restartLauncher: restartLauncher(home) })
   } catch (error) {
     log(`could not start: ${errorText(error)}`)
     throw error
@@ -80,6 +91,18 @@ async function say(home: string | undefined, text: string): Promise<void> {
   }
 }
 
+async function restartHelper(context: CommandContext, args: string[]): Promise<void> {
+  const pid = Number(args[0])
+  if (!Number.isInteger(pid) || pid <= 0) throw new Error('restart-helper needs the process id of the Moxy to replace')
+  const log = fileLog(moxyPaths(context.home).moxyLog, () => undefined)
+  try {
+    await startAfterExit({ ...context, out: line => log(`restart helper: ${line}`) }, pid)
+  } catch (error) {
+    log(`restart helper failed: ${errorText(error)}`)
+    throw error
+  }
+}
+
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv
   const home = takeOption(rest, '--home') ?? process.env.MOXY_HOME
@@ -87,6 +110,7 @@ async function main(argv: string[]): Promise<void> {
   const force = takeFlag(rest, '--force')
   const context: CommandContext = { home: home ?? moxyHome(), customHome: home !== undefined, cli: fileURLToPath(import.meta.url) }
   if (command === 'serve') return serve(home)
+  if (command === 'restart-helper') return restartHelper(context, rest)
   if (command === 'say') return say(home, rest.join(' '))
   if (command === 'install') return install(context)
   if (command === 'uninstall') return uninstall(context)
