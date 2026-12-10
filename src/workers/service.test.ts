@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { ENGINES, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
+import { ENGINES } from '../contracts/engines.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { Worktrees } from '../repos/worktrees.js'
@@ -29,7 +29,7 @@ describe('Workers', () => {
       model: 'opus',
       disallowedTools: ['mcp__moxy'],
     })
-    expect(adapter.records[0]?.options.systemPrompt).toContain(PLAIN_COMMANDS_RULE)
+    expect(adapter.records[0]?.options.systemPrompt).toContain('Keep each one plain and literal')
     expect(adapter.records[0]?.options.systemPrompt).toContain('Run commands in the foreground and wait')
     await writeFile(join(worker.cwd, 'feature.txt'), 'new\n')
     adapter.answer(sessionName(worker.id), { output: 'Added the feature.', nativeSessionId: 'native-1' })
