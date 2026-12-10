@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { FileChange, Worker, WorktreeDiff } from '../contracts/api.js'
 import { exec as defaultExec } from '../shared/exec.js'
 import type { Exec } from '../shared/exec.js'
+import { checkoutStatus, commitsAhead, verifyCheckout } from './checkout.js'
 import { git, gitOk } from './git.js'
 import { basename, gitPaths, parseDiff, parseStatusFiles, slugify, UNKNOWN_COUNTS } from './git-parse.js'
 import { recordedMerge, WORKER_BRANCH_PREFIX } from './merged-ref.js'
@@ -79,15 +80,30 @@ export class Worktrees {
   }
 
   async facts(path: string, baseCommit: string): Promise<WorktreeFacts> {
-    const [ahead, status, committed] = await Promise.all([
-      this.git(path, ['rev-list', '--count', `${baseCommit}..HEAD`]),
-      this.git(path, ['status', '--porcelain', '-z', '--untracked-files=all']),
+    const [delivery, committed] = await Promise.all([
+      this.delivery(path, baseCommit),
       this.git(path, ['diff', '--name-only', '-z', baseCommit, 'HEAD']),
     ])
-    const commitsAhead = Number(ahead) || 0
-    const changedFiles = [...new Set([...gitPaths(committed), ...parseStatusFiles(status)])].sort()
+    const { commitsAhead, uncommittedFiles } = delivery
+    const changedFiles = [...new Set([...gitPaths(committed), ...uncommittedFiles])].sort()
     const lastCommit = commitsAhead > 0 ? await this.lastCommit(path, 'HEAD') : null
     return { commitsAhead, changedFiles, lastCommit }
+  }
+
+  verify(worker: WorkerCheckout): Promise<void> {
+    return verifyCheckout(this.run, { worktree: worker.cwd, repoRoot: worker.repo.root, branch: worker.repo.branch })
+  }
+
+  statusSnapshot(root: string): Promise<Map<string, string>> {
+    return checkoutStatus(this.run, root)
+  }
+
+  async delivery(path: string, baseCommit: string) {
+    const [ahead, status] = await Promise.all([
+      commitsAhead(this.run, path, baseCommit),
+      this.git(path, ['status', '--porcelain', '-z', '--untracked-files=all']),
+    ])
+    return { commitsAhead: ahead, uncommittedFiles: parseStatusFiles(status) }
   }
 
   mergedRevision(repo: NonNullable<Worker['repo']>): Promise<string | null> {

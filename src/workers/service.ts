@@ -5,7 +5,9 @@ import { resolve } from 'node:path'
 import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorkerPage, WorktreeDiff } from '../contracts/api.js'
 import { isEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
-import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
+import { WORKTREE_IDENTITY_ERROR } from '../repos/checkout.js'
+import { WORKER_SESSION_OPTIONS, workspacePrompt } from './prompt.js'
+import { trackDelivery } from './delivery.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
 import { engineUnavailable } from '../engines/specs.js'
 import { protectedFolderOf } from '../repos/folders.js'
@@ -49,22 +51,6 @@ const SESSION_PREFIX = 'moxy-w-'
 const DEFAULT_TURN_TIMEOUT_MS = 3 * 24 * 60 * 60_000
 const TITLE_MAX_LENGTH = 80
 const WORKTREE_SETUP_ERROR = 'could not create the worktree: '
-
-const WORKER_PROMPT = [
-  "Hi, I'm Moxy, the orchestrator. I've handed you this piece of work, and you're running in your own git worktree, " +
-    'so commit to your branch as you go. Nobody is watching live and nobody can answer questions mid-turn, so make ' +
-    'sensible calls yourself and note them at the end.',
-  'Your turn ends when you reply, and anything still running stops with it. So do the work yourself, or wait for any ' +
-    'subagents to finish before you reply. Run commands in the foreground and wait, even slow ones. If your tool ' +
-    "pushes one to the background, keep checking until it's done. Several shorter commands beat one huge one.",
-  'Commands get checked before they run, and nobody can approve a prompt. Keep each one plain and literal: one step ' +
-    'per command, no shell variables, loops or $(...). If one gets denied for needing approval, retry the same steps ' +
-    'as plain commands before you call it blocked.',
-  "When you're done, reply with a short summary of what you changed, what you checked and how it went, and anything " +
-    "you skipped or weren't sure about.",
-].join('\n\n')
-
-export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], systemPrompt: WORKER_PROMPT }
 
 export class Workers {
   private readonly inFlight = new Map<string, Promise<void>>()
@@ -272,14 +258,16 @@ export class Workers {
     }
     let session: AdapterSession | null = null
     let ending: TurnEnding
+    let collect: Awaited<ReturnType<typeof trackDelivery>> | undefined
     try {
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
+      if (worker.repo) collect = await trackDelivery(this.options.worktrees, { cwd: worker.cwd, repo: worker.repo })
       session = worker.nativeSessionId
         ? await adapter.loadSession(worker.nativeSessionId, sessionOptions)
         : await adapter.newSession(sessionOptions)
       this.sessions.set(worker.id, session)
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
-      const reply = await session.prompt(input)
+      const reply = await session.prompt(workspacePrompt(worker, input))
       ending = {
         status: reply.error ? 'failed' : 'completed',
         output: reply.output,
@@ -298,6 +286,7 @@ export class Workers {
       this.sessions.delete(worker.id)
       await session?.close().catch(() => undefined)
     }
+    if (collect) await collect(ending)
     const ended = this.store.endTurn(turn, ending)
     if (ended.status === 'failed' || ended.status === 'completed') this.announce(turn)
   }
@@ -308,7 +297,7 @@ export class Workers {
 }
 
 function hasWorktreeFailure(turns: Turn[]): boolean {
-  return turns[0]?.status === 'failed' && (turns[0].error?.startsWith(WORKTREE_SETUP_ERROR) ?? false)
+  return Boolean(turns[0]?.error?.startsWith(WORKTREE_SETUP_ERROR) || turns.at(-1)?.error?.startsWith(WORKTREE_IDENTITY_ERROR))
 }
 
 export function sessionName(workerId: string): string {

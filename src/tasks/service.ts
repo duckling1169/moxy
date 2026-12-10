@@ -118,6 +118,7 @@ export class Tasks {
       this.mergeWorker(taskId, workerId, {
         repoRoot: repo.root,
         base: repo.base,
+        baseCommit: repo.baseCommit,
         branch: repo.branch,
         worktree: worker.cwd,
         title: worker.title,

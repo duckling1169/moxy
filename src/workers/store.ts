@@ -12,6 +12,7 @@ export type EndedTurnStatus = Exclude<TurnStatus, 'in_progress'>
 export type NewWorker = Pick<Worker, 'id' | 'taskId' | 'title' | 'engine' | 'model' | 'effort' | 'folder' | 'cwd' | 'repo'>
 
 export type TurnEnding = {
+  deliveryWarnings?: string[]
   diagnostics?: TurnDiagnostics
   status: EndedTurnStatus
   output: string | null
@@ -93,7 +94,7 @@ export class WorkerStore {
         this.database.prepare('UPDATE workers SET native_session_id = ? WHERE id = ?').run(ending.nativeSessionId, ref.workerId)
       }
       const turn = this.turn(ref)
-      if (ended.changes > 0) this.recordCompletion(ref.workerId, turn)
+      if (ended.changes > 0) this.recordCompletion(ref.workerId, turn, ending.deliveryWarnings)
       return turn
     })
   }
@@ -198,8 +199,8 @@ export class WorkerStore {
     })
   }
 
-  private recordCompletion(workerId: string, turn: Turn): void {
-    this.conversation?.receive(workerTurnEnded(this.mustGet(workerId), turn))
+  private recordCompletion(workerId: string, turn: Turn, warnings?: string[]): void {
+    this.conversation?.receive(workerTurnEnded(this.mustGet(workerId), turn, warnings))
   }
 }
 

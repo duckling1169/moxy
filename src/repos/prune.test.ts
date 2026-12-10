@@ -18,7 +18,7 @@ async function checkout() {
   const git = (...args: string[]) => gitOk(exec, root, args)
   await git('worktree', 'add', '-b', branch, worktree)
   await writeFile(join(worktree, 'worker.txt'), 'worker content\n')
-  const request = { repoRoot: root, base: 'main', branch, worktree, title: 'Worker edit' }
+  const request = { repoRoot: root, base: 'main', baseCommit: await git('rev-parse', 'HEAD'), branch, worktree, title: 'Worker edit' }
   return { git, request, target: { root, base: 'main', branch, worktree } }
 }
 

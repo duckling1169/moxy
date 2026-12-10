@@ -8,7 +8,8 @@ import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { Worktrees } from '../repos/worktrees.js'
 import { temporaryHome, temporaryRepo } from '../testing/harness.js'
-import { sessionName, WORKER_SESSION_OPTIONS } from './service.js'
+import { sessionName } from './service.js'
+import { WORKER_SESSION_OPTIONS } from './prompt.js'
 import { setup } from './service-fixture.js'
 import { WorkerStore } from './store.js'
 
@@ -41,6 +42,7 @@ describe('Workers', () => {
       { number: 1, model: 'opus', input: '# Add a feature\nDetails follow.', output: 'Added the feature.' },
     ])
     expect(result.facts?.changedFiles).toEqual(['feature.txt'])
+    expect(result.turns[0]?.diagnostics?.delivery).toEqual({ commitsAhead: 0, uncommittedFiles: ['feature.txt'] })
     expect(result.diff?.patch).toContain('feature.txt')
     expect(adapter.records[0]?.closed).toBe(true)
   })
@@ -113,9 +115,10 @@ describe('Workers', () => {
     const name = sessionName(worker.id)
     await adapter.turnStarted(name)
     expect(adapter.records[0]?.options).toMatchObject({ cwd: worker.cwd, engine: 'agy' })
-    const header = `Workspace: ${worker.cwd}\nBranch: ${worker.repo?.branch}\nBase commit: ${worker.repo?.baseCommit}\nWork only in this folder. Other checkouts of this repository are off limits, even if the brief names them.`
+    if (!worker.repo) throw new Error('Expected worker worktree')
+    const header = `Workspace: ${worker.cwd}\nBranch: ${worker.repo.branch}\nBase commit: ${worker.repo.baseCommit}\nWork only in this folder and treat other checkouts of this repository as off limits, even if the brief names them.`
     expect(adapter.records[0]?.prompts[0]).toBe(`${header}\n\nRead and update the checkout`)
-    expect(worker.repo?.branch).toBe(`moxy/agy-read-and-update-the-checkout-${worker.id}`)
+    expect(worker.repo.branch).toBe(`moxy/agy-read-and-update-the-checkout-${worker.id}`)
     adapter.answer(name, { output: 'Done', nativeSessionId: 'agy-native' })
     await workers.settled(worker.id)
 
