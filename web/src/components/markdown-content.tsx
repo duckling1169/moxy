@@ -108,7 +108,7 @@ export default function MarkdownContent({
 
 function CodeBlock({ code, lang, onError }: { code: string; lang: string; onError?: (message: string) => void }) {
   return (
-    <div className="mb-3 overflow-hidden rounded-md border bg-card last:mb-0 mb-3">
+    <div className="mb-3 overflow-hidden rounded-md border bg-card last:mb-0">
       <div className="flex items-center justify-between gap-2 border-b px-2.5 py-1">
         <Text size="2xs" tone="faint" mono>
           {lang || 'code'}
