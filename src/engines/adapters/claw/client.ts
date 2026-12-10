@@ -26,6 +26,7 @@ export type StartSessionOptions = {
   permissionMode?: ClawPermissionMode
   sandboxMode?: ClawSandboxMode
   appendSystemPrompt?: string
+  settings?: string
 }
 
 export type ClawSendResult = {

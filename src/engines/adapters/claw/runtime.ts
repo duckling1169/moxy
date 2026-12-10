@@ -7,6 +7,7 @@ import type { Log } from '../../../shared/log.js'
 import { ClawAdapter } from './adapter.js'
 import { ClawClient } from './client.js'
 import { assertSupportedClaw, installedClawCli } from './install.js'
+import { pluginsOffSettings } from './plugins.js'
 import { ClawProcess } from './process.js'
 
 const DEFAULT_CLAW_PORT = 18796
@@ -41,13 +42,13 @@ export async function startClawRuntime(options: ClawRuntimeOptions): Promise<Cla
   await mkdir(dirname(paths.log), { recursive: true })
   const port = options.port ?? DEFAULT_CLAW_PORT
   const client = new ClawClient(`http://127.0.0.1:${port}`, await loadOrCreateToken(paths.token))
-  const adapter = new ClawAdapter(client, paths.mcpConfig, paths.learnMcpConfig)
+  const adapter = new ClawAdapter(client, paths.mcpConfig, { learnMcpConfigPath: paths.learnMcpConfig, settings: pluginsOffSettings() })
   const claw = new ClawProcess({
     client,
     cliPath: options.cliPath ?? (await installedClawCli()),
     port,
     logFile: paths.log,
-    env: { OPENCLAW_SERVE_MAX_SESSIONS: CLAW_MAX_SESSIONS },
+    env: { OPENCLAW_SERVE_MAX_SESSIONS: CLAW_MAX_SESSIONS, ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
   })
   claw.on('crashed', ({ code, restartInMs }) => options.log(`Claw exited with code ${code}; restarting in ${restartInMs / 1000} s`))
   claw.on('restartFailed', error => options.log(`Claw restart failed: ${errorText(error)}`))
