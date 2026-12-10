@@ -1,6 +1,7 @@
 import type { Database } from '../db/database.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
+import type { RestartRecordStore } from './restart-record.js'
 
 export type RestartWaiting = { reply: boolean; workers: number }
 
@@ -9,6 +10,7 @@ export type RestartDeps = {
   available: () => Promise<boolean>
   launch: () => Promise<void>
   stop: () => Promise<void>
+  record: RestartRecordStore
   log: Log
 }
 
@@ -29,9 +31,10 @@ export class Restarter {
 
   constructor(private readonly deps: RestartDeps) {}
 
-  async request(): Promise<RestartWaiting> {
+  async request(note?: string): Promise<RestartWaiting> {
     if (this.firing) return this.deps.waiting()
     if (!(await this.deps.available())) throw new Error(NO_LOGON_TASK)
+    await this.deps.record.save(note)
     this.pending = true
     const waiting = this.deps.waiting()
     if (!waiting.reply && waiting.workers === 0) await this.fire()
@@ -52,6 +55,7 @@ export class Restarter {
     } catch (error) {
       this.firing = false
       this.pending = false
+      await this.deps.record.clear()
       throw error
     }
     this.deps.log('restarting: the helper waits for this process to exit, then starts the logon task')
@@ -73,14 +77,15 @@ function databaseWaiting(database: Database): () => RestartWaiting {
 
 export function createRestarter(
   database: Database,
-  options: { launcher: RestartLauncher | undefined; stop: () => Promise<void>; log: Log },
+  options: { launcher: RestartLauncher | undefined; stop: () => Promise<void>; record: RestartRecordStore; log: Log },
 ): Restarter {
-  const { launcher, stop, log } = options
+  const { launcher, stop, record, log } = options
   const restarter = new Restarter({
     waiting: databaseWaiting(database),
     available: launcher?.available ?? (() => Promise.resolve(false)),
     launch: launcher?.launch ?? (() => Promise.resolve()),
     stop,
+    record,
     log,
   })
   database.onChange(() => restarter.check())

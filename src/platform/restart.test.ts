@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { NO_LOGON_TASK, Restarter, restartWaitText } from './restart.js'
+import type { RestartRecordStore } from './restart-record.js'
 import type { RestartWaiting } from './restart.js'
 
 function setup(options: { available?: boolean; launchError?: Error } = {}) {
@@ -10,8 +11,16 @@ function setup(options: { available?: boolean; launchError?: Error } = {}) {
   })
   const stop = vi.fn(async () => undefined)
   const log = vi.fn()
-  const restarter = new Restarter({ waiting: () => ({ ...waiting }), available: async () => options.available ?? true, launch, stop, log })
-  return { waiting, launch, stop, log, restarter }
+  const record = { save: vi.fn<RestartRecordStore['save']>(async () => undefined), clear: vi.fn(async () => undefined) }
+  const restarter = new Restarter({
+    waiting: () => ({ ...waiting }),
+    available: async () => options.available ?? true,
+    launch,
+    stop,
+    record,
+    log,
+  })
+  return { waiting, launch, stop, log, record, restarter }
 }
 
 const settle = async () => {
@@ -57,6 +66,13 @@ describe('Restarter', () => {
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
+  it('saves the record with the note when a restart is requested', async () => {
+    const { record, restarter } = setup()
+    await restarter.request('carry on with the audit')
+    expect(record.save).toHaveBeenCalledWith('carry on with the audit')
+    expect(record.clear).not.toHaveBeenCalled()
+  })
+
   it('does nothing without a request', async () => {
     const { waiting, launch, restarter } = setup()
     waiting.reply = false
@@ -66,8 +82,9 @@ describe('Restarter', () => {
   })
 
   it('refuses when there is no logon task', async () => {
-    const { launch, stop, restarter } = setup({ available: false })
-    await expect(restarter.request()).rejects.toThrow(NO_LOGON_TASK)
+    const { launch, stop, record, restarter } = setup({ available: false })
+    await expect(restarter.request('x')).rejects.toThrow(NO_LOGON_TASK)
+    expect(record.save).not.toHaveBeenCalled()
     restarter.check()
     await settle()
     expect(launch).not.toHaveBeenCalled()
@@ -75,9 +92,11 @@ describe('Restarter', () => {
   })
 
   it('stays up and allows a new request when the helper cannot start', async () => {
-    const { waiting, stop, restarter, log } = setup({ launchError: new Error('spawn failed') })
+    const { waiting, stop, restarter, log, record } = setup({ launchError: new Error('spawn failed') })
     waiting.reply = false
-    await expect(restarter.request()).rejects.toThrow('spawn failed')
+    await expect(restarter.request('x')).rejects.toThrow('spawn failed')
+    expect(record.save).toHaveBeenCalledWith('x')
+    expect(record.clear).toHaveBeenCalledTimes(1)
     restarter.check()
     await settle()
     expect(stop).not.toHaveBeenCalled()
