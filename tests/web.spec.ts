@@ -21,7 +21,7 @@ test('shows Moxy home without the host in the header', async ({ page }) => {
 test('files can be picked, removed, and sent as an attachment-only message', async ({ page }) => {
   await openIdle(page)
   const composer = page.getByTestId('message-box')
-  await expect(composer.getByPlaceholder("What's up?")).toBeVisible()
+  await expect(composer.getByRole('textbox')).toBeVisible()
   const add = composer.getByRole('button', { name: 'Attach files' })
   const pick = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
     const chooser = page.waitForEvent('filechooser')

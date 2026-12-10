@@ -250,8 +250,10 @@ const CREATE_TURN_USAGE_STARTED = `CREATE INDEX turn_usage_started ON turn_usage
 
 const UPGRADE_V10_TO_V11 = [CREATE_TURN_USAGE, CREATE_TURN_USAGE_STARTED]
 
+const UPGRADE_V11_TO_V12 = ['ALTER TABLE orchestrator_turns ADD COLUMN suggestion TEXT']
+
 export const MOXY_SCHEMA: Schema = {
-  version: 11,
+  version: 12,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -274,6 +276,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V8_TO_V9,
     ...UPGRADE_V9_TO_V10,
     ...UPGRADE_V10_TO_V11,
+    ...UPGRADE_V11_TO_V12,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -285,5 +288,6 @@ export const MOXY_SCHEMA: Schema = {
     9: UPGRADE_V8_TO_V9,
     10: UPGRADE_V9_TO_V10,
     11: UPGRADE_V10_TO_V11,
+    12: UPGRADE_V11_TO_V12,
   },
 }

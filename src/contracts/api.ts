@@ -107,6 +107,7 @@ export type OrchestratorTurn = TurnFields & {
   recovery: Recovery | null
   summary?: string | null
   collapsed?: boolean
+  suggestion?: string | null
 }
 
 export type Message =
