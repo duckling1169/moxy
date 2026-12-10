@@ -43,6 +43,8 @@ import { DEFAULT_WEB_PORT, startWebServer } from './web/server.js'
 import { DEFAULT_STATIC_DIR } from './web/static.js'
 import { Uploads } from './web/uploads.js'
 import { Workers } from './workers/service.js'
+import { UsageRecorder } from './usage/recorder.js'
+import { UsageStore } from './usage/store.js'
 import { WorkerStore } from './workers/store.js'
 
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
@@ -62,6 +64,7 @@ export type Moxy = {
   memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
+  usage: UsageStore
   mcpPort: number
   webPort: number
   stop(): Promise<void>
@@ -107,8 +110,11 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       stop: () => activeAdapters?.stop() ?? Promise.resolve(),
     }
 
+    const usageStore = new UsageStore(database)
+    const usage = new UsageRecorder(usageStore)
     const workers = new Workers({
       store: new WorkerStore(database, conversation),
+      usage,
       adapters: adaptersProxy,
       worktrees,
       protectedFolders: protectedFolders(paths.home),
@@ -188,7 +194,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history },
+      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history, usage: usageStore },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -216,6 +222,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       instructions: () => (memory.read().instructions ? `[User standing instructions]\n${memory.read().instructions}` : ''),
       limits: () => limits.snapshot(),
       available,
+      usage,
       onTurnEnded: turn => recordTurnEnd('orchestrator', turn),
     })
     loop = activeLoop
@@ -289,6 +296,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       memory,
       notes,
       history,
+      usage: usageStore,
       mcpPort: mcp.port,
       webPort: web.port,
       stop,

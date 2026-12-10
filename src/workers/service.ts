@@ -10,6 +10,7 @@ import { WORKER_SESSION_OPTIONS, workspacePrompt } from './prompt.js'
 import { trackDelivery } from './delivery.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
 import { engineUnavailable } from '../engines/specs.js'
+import type { UsageRecorder } from '../usage/recorder.js'
 import { protectedFolderOf } from '../repos/folders.js'
 import type { WorktreeFacts, Worktrees } from '../repos/worktrees.js'
 import { now } from '../shared/clock.js'
@@ -44,6 +45,7 @@ export type WorkersOptions = {
   isInstalled: (engine: Engine) => boolean
   log: Log
   turnTimeoutMs?: number
+  usage?: UsageRecorder
   onTurnEnded?: (worker: Worker, turn: Turn) => void
 }
 
@@ -268,16 +270,31 @@ export class Workers {
       this.sessions.set(worker.id, session)
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
       const reply = await session.prompt(workspacePrompt(worker, input))
+      const diagnostics = reply.diagnostics ?? {
+        stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
+        toolStepCount: 0,
+        toolSteps: [],
+        warnings: [],
+      }
+      const usageWarnings = await this.options.usage?.record(
+        {
+          role: 'worker',
+          workerId: worker.id,
+          turn: turn.number,
+          engine: worker.engine,
+          model: worker.model,
+          effort: worker.effort,
+          cwd: worker.cwd,
+          startedAt: this.store.turn(turn).startedAt,
+          endedAt: now(),
+        },
+        reply,
+      )
       ending = {
         status: reply.error ? 'failed' : 'completed',
         output: reply.output,
         error: reply.error,
-        diagnostics: reply.diagnostics ?? {
-          stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
-          toolStepCount: 0,
-          toolSteps: [],
-          warnings: [],
-        },
+        diagnostics: { ...diagnostics, warnings: [...diagnostics.warnings, ...(usageWarnings ?? [])] },
         nativeSessionId: reply.nativeSessionId,
       }
     } catch (error) {

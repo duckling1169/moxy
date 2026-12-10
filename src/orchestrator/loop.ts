@@ -3,11 +3,13 @@ import { engineSpec, isOrchestratorEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
-import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions } from '../engines/adapters/adapter.js'
+import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions, TurnResult } from '../engines/adapters/adapter.js'
 import { recoveryFor } from '../engines/recovery.js'
+import { now } from '../shared/clock.js'
 import { settlesWithin } from '../shared/deadline.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
+import type { UsageRecorder } from '../usage/recorder.js'
 import { failoverNote, interruptedHandoff, limitText } from './failover.js'
 import { renderInbox, withContext } from './inbox.js'
 import type { ConversationStore, OrchestratorTurnEnding, ReceivedItem } from './store.js'
@@ -27,6 +29,7 @@ export type OrchestratorLoopOptions = {
   instructions?: () => string
   limits?: () => EngineLimits[]
   available?: (engine: Engine) => boolean
+  usage?: UsageRecorder
 }
 
 export class OrchestratorLoop {
@@ -126,6 +129,24 @@ export class OrchestratorLoop {
     return true
   }
 
+  private async recordUsage(turn: OrchestratorTurn, reply: TurnResult): Promise<void> {
+    const warnings = await this.options.usage?.record(
+      {
+        role: 'orchestrator',
+        workerId: null,
+        turn: turn.id,
+        engine: turn.engine,
+        model: turn.model,
+        effort: turn.effort,
+        cwd: this.options.cwd,
+        startedAt: turn.startedAt,
+        endedAt: now(),
+      },
+      reply,
+    )
+    for (const warning of warnings ?? []) this.options.log(`orchestrator turn ${turn.id}: ${warning}`)
+  }
+
   private async attempt(
     turn: OrchestratorTurn,
     items: ReceivedItem[],
@@ -176,6 +197,7 @@ export class OrchestratorLoop {
       const reply = await session.prompt(withContext(prefix, renderInbox(items)), update => {
         if (update.kind === 'text') this.options.conversation.appendOutput(turn.id, update.text)
       })
+      await this.recordUsage(turn, reply)
       const limited = reply.error ? limitText(reply.error, reply.output) : null
       return {
         ending: {

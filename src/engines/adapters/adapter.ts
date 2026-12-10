@@ -1,5 +1,6 @@
 import type { StopReason, TurnDiagnostics, WorkerStep } from '../../contracts/api.js'
 import type { Engine } from '../../contracts/engines.js'
+import type { TokenUsage } from '../../contracts/usage.js'
 
 export type McpEndpoint = { url: string; token: string }
 
@@ -29,6 +30,7 @@ export type TurnResult = {
   error: string | null
   nativeSessionId: string | null
   context?: ContextUsage
+  usage?: TokenUsage
 }
 
 export interface AdapterSession {

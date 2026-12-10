@@ -26,6 +26,7 @@ export type FakeAcpOptions = {
   toolCallFirst?: boolean
   usageUpdates?: { used: number; size: number; sessionId?: string }[]
   meta?: Record<string, unknown>
+  usage?: Record<string, unknown>
   stopReason?: 'end_turn' | 'cancelled'
 }
 
@@ -170,7 +171,11 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
               update: { sessionUpdate: 'usage_update', used: update.used, size: update.size },
             })
         }
-        return { stopReason: options.stopReason ?? 'end_turn', ...(options.meta ? { _meta: options.meta } : {}) }
+        return {
+          stopReason: options.stopReason ?? 'end_turn',
+          ...(options.meta ? { _meta: options.meta } : {}),
+          ...(options.usage ? { usage: options.usage } : {}),
+        }
       })
     app.connect(ndJsonStream(Writable.toWeb(stdout), Readable.toWeb(stdin) as ReadableStream<Uint8Array>))
     return child as unknown as ChildProcessWithoutNullStreams

@@ -15,6 +15,7 @@ The rules for changing the code are in [AGENTS.md](AGENTS.md). Setup and checks 
 | `src/workers/`          | Workers: start, message, stop, resume, and reconcile after a restart.                               |
 | `src/tasks/`            | Tasks: plan, notes, testing steps, delivery and status.                                             |
 | `src/memory/`           | Standing instructions, per-repository project notes and conversation search.                        |
+| `src/usage/`            | Per-turn token usage: session log readers, the `turn_usage` store and the usage line.               |
 | `src/learn/`            | Learn: topics, objective scores, review schedule and the tutor. See [docs/learn.md](docs/learn.md). |
 | `src/engines/`          | Engine specs, model catalog, limit readers and recovery, and `adapters/`.                           |
 | `src/engines/adapters/` | The `Adapter` interface, `acp/` (Codex, Antigravity) and `claw/` (Claude).                          |
@@ -57,7 +58,7 @@ flowchart LR
 1. Everything the orchestrator reacts to goes into the inbox: user messages, ended worker turns and due follow-ups. Each item has a unique source id, so Moxy ignores a repeat.
 2. One orchestrator turn runs at a time and gets every pending item. If a stop or a crash cuts a turn off, its items come back with a note.
 3. The orchestrator calls tools over MCP. `worker_start` records the worker, creates the worktree and opens a session, and then the orchestrator turn ends. Long work never runs inside an orchestrator turn.
-4. When a worker turn ends, an inbox item wakes the orchestrator. It reads the result with `worker_result`. Each worker turn records its stop reason when available. ACP turns retain the last 50 tool titles and statuses, a total count, session warnings, and up to 2 KB of stderr on early or failed turns. The default result shows the last five steps and abbreviated warnings.
+4. When a worker turn ends, an inbox item wakes the orchestrator. It reads the result with `worker_result`. Each worker turn records its stop reason when available. ACP turns retain the last 50 tool titles and statuses, a total count, session warnings, and up to 2 KB of stderr on early or failed turns. The default result shows the last five steps and abbreviated warnings. Each orchestrator and worker turn also writes one `turn_usage` row: the model call count, fresh input, cache read, cache write and output tokens, and the context at turn end. The adapter reports what the engine sends with the prompt response (Codex and Antigravity). Moxy fills the rest from the engine's own session log, read-only, keyed by the native session id: `~/.claude/projects/` for Claude and `~/.codex/sessions/` for Codex. Anything no source reports stays null. `worker_result` shows a `usage:` line per turn, and `usage_list` totals the rows by engine and role.
 5. `worker_merge` commits what is left and merges the branch with `--no-ff`. It refuses a dirty checkout, the wrong branch, a detached HEAD or a conflict. Moxy saves the merge under `refs/moxy/merged/`, so the worker's diff stays readable, and then removes the worktree and its branch. If Moxy cannot verify the merge, it keeps the worktree.
 6. `task_update` with `status="completed"` needs a revision on the delivery branch and steps to try it. It sends the notification.
 

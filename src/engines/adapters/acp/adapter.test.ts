@@ -239,6 +239,19 @@ describe('AcpAdapter', () => {
     expect(hanging.log.cancelled).toBe(1)
   })
 
+  it('reports the per-turn token usage an agent sends with its prompt response', async () => {
+    const codex = adapterWith({
+      usage: { totalTokens: 1500, inputTokens: 1000, cachedReadTokens: 400, cachedWriteTokens: 50, outputTokens: 100, thoughtTokens: 30 },
+    })
+    const session = await codex.adapter.newSession(sessionOptions({ engine: 'codex' }))
+    expect((await session.prompt('Hello')).usage).toEqual({ calls: null, input: 1000, cacheRead: 400, cacheWrite: 50, output: 100 })
+    await session.close()
+    const quiet = adapterWith()
+    const other = await quiet.adapter.newSession(sessionOptions())
+    expect((await other.prompt('Hello')).usage).toBeUndefined()
+    await other.close()
+  })
+
   it('reports valid context occupancy and ignores invalid or foreign session usage', async () => {
     const valid = adapterWith({ usageUpdates: [{ used: 900, size: 1000 }], reply: 'Done.' })
     const s1 = await valid.adapter.newSession(sessionOptions())

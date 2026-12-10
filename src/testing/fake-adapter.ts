@@ -156,5 +156,6 @@ function normalizeResult(answer: FakeTurnAnswer): TurnResult {
     error: answer.error ?? null,
     nativeSessionId: answer.nativeSessionId ?? null,
     ...(answer.context ? { context: answer.context } : {}),
+    ...(answer.usage ? { usage: answer.usage } : {}),
   }
 }

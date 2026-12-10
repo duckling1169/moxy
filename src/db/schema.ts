@@ -237,8 +237,21 @@ const UPGRADE_V9_TO_V10 = [
   `ALTER TABLE worker_turns ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '{"stopReason":null,"toolStepCount":0,"toolSteps":[],"warnings":[]}' CHECK (json_valid(diagnostics_json))`,
 ]
 
+const CREATE_TURN_USAGE = `CREATE TABLE turn_usage (
+      role TEXT NOT NULL CHECK (role IN ('orchestrator', 'worker')),
+      worker_id TEXT NOT NULL DEFAULT '', turn INTEGER NOT NULL,
+      engine TEXT NOT NULL, model TEXT, effort TEXT, started_at TEXT NOT NULL, ended_at TEXT NOT NULL,
+      calls INTEGER, input_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER,
+      context_used INTEGER, context_size INTEGER,
+      PRIMARY KEY (role, worker_id, turn)
+    ) STRICT`
+
+const CREATE_TURN_USAGE_STARTED = `CREATE INDEX turn_usage_started ON turn_usage (started_at)`
+
+const UPGRADE_V10_TO_V11 = [CREATE_TURN_USAGE, CREATE_TURN_USAGE_STARTED]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 10,
+  version: 11,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -260,6 +273,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V7_TO_V8,
     ...UPGRADE_V8_TO_V9,
     ...UPGRADE_V9_TO_V10,
+    ...UPGRADE_V10_TO_V11,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -270,5 +284,6 @@ export const MOXY_SCHEMA: Schema = {
     8: UPGRADE_V7_TO_V8,
     9: UPGRADE_V8_TO_V9,
     10: UPGRADE_V9_TO_V10,
+    11: UPGRADE_V10_TO_V11,
   },
 }
