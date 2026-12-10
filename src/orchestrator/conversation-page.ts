@@ -85,6 +85,7 @@ function toUserMessage(row: Row): Message {
 export function toOrchestratorTurn(row: Row): OrchestratorTurn {
   return {
     ...turnFields(row),
+    attachments: JSON.parse(String(row.attachments_json)) as NonNullable<OrchestratorTurn['attachments']>,
     id: Number(row.id),
     engine: String(row.engine) as Engine,
     retried: row.retried_at !== null,

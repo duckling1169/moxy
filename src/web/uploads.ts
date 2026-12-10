@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
@@ -38,6 +38,19 @@ function fileName(header: string | string[] | undefined): string {
 function diskName(name: string): string {
   const safe = name.replace(/[<>:"|?*]/g, '_').replace(/^\.+|[. ]+$/g, '')
   return /^(con|conin\$|conout\$|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(?:\.|$)/i.test(safe) ? `_${safe}` : safe || 'file'
+}
+
+function imageType(data: Buffer): string {
+  if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && data.toString('latin1', 12, 16) === 'IHDR') return 'image/png'
+  if (data.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg'
+  if (['GIF87a', 'GIF89a'].includes(data.toString('latin1', 0, 6)) && data.length >= 13) return 'image/gif'
+  if (
+    data.toString('latin1', 0, 4) === 'RIFF' &&
+    data.toString('latin1', 8, 12) === 'WEBP' &&
+    ['VP8 ', 'VP8L', 'VP8X'].includes(data.toString('latin1', 12, 16))
+  )
+    return 'image/webp'
+  throw new Error('Expected a PNG, JPEG, WebP or GIF image')
 }
 
 function sizeError(): HttpError {
@@ -153,6 +166,43 @@ export class Uploads {
       await rm(folder, { recursive: true, force: true })
       this.draftBytes -= size
       throw error
+    }
+  }
+
+  async importImage(input: { path: string; name?: string }, attach: (file: MessageAttachment) => void): Promise<MessageAttachment> {
+    if (!isAbsolute(input.path)) throw new Error('An absolute image path is required')
+    const name = fileName(encodeURIComponent(input.name ?? basename(input.path)))
+    const source = await open(input.path, 'r')
+    try {
+      const stat = await source.stat()
+      if (!stat.isFile()) throw new Error('Expected an image file')
+      if (stat.size > MAX_ATTACHMENT_BYTES) throw sizeError()
+      const data = Buffer.alloc(stat.size)
+      let offset = 0
+      while (offset < data.length) {
+        const { bytesRead } = await source.read(data, offset, data.length - offset)
+        if (!bytesRead) throw new Error('Image changed while reading')
+        offset += bytesRead
+      }
+      const type = imageType(data)
+      const id = randomUUID()
+      const folder = join(this.root, id)
+      const path = join(folder, diskName(name))
+      const size = data.length
+      if (!(await lstat(this.root)).isDirectory()) throw new Error('Uploads folder is unavailable')
+      await mkdir(folder)
+      try {
+        await writeFile(path, data, { flag: 'wx' })
+        await writeFile(join(folder, METADATA), JSON.stringify({ name, type, size }), { flag: 'wx' })
+        const file = { id, name, type, size, path }
+        attach(file)
+        return file
+      } catch (error) {
+        await rm(folder, { recursive: true, force: true })
+        throw error
+      }
+    } finally {
+      await source.close()
     }
   }
 

@@ -184,6 +184,15 @@ export class ConversationStore {
     })
   }
 
+  attachImage(turnId: number, file: MessageAttachment): void {
+    const result = this.database
+      .prepare(
+        "UPDATE orchestrator_turns SET attachments_json = json_insert(attachments_json, '$[#]', json(?)) WHERE id = ? AND status = 'in_progress'",
+      )
+      .run(JSON.stringify(file), turnId)
+    if (!result.changes) throw new Error('The orchestrator turn has ended')
+  }
+
   runningTurn(): OrchestratorTurn | null {
     const row = this.database.prepare(`SELECT * FROM orchestrator_turns WHERE status = 'in_progress'`).get() as Row | undefined
     return row ? toTurn(row) : null

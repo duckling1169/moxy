@@ -25,7 +25,7 @@ import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './lea
 import { sendRouteFailure } from './route-error.js'
 import { parsePageParams, StateSync } from './state-sync.js'
 import { serveStatic } from './static.js'
-import { UPLOAD_TYPE, Uploads } from './uploads.js'
+import { UPLOAD_TYPE, type Uploads } from './uploads.js'
 
 export const DEFAULT_WEB_PORT = 18798
 const HEARTBEAT_MS = 25_000
@@ -52,7 +52,7 @@ export type WebServerOptions = {
   port: number
   host: string
   staticDir: string
-  uploadsDir: string
+  uploads: Uploads
   limits: Limits
   models: Pick<ModelCatalog, 'get'>
   settings: Settings
@@ -72,10 +72,11 @@ const PushSubscribeBody = z.object({
 export async function startWebServer(options: WebServerOptions): Promise<LoopbackServer> {
   const { orchestrator, loop, tasks, workers, learn, changes, limits, models, settings, push } = options
   const streams = new Map<ServerResponse, string>()
-  const uploads = new Uploads(options.uploadsDir)
+  const uploads = options.uploads
   const referenced = learn.referencedUploadIds()
   for (const entry of orchestrator.conversation()) {
-    if (entry.role === 'user') for (const attachment of entry.attachments ?? []) referenced.add(attachment.id)
+    const files = entry.role === 'user' ? entry.attachments : entry.turn.attachments
+    for (const attachment of files ?? []) referenced.add(attachment.id)
   }
   await uploads.initialize(referenced)
   const checkWrite = writeCheck()

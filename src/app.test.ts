@@ -126,6 +126,7 @@ describe('startMoxy', () => {
       'follow_up_list',
       'history_read',
       'history_search',
+      'image_attach',
       'limit_list',
       'memory_read',
       'memory_update',

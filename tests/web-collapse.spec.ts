@@ -20,12 +20,22 @@ test('folds progress and remembers manual choices at the current width', async (
   } as const
   const user = { role: 'user', inboxId: 1, source: 'web', text: 'Review the code', at, orchestratorTurnId: 1 } as const
   const summaryText = 'Finished checking the implementation and started filtering the detailed findings for the final shortlist'
+  const attachment = { id: 'diagram', name: 'Review diagram', type: 'image/png', size: 68, path: '/diagram.png' }
+  await page.route('**/api/uploads/diagram', route =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
+    }),
+  )
   snapshot.conversation = [
     user,
     { role: 'orchestrator', turn: { ...turn, id: 3, output: 'Starting review.' } },
     { role: 'orchestrator', turn: { ...turn, id: 4, output: 'First pass complete.' } },
     { role: 'orchestrator', turn: { ...turn, output: 'The worker is reviewing the code.', summary: summaryText, collapsed: true } },
-    { role: 'orchestrator', turn: { ...turn, id: 2, output: '# **Review findings**\n\n' + 'Review details. '.repeat(25) } },
+    {
+      role: 'orchestrator',
+      turn: { ...turn, attachments: [attachment], id: 2, output: '# **Review findings**\n\n' + 'Review details. '.repeat(25) },
+    },
   ]
   await page.route('**/api/state', route => route.fulfill({ json: snapshot }))
   await page.route('**/api/events', route =>
@@ -33,6 +43,10 @@ test('folds progress and remembers manual choices at the current width', async (
   )
   await page.goto('/')
   const report = page.getByTestId('moxy-message').last()
+  const image = report.getByRole('img', { name: 'Review diagram' })
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1)
+  await expect(report.getByRole('link', { name: 'Review diagram' })).toHaveAttribute('href', '/api/uploads/diagram')
   const group = page.getByRole('button', { name: /3 earlier updates · Finished checking/ })
   await expect(group).toHaveCount(1)
   await expect(page.getByTestId('moxy-message')).toHaveCount(1)

@@ -65,7 +65,7 @@ After a restart, every turn and merge that was `in_progress` becomes `cancelled`
 
 ## Database
 
-Turn text, tasks and Learn live in SQLite. Diffs come from git when asked. Config and tokens stay in files.
+Turn text, tasks and Learn live in SQLite. The orchestrator can call `image_attach` with an absolute local PNG, JPEG, WebP or GIF path and an optional display name. Moxy copies the image into uploads and stores its attachment metadata on the running turn. Chat thumbnails open the full image through the authenticated upload route. Diffs come from git when asked. Config and tokens stay in files.
 
 `PRAGMA user_version` holds the schema version. `MOXY_SCHEMA` in `src/db/schema.ts` holds the current schema and a forward-only `upgrades` map, where `upgrades[n]` goes from version `n - 1` to `n`.
 

@@ -1,14 +1,17 @@
+import { writeFile, utimes } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
-import type { Task, Turn, WorktreeDiff } from '../contracts/api.js'
-import { startTestMoxy } from '../testing/test-moxy.js'
+import type { Snapshot, Task, Turn, WorktreeDiff } from '../contracts/api.js'
+import { startTestMoxy, webCall, webJson } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
 import { createOrchestratorMcpServer } from './tools.js'
 
 type Acknowledgement = Pick<Task, 'id' | 'title' | 'status' | 'revision'> & { changed: string[] }
 type ToolReplies = {
+  image_attach: { id: string; url: string; name: string; mediaType: string; size: number }
   task_create: Acknowledgement
   task_update: Acknowledgement
   task_get: { task: Task }
@@ -40,6 +43,36 @@ async function setup() {
   }
   return { ...moxy, call, client, store: new WorkerStore(moxy.database) }
 }
+
+it('attaches a local image only to a running reply and serves it after restart', async () => {
+  const moxy = await setup()
+  const { client, call, paths, conversation, orchestrator } = moxy
+  const path = join(paths.home, 'diagram.png')
+  const expectError = async (message: string) => {
+    const result = await client.callTool({ name: 'image_attach', arguments: { path } })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain(message)
+  }
+  await expectError('in progress')
+  orchestrator.receiveUserMessage('Show diagram', 'diagram')
+  const started = conversation.beginTurn()
+  await expectError('ENOENT')
+  await writeFile(path, 'plain text')
+  await expectError('PNG')
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  await writeFile(path, image)
+  const file = await call('image_attach', { path, name: 'Result.png' })
+  expect(file).toMatchObject({ name: 'Result.png', mediaType: 'image/png', size: image.length })
+  if (!started) throw new Error('Expected a running turn')
+  conversation.endTurn(started.turn.id, { status: 'completed', output: null, error: null, nativeSessionId: null })
+  const snapshot = await webJson<Snapshot>(webCall(moxy, '/api/state'))
+  const entry = snapshot.conversation.find(message => message.role === 'orchestrator')
+  expect(entry?.turn.attachments).toMatchObject([{ id: file.id, type: 'image/png' }])
+  await moxy.stop()
+  await utimes(join(paths.uploads, file.id), new Date(0), new Date(0))
+  const restarted = await startTestMoxy({ home: paths.home })
+  expect(Buffer.from(await (await webCall(restarted, file.url)).arrayBuffer())).toEqual(image)
+})
 
 it('acknowledges task mutations without echoing notes and preserves full task fields for retrieval', async () => {
   const { call, tasks } = await setup()
