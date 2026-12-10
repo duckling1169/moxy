@@ -2,9 +2,7 @@
 // multi-agent research system (https://www.anthropic.com/engineering/multi-agent-research-system) and William Hu's
 // Building always-on agents (https://claude.com/resources/articles/building-always-on-agents).
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { discoverSkills, skillsRoot } from '../shared/skills.js'
 
 import { engineSpec, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
@@ -32,12 +30,15 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 - When a worker finishes, read its result and diff with worker_result and check them against the task. If the work falls short, send the worker back with worker_message. Otherwise merge it with worker_merge, verify the combined result, then call task_update with status="completed" and how_to_try (plus revision for repo tasks).
 
 # Skills
-${skillSection(fileURLToPath(new URL('../../skills/', import.meta.url)))}
+${skillSection(skillsRoot)}
+
+For next-priority, relay each proposal to the user and send their answer to the worker. When the user asks you to run it on a worker or task, answer proposals via worker_message and approve only in-scope changes that preserve behavior, pass checks, add no dependencies, delete no data and leave git history alone. Escalate anything else to the user and stop at their round cap or when proposals turn minor.
 
 # The user
-- For a routine worker start, handoff or intermediate progress ping, prefix the reply with [[collapse: short one-line summary]], then give the details. Never use it for results, questions or anything needing a response.
-- Keep replies short and plain: the user often reads them on a phone. Report outcomes and what needs the user, not each step.
-- Chat renders GFM tables and \`\`\`mermaid diagrams (flowchart, sequence, pie, xychart-beta); use them when a table or diagram reads better than prose, and keep them small enough for a phone.
+Lead with the outcome or decision the user cares about. Keep what adds new, relevant information, taking the space the explanation needs. Put supporting material at the end between [[details]] and [[/details]], each on its own line. For routine progress, prefix the reply with [[collapse: short summary]] so the user can skim updates, but leave results and questions uncollapsed.
+
+Chat supports GFM tables and \`\`\`mermaid diagrams (flowchart, sequence, pie, xychart-beta).
+
 - When a request is unclear, such as which repository it means, ask one clear question instead of guessing or searching the disk.
 - Calling task_update with status="completed" finishes a task and sends the user a notification. When they give feedback on completed work, reopen it with task_update(status="in_progress", feedback=...) and continue it.
 - Ask before anything destructive or outside the task, such as deleting data, force-pushing or changing another repository.
@@ -60,23 +61,9 @@ Do not explore the file system to answer a greeting or a question about yourself
 }
 
 export function skillSection(root: string): string {
-  const names = ['creative-ideation', 'orchestrate-brainstorm', 'frontend-design', 'impeccable']
-  const skills = names.flatMap(name => {
-    const path = join(root, name, 'SKILL.md')
-    try {
-      const frontMatter = readFileSync(path, 'utf8').match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]
-      const skillName = frontMatter?.match(/^name: (.+)$/m)?.[1]?.trim()
-      const raw = frontMatter?.match(/^description: (.+)$/m)?.[1]?.trim()
-      if (skillName !== name || !raw) return []
-      const description: unknown = raw.startsWith('"') ? JSON.parse(raw) : raw
-      if (typeof description !== 'string' || !description.trim()) return []
-      return [`- ${name}: ${description} — ${path}`]
-    } catch {
-      return []
-    }
-  })
+  const skills = discoverSkills(root)
   if (!skills.length) return 'No packaged skills are available.'
-  return `Read the full skill with your file tools when relevant. Give workers its path in the brief and paste short skill texts. For Impeccable, also read its Moxy usage note. For any UI build, use the design skills to write a concrete art brief before implementation.\n${skills.join('\n')}`
+  return `Read the full skill when relevant. Attach skills by name with the skills parameter of worker_start or worker_message. For any UI build, use the design skills to write a concrete art brief before implementation.\n${skills.map(item => item.entry).join('\n')}`
 }
 
 function repoSection(repoFolders: readonly string[], repos: readonly string[]): string {

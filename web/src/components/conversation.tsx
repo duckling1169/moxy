@@ -7,6 +7,7 @@ import { groupReplies } from '@/lib/reply-groups'
 import { EarlierUpdates } from '@/components/foldable-reply'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
+import { splitDetails } from '@contracts/details'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -225,11 +226,18 @@ function MoxyTurn({
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
+  const { main, details } = splitDetails(turn.output ?? '')
   if (!turn.output && !turn.attachments?.length)
     return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   const body = (
     <>
-      {turn.output && <Markdown text={turn.output} onError={onError} />}
+      {main && <Markdown text={main} onError={onError} />}
+      {details && (
+        <details>
+          <summary className="w-fit cursor-pointer rounded-md py-1 text-xs text-muted-foreground">Details</summary>
+          <Markdown text={details} onError={onError} />
+        </details>
+      )}
       {Boolean(turn.attachments?.length) && <MessageAttachments files={turn.attachments ?? []} />}
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output ?? ''} onError={onError} />
