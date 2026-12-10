@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { listenOnLoopback, readJsonBody, sendJson } from '../../../shared/http.js'
 import { temporaryHome } from '../../../testing/harness.js'
@@ -31,7 +31,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map(server => server.close()))
 })
 
-async function mockClawServer() {
+async function mockClawServer(settings?: () => Promise<string | undefined>) {
   const state: MockClawState = {
     starts: [],
     sends: [],
@@ -97,7 +97,7 @@ async function mockClawServer() {
   servers.push(server)
   const configPath = join(await temporaryHome(), 'orchestrator-mcp.json')
   const client = new ClawClient(`http://127.0.0.1:${server.port}`, TOKEN)
-  return { state, configPath, adapter: new ClawAdapter(client, configPath) }
+  return { state, configPath, adapter: new ClawAdapter(client, configPath, { settings }) }
 }
 
 function sessionOptions(overrides: Partial<SessionOptions> = {}): SessionOptions {
@@ -145,6 +145,15 @@ describe('ClawAdapter', () => {
       mcpServers: { moxy: { type: 'http', url: mcp.url, headers: { Authorization: 'Bearer secret' } } },
     })
     expect(state.stops).toEqual([state.starts[0]?.name])
+  })
+
+  it('passes plugin-off settings to Claude sessions only', async () => {
+    const settings = vi.fn(() => Promise.resolve('{"enabledPlugins":{"a@x":false}}'))
+    const { state, adapter } = await mockClawServer(settings)
+    await (await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-claude' }))).close()
+    expect(state.starts.at(-1)?.settings).toBe('{"enabledPlugins":{"a@x":false}}')
+    await expect(adapter.newSession(sessionOptions({ engine: 'codex', mcp: undefined }))).rejects.toThrow()
+    expect(settings).toHaveBeenCalledTimes(1)
   })
 
   it('gives auto permissions to Claude and refuses non-Claw engines', async () => {

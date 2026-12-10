@@ -23,12 +23,15 @@ const CLAW_ENGINES: Partial<Record<Engine, ClawEngine>> = {
 export class ClawAdapter implements Adapter {
   private readonly learnMcpConfigPath: string
 
+  private readonly settings: () => Promise<string | undefined>
+
   constructor(
     private readonly claw: ClawSessions,
     private readonly mcpConfigPath: string,
-    learnMcpConfigPath?: string,
+    extras: { learnMcpConfigPath?: string; settings?: () => Promise<string | undefined> } = {},
   ) {
-    this.learnMcpConfigPath = learnMcpConfigPath ?? join(dirname(mcpConfigPath), 'learn-mcp.json')
+    this.learnMcpConfigPath = extras.learnMcpConfigPath ?? join(dirname(mcpConfigPath), 'learn-mcp.json')
+    this.settings = extras.settings ?? (() => Promise.resolve(undefined))
   }
 
   newSession(options: SessionOptions): Promise<AdapterSession> {
@@ -60,6 +63,7 @@ export class ClawAdapter implements Adapter {
     const name = sessionNameFor(options.sessionKey, isLearn)
     const configPath = isLearn ? this.learnMcpConfigPath : this.mcpConfigPath
     if (options.mcp) await writeFileAtomic(configPath, mcpConfig(options.mcp), 0o600)
+    const settings = await this.settings()
     await this.claw.startSession({
       name,
       cwd: options.cwd,
@@ -72,6 +76,7 @@ export class ClawAdapter implements Adapter {
       ...(options.allowedTools?.length ? { allowedTools: [...options.allowedTools] } : {}),
       ...(options.disallowedTools?.length ? { disallowedTools: [...options.disallowedTools] } : {}),
       ...(options.systemPrompt ? { appendSystemPrompt: options.systemPrompt } : {}),
+      ...(settings ? { settings } : {}),
     })
     return new ClawAdapterSession(this.claw, { name, options, nativeSessionId })
   }

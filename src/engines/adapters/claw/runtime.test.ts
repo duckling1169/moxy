@@ -25,6 +25,14 @@ describe('startClawRuntime', () => {
     expect(await new ClawClient(`http://127.0.0.1:${port}`, '').health(500)).toBeNull()
   })
 
+  it('starts Claw with claude.ai connectors turned off', async () => {
+    const port = await freePort()
+    const runtime = await startClawRuntime({ home: await temporaryHome(), port, cliPath: FAKE_CLAW_CLI, log: silentLog })
+    onTestFinished(() => runtime.stop())
+    const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as { claudeaiMcp?: string }
+    expect(health.claudeaiMcp).toBe('false')
+  })
+
   it('reconciles a surviving Claw before starting a replacement on its port', async () => {
     const home = await temporaryHome()
     const paths = clawPaths(home)

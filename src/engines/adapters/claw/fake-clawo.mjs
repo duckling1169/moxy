@@ -11,6 +11,7 @@ const server = createServer((req, res) => {
         version: process.env.FAKE_CLAW_VERSION ?? '7.23.4',
         sessions: 0,
         token: !!process.env.OPENCLAW_SERVER_TOKEN,
+        claudeaiMcp: process.env.ENABLE_CLAUDEAI_MCP_SERVERS,
       }),
     )
     return
