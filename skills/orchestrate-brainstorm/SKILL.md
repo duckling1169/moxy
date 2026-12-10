@@ -11,14 +11,14 @@ Keep the brainstorm fast, plain, and free of LLM scoring theater. User instructi
    - Target a specific feeling + sharp constraint.
      Add **targeted bans** to push models off cliché defaults (defixation) and hard objective constraints only (mouse+touch friendly, 5-second grasp, no copyrighted core). Keep balance checklists, scoring formulas, and past failure dumps OUT of Part 1.
 
-2. **Diverge (Frontier Models — Two Modes).** Use Frontier models across all 3 families (`claude` Opus, `codex` 6.2-Sol, `agy` Gemini 4 Neon, medium effort) with the `creative-ideation` skill, each in its own fresh folder with no peer visibility:
-   - **Wide Search** _(no angle yet):_ 3 Frontier workers across families with distinct Part 1 levers → ~15 raw ideas.
+2. **Diverge (Frontier Models — Two Modes).** Use `claude` Opus and `agy` Gemini 4 Neon (medium effort) with the `creative-ideation` skill, each in its own fresh folder with no peer visibility. Don't use `codex` Sol as an ideator: it drifts to dry homework and is token-heavy.
+   - **Wide Search** _(no angle yet):_ 3 Frontier workers split across those two families with distinct Part 1 levers → ~15 raw ideas.
    - **Angle Drill** _(once the user has a concrete angle or adjustment):_ 1–2 Frontier workers generate ~5 distinct mechanical takes on that single angle.
      Every pitch uses plain, literal language and includes a **1-turn concrete snapshot** so it can be pictured on screen.
 
 3. **Filter (Absolute-Merit Noise Removal).**
    - In **Angle Drill** mode (~5 takes), skip the filter and show all takes directly.
-   - In **Wide Search** mode, strip provenance, randomize order, and run 1 Frontier worker (whichever engine has headroom) to cut ideas clearly not worth pursuing: obvious clones/reskins, dry math/homework, unreadable or fiddly UI, broken Part 1 bans, or duplicates.
+   - In **Wide Search** mode, strip provenance, randomize order, and run 1 Frontier worker (`codex` Sol is a strong blind filter; otherwise whichever engine has headroom) to cut ideas clearly not worth pursuing: obvious clones/reskins, dry math/homework, unreadable or fiddly UI, broken Part 1 bans, or duplicates.
    - **No floor, no cap, no target N, no numeric scores, no Canon theater.** Judge every idea on its own absolute merit: if 0 clear the bar, return 0; if all are genuinely strong, return all. Never pad.
    - Present each survivor in 2–3 plain literal sentences + its 1-turn snapshot + 1-line biggest risk / closest existing game.
 
@@ -32,6 +32,6 @@ Keep the brainstorm fast, plain, and free of LLM scoring theater. User instructi
    - Adversarial human-shortcut check (for deduction/logic puzzles).
    - Prior-art differentiation check.
 
-6. **Tiny Playable Prototype.** Text can kill duds, but seeing and playing is the only way to test real feel. Build the smallest playable core loop fast (clean dark-mode UI, no menus/meta/polish) so the user can play 3 minutes and call **Stop / Adjust / Continue**. Invest in full art direction (`frontend-design` / `impeccable`), content pipelines, and progression only after the tiny prototype is fun.
+6. **Tiny Playable Prototype.** Text can kill duds, but seeing and playing is the only way to test real feel. Build the smallest playable core loop fast (clean dark-mode UI, no menus/meta/polish) so the user can play 3 minutes and call **Stop / Adjust / Continue**. Budget: one worker on a mid-tier model, and at most about 3 send-backs before checking with the user. Invest in full art direction (`frontend-design` / `impeccable`), content pipelines, and progression only after the tiny prototype is fun.
 
 Record progress and worker IDs in task notes and resume on worker completion; do not poll or wait.
