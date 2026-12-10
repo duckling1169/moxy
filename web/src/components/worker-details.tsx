@@ -221,6 +221,16 @@ function TurnView({
           )}
         </div>
       )}
+      {turn.diagnostics?.stopReason && (
+        <Text as="div" size="xs" tone="muted">
+          Stop reason: {turn.diagnostics.stopReason}
+        </Text>
+      )}
+      {Boolean(turn.diagnostics?.warnings.length) && (
+        <Text as="div" size="xs" tone="muted" className="whitespace-pre-wrap break-words">
+          {turn.diagnostics?.warnings.join('\n')}
+        </Text>
+      )}
       {turn.error && (
         <Text as="div" tone={turn.status === 'failed' ? 'destructive' : 'faint'} className="whitespace-pre-wrap">
           {engineError(worker.engine, turn.error)}
