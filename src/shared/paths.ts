@@ -14,6 +14,7 @@ export const moxyPaths = (home = moxyHome()) => ({
   config: join(home, 'config.json'),
   limits: join(home, 'limits.json'),
   push: join(home, 'push.json'),
+  restartRequest: join(home, 'restart-request.json'),
   mcpToken: join(home, 'mcp-token'),
   webToken: join(home, 'web-token'),
   orchestratorWorkspace: join(home, 'workspace'),

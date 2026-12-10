@@ -26,6 +26,7 @@ import { ConversationStore } from './orchestrator/store.js'
 import { followWork, KeepAwake } from './platform/keep-awake.js'
 import { PushNotifier } from './platform/push.js'
 import { createRestarter } from './platform/restart.js'
+import { openRestartRecord } from './platform/restart-record.js'
 import type { Restarter } from './platform/restart.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
@@ -143,8 +144,8 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     })
 
     let stopMoxy = () => Promise.resolve()
-    const restart = createRestarter(database, { launcher: options.restartLauncher, stop: () => stopMoxy(), log })
-
+    const record = await openRestartRecord(paths.restartRequest, conversation)
+    const restart = createRestarter(database, { launcher: options.restartLauncher, stop: () => stopMoxy(), record, log })
     const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const timeoutMs = options.orchestratorTimeoutMs ?? ORCHESTRATOR_TURN_TIMEOUT_MS
     const available = options.orchestratorAvailable ?? canRunOrchestrator
