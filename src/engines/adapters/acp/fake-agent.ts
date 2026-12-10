@@ -22,9 +22,12 @@ export type FakeAcpOptions = {
   hang?: boolean
   toolCallFirst?: boolean
   usageUpdates?: { used: number; size: number; sessionId?: string }[]
+  meta?: Record<string, unknown>
+  stopReason?: 'end_turn' | 'cancelled'
 }
 
 export type FakeAcpLog = {
+  initializes: unknown[]
   spawned: { command: string; args: readonly string[]; cwd?: string }[]
   newSessions: { cwd: string; mcpServers: McpServer[]; systemPrompt?: string }[]
   loads: { sessionId: string; mcpServers: McpServer[]; systemPrompt?: string }[]
@@ -38,6 +41,7 @@ export type FakeAcpLog = {
 
 export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped; log: FakeAcpLog } {
   const log: FakeAcpLog = {
+    initializes: [],
     spawned: [],
     newSessions: [],
     loads: [],
@@ -73,14 +77,17 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
 
     const cancels = new Set<() => void>()
     const app = agent({ name: 'fake-acp' })
-      .onRequest('initialize', ({ params }) => ({
-        protocolVersion: params.protocolVersion,
-        agentCapabilities: {
-          loadSession: options.loadSession ?? false,
-          mcpCapabilities: { http: options.http ?? false },
-          ...(options.systemPrompt ? { sessionCapabilities: { systemPrompt: {} } } : {}),
-        },
-      }))
+      .onRequest('initialize', ({ params }) => {
+        log.initializes.push(params.clientCapabilities)
+        return {
+          protocolVersion: params.protocolVersion,
+          agentCapabilities: {
+            loadSession: options.loadSession ?? false,
+            mcpCapabilities: { http: options.http ?? false },
+            ...(options.systemPrompt ? { sessionCapabilities: { systemPrompt: {} } } : {}),
+          },
+        }
+      })
       .onRequest('session/new', async ({ params, client }) => {
         log.newSessions.push({ cwd: params.cwd, mcpServers: params.mcpServers, ...promptOf(params.systemPrompt) })
         if (options.permissionOnOpen) {
@@ -156,7 +163,7 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
               update: { sessionUpdate: 'usage_update', used: update.used, size: update.size },
             })
         }
-        return { stopReason: 'end_turn' }
+        return { stopReason: options.stopReason ?? 'end_turn', ...(options.meta ? { _meta: options.meta } : {}) }
       })
     app.connect(ndJsonStream(Writable.toWeb(stdout), Readable.toWeb(stdin) as ReadableStream<Uint8Array>))
     return child as unknown as ChildProcessWithoutNullStreams
