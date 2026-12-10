@@ -131,6 +131,7 @@ describe('startMoxy', () => {
       'memory_read',
       'memory_update',
       'model_list',
+      'moxy_restart',
       'notes_read',
       'notes_update',
       'task_create',

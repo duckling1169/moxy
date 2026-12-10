@@ -23,8 +23,10 @@ import { OrchestratorLoop } from './orchestrator/loop.js'
 import { orchestratorPrompt } from './orchestrator/prompt.js'
 import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
-import { KeepAwake } from './platform/keep-awake.js'
+import { followWork, KeepAwake } from './platform/keep-awake.js'
 import { PushNotifier } from './platform/push.js'
+import { createRestarter } from './platform/restart.js'
+import type { Restarter } from './platform/restart.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
 import { knownRepos } from './repos/known.js'
@@ -65,6 +67,7 @@ export type Moxy = {
   notes: ProjectNotes
   history: ConversationHistory
   usage: UsageStore
+  restart: Restarter
   mcpPort: number
   webPort: number
   stop(): Promise<void>
@@ -139,6 +142,9 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
           .catch((error: unknown) => log(`push failed: ${errorText(error)}`)),
     })
 
+    let stopMoxy = () => Promise.resolve()
+    const restart = createRestarter(database, { launcher: options.restartLauncher, stop: () => stopMoxy(), log })
+
     const mcpToken = await loadOrCreateToken(paths.mcpToken)
     const timeoutMs = options.orchestratorTimeoutMs ?? ORCHESTRATOR_TURN_TIMEOUT_MS
     const available = options.orchestratorAvailable ?? canRunOrchestrator
@@ -194,7 +200,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history, usage: usageStore },
+      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history, usage: usageStore, restart },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -256,10 +262,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     limits.startTimer(settings.current().limitsRefreshMinutes * 60_000)
 
     const keepAwake = options.keepAwake ?? new KeepAwake({ log })
-    const workRunning = database.prepare(
-      `SELECT EXISTS (SELECT 1 FROM worker_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM orchestrator_turns WHERE status = 'in_progress') OR EXISTS (SELECT 1 FROM learn_turns WHERE status = 'in_progress') AS running`,
-    )
-    const stopFollowingWork = database.onChange(() => keepAwake.set(Number(workRunning.get()?.running) === 1))
+    const stopFollowingWork = followWork(database, keepAwake)
 
     let markStopped = () => {}
     const stopped = new Promise<void>(resolve => (markStopped = resolve))
@@ -281,6 +284,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
         await Promise.all([webClosed, orchestratorClosed, learnClosed, mcpClosed, workers.idle(), limitsClosed, pushClosed])
         database.close()
       })().finally(markStopped))
+    stopMoxy = stop
     return {
       paths,
       database,
@@ -297,6 +301,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       notes,
       history,
       usage: usageStore,
+      restart,
       mcpPort: mcp.port,
       webPort: web.port,
       stop,

@@ -137,6 +137,14 @@ export async function restart(context: CommandContext, force = false): Promise<v
   await startTask(context)
 }
 
+export async function startAfterExit(context: CommandContext, pid: number): Promise<void> {
+  const { out, paths, waitForExit } = command(context)
+  if (!(await waitForExit(pid, STOP_MS)))
+    throw new Error(`Moxy (process ${pid}) has not exited after ${STOP_MS / 1000} s, so it was not started again; see ${paths.moxyLog}`)
+  out('Moxy exited')
+  await startTask(context)
+}
+
 export async function upgradeClaw(context: CommandContext, force = false): Promise<void> {
   const { out, run, task } = command(context)
   const before = await installedClawVersion(run)

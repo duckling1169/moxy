@@ -62,3 +62,17 @@ export async function execOk(run: Exec, [command, ...args]: readonly [string, ..
   }
   return result.stdout
 }
+
+export type SpawnDetached = (command: string, args: readonly string[]) => Promise<void>
+
+// A detached child gets its own console and process group on Windows, so it outlives a parent that exits.
+export const spawnDetached: SpawnDetached = (command, args) =>
+  new Promise((resolve, reject) => {
+    const [file, argv] = resolveCommand(command, args)
+    const child = spawn(file, argv, { detached: true, stdio: 'ignore', windowsHide: true })
+    child.once('error', reject)
+    child.once('spawn', () => {
+      child.unref()
+      resolve()
+    })
+  })
