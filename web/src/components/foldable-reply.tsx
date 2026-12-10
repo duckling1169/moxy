@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { splitDetails } from '@contracts/details'
 import type { OrchestratorTurn } from '@contracts/api'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -8,7 +9,7 @@ import { useStoredFlag } from '@/hooks/use-stored-state'
 import { clockTime } from '@/lib/format'
 
 function preview(output: string) {
-  for (const raw of output.split('\n')) {
+  for (const raw of splitDetails(output).main.split('\n')) {
     const line = raw.trim()
     if (line.startsWith('```') || line.startsWith('~~~')) continue
     const plain = line

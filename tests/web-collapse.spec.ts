@@ -34,7 +34,12 @@ test('folds progress and remembers manual choices at the current width', async (
     { role: 'orchestrator', turn: { ...turn, output: 'The worker is reviewing the code.', summary: summaryText, collapsed: true } },
     {
       role: 'orchestrator',
-      turn: { ...turn, attachments: [attachment], id: 2, output: '# **Review findings**\n\n' + 'Review details. '.repeat(25) },
+      turn: {
+        ...turn,
+        attachments: [attachment],
+        id: 2,
+        output: '# **Review findings**\n\n[[details]]\nSupporting evidence\n[[/details]]',
+      },
     },
   ]
   await page.route('**/api/state', route => route.fulfill({ json: snapshot }))
@@ -44,6 +49,10 @@ test('folds progress and remembers manual choices at the current width', async (
   await page.goto('/')
   const report = page.getByTestId('moxy-message').last()
   const image = report.getByRole('img', { name: 'Review diagram' })
+  const evidence = report.getByText('Supporting evidence')
+  await expect(evidence).toBeHidden()
+  await report.getByText('Details', { exact: true }).click()
+  await expect(evidence).toBeVisible()
   await expect(image).toBeVisible()
   await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1)
   await expect(report.getByRole('link', { name: 'Review diagram' })).toHaveAttribute('href', '/api/uploads/diagram')

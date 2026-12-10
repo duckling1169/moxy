@@ -1,3 +1,4 @@
+import { splitDetails } from '../contracts/details.js'
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 
@@ -51,7 +52,10 @@ export class ConversationHistory {
 
     const sql = `${TIMELINE} WHERE ${clauses.join(' AND ')} ORDER BY at DESC, ref DESC LIMIT ?`
     const rows = this.database.prepare(sql).all(...params) as Row[]
-    return rows.map(row => ({ ...messageMeta(row), snippet: makeSnippet(String(row.text), terms) }))
+    return rows.map(row => {
+      const text = String(row.text)
+      return { ...messageMeta(row), snippet: makeSnippet(row.role === 'orchestrator' ? splitDetails(text).main : text, terms) }
+    })
   }
 
   read(input: HistoryReadInput): HistoryMessage[] {
