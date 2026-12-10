@@ -9,12 +9,12 @@ Keep the brainstorm fast, plain, and free of LLM scoring theater. User instructi
    - Break a rule / subtract a sacred cow from a familiar genre or game.
    - Medium-distance cross-pollination (core tension from one domain, familiar structure or "coat of paint" from another for 5-second grasp).
    - Target a specific feeling + sharp constraint.
-   Add **targeted bans** to push models off cliché defaults (defixation) and hard objective constraints only (mouse+touch friendly, 5-second grasp, no copyrighted core). Keep balance checklists, scoring formulas, and past failure dumps OUT of Part 1.
+     Add **targeted bans** to push models off cliché defaults (defixation) and hard objective constraints only (mouse+touch friendly, 5-second grasp, no copyrighted core). Keep balance checklists, scoring formulas, and past failure dumps OUT of Part 1.
 
 2. **Diverge (Frontier Models — Two Modes).** Use Frontier models across all 3 families (`claude` Opus, `codex` 6.2-Sol, `agy` Gemini 4 Neon, medium effort) with the `creative-ideation` skill, each in its own fresh folder with no peer visibility:
-   - **Wide Search** *(no angle yet):* 3 Frontier workers across families with distinct Part 1 levers → ~15 raw ideas.
-   - **Angle Drill** *(once the user has a concrete angle or adjustment):* 1–2 Frontier workers generate ~5 distinct mechanical takes on that single angle.
-   Every pitch uses plain, literal language and includes a **1-turn concrete snapshot** so it can be pictured on screen.
+   - **Wide Search** _(no angle yet):_ 3 Frontier workers across families with distinct Part 1 levers → ~15 raw ideas.
+   - **Angle Drill** _(once the user has a concrete angle or adjustment):_ 1–2 Frontier workers generate ~5 distinct mechanical takes on that single angle.
+     Every pitch uses plain, literal language and includes a **1-turn concrete snapshot** so it can be pictured on screen.
 
 3. **Filter (Absolute-Merit Noise Removal).**
    - In **Angle Drill** mode (~5 takes), skip the filter and show all takes directly.
@@ -23,7 +23,7 @@ Keep the brainstorm fast, plain, and free of LLM scoring theater. User instructi
    - Present each survivor in 2–3 plain literal sentences + its 1-turn snapshot + 1-line biggest risk / closest existing game.
 
 4. **User Review & Refinement Loop (`Stop` / `Adjust` / `Continue`).** Present survivors plainly and let the user call each one:
-   - **Stop:** Drop it, but mine *why* it missed (hidden brief assumption, missing payoff, or taste constraint).
+   - **Stop:** Drop it, but mine _why_ it missed (hidden brief assumption, missing payoff, or taste constraint).
    - **Adjust:** Extract the exact spark + any newly uncovered taste constraints + explicit bans on the previous round's failure mode, then loop back to Part 2 **Angle Drill** for 5 fresh takes on that tightened brief. Repeat until a take hits `Continue` or the angle runs dry.
    - **Continue:** Move to Part 5 (if there's a blocker to check) or straight to Part 6.
 
