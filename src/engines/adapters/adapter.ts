@@ -1,4 +1,4 @@
-import type { StopReason, WorkerStep } from '../../contracts/api.js'
+import type { StopReason, TurnDiagnostics, WorkerStep } from '../../contracts/api.js'
 import type { Engine } from '../../contracts/engines.js'
 
 export type McpEndpoint = { url: string; token: string }
@@ -22,6 +22,7 @@ export type SessionOptions = {
 }
 
 export type TurnResult = {
+  diagnostics?: TurnDiagnostics
   progress?: string[]
   stopReason: StopReason
   output: string

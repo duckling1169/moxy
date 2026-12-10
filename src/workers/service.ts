@@ -281,6 +281,12 @@ export class Workers {
         status: reply.error ? 'failed' : 'completed',
         output: reply.output,
         error: reply.error,
+        diagnostics: reply.diagnostics ?? {
+          stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
+          toolStepCount: 0,
+          toolSteps: [],
+          warnings: [],
+        },
         nativeSessionId: reply.nativeSessionId,
       }
     } catch (error) {

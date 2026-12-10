@@ -1,4 +1,4 @@
-import type { Turn, TurnSender, TurnStatus, Worker } from '../contracts/api.js'
+import type { Turn, TurnDiagnostics, TurnSender, TurnStatus, Worker } from '../contracts/api.js'
 import type { Engine } from '../contracts/engines.js'
 import type { Database } from '../db/database.js'
 import { textOrNull, turnFields } from '../db/rows.js'
@@ -11,7 +11,13 @@ export type EndedTurnStatus = Exclude<TurnStatus, 'in_progress'>
 
 export type NewWorker = Pick<Worker, 'id' | 'taskId' | 'title' | 'engine' | 'model' | 'effort' | 'folder' | 'cwd' | 'repo'>
 
-export type TurnEnding = { status: EndedTurnStatus; output: string | null; error: string | null; nativeSessionId?: string | null }
+export type TurnEnding = {
+  diagnostics?: TurnDiagnostics
+  status: EndedTurnStatus
+  output: string | null
+  error: string | null
+  nativeSessionId?: string | null
+}
 
 export type TurnRef = { workerId: string; number: number }
 
@@ -77,6 +83,11 @@ export class WorkerStore {
         this.database
           .prepare('UPDATE worker_turns SET output = ? WHERE worker_id = ? AND number = ? AND output IS NULL')
           .run(ending.output, ref.workerId, ref.number)
+      }
+      if (ending.diagnostics) {
+        this.database
+          .prepare('UPDATE worker_turns SET diagnostics_json = ? WHERE worker_id = ? AND number = ?')
+          .run(JSON.stringify(ending.diagnostics), ref.workerId, ref.number)
       }
       if (ending.nativeSessionId) {
         this.database.prepare('UPDATE workers SET native_session_id = ? WHERE id = ?').run(ending.nativeSessionId, ref.workerId)
@@ -215,5 +226,11 @@ function toWorker(row: Row): Worker {
 }
 
 function toTurn(row: Row): Turn {
-  return { ...turnFields(row), number: Number(row.number), input: String(row.input), sender: row.sender === 'user' ? 'user' : 'moxy' }
+  return {
+    ...turnFields(row),
+    diagnostics: JSON.parse(String(row.diagnostics_json)) as TurnDiagnostics,
+    number: Number(row.number),
+    input: String(row.input),
+    sender: row.sender === 'user' ? 'user' : 'moxy',
+  }
 }

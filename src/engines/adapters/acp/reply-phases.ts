@@ -11,14 +11,14 @@ export function messagePhase(meta: unknown): MessagePhase | null {
 
 type Chunk = { id: string | null; phase: MessagePhase | null; text: string }
 
-function continued(messages: readonly ReplyMessage[], chunk: Chunk, split: boolean): ReplyMessage | undefined {
+function continued(messages: readonly ReplyMessage[], chunk: Chunk): ReplyMessage | undefined {
   if (chunk.id !== null) return messages.find(message => message.id === chunk.id)
   const last = messages.at(-1)
-  return !split && last?.id === null ? last : undefined
+  return last?.id === null && (!last.phase || !chunk.phase || last.phase === chunk.phase) ? last : undefined
 }
 
-export function addReplyText(messages: ReplyMessage[], chunk: Chunk, split: boolean): boolean {
-  const found = continued(messages, chunk, split)
+export function addReplyText(messages: ReplyMessage[], chunk: Chunk): boolean {
+  const found = continued(messages, chunk)
   if (!found) {
     messages.push({ ...chunk })
     return true

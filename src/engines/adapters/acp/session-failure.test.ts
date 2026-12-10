@@ -38,6 +38,19 @@ describe('Codex session failures', () => {
     expect(turn).toMatchObject({ stopReason: 'end_turn', output: 'Partial.', error: 'Usage limit reached' })
   })
 
+  it('records no stop reason when the prompt request fails before a reply', async () => {
+    const { adapter } = adapterWith({ failPrompt: true, toolCallFirst: true, stderr: 'bridge stderr' })
+    const session = await adapter.newSession(sessionOptions('codex'))
+    const turn = await session.prompt('Go')
+    await session.close()
+    expect(turn.diagnostics).toEqual({
+      stopReason: null,
+      toolStepCount: 1,
+      toolSteps: [{ title: 'Read the diff', status: 'completed' }],
+      warnings: ['bridge stderr'],
+    })
+  })
+
   it('names the failure when it has no title', async () => {
     const { adapter } = adapterWith({ meta: air({ severity: 'error' }) })
     const session = await adapter.newSession(sessionOptions('codex'))
@@ -55,7 +68,18 @@ describe('Codex session failures', () => {
     const session = await adapter.newSession(sessionOptions('codex'))
     const turn = await session.prompt('Go')
     await session.close()
-    expect(turn).toEqual({ stopReason: 'end_turn', output: 'Fine.', error: null, nativeSessionId: 'fake-1' })
+    expect(turn).toEqual({
+      diagnostics: {
+        stopReason: 'end_turn',
+        toolSteps: [],
+        toolStepCount: 0,
+        warnings: _name === 'a warning' ? ['warning: Retrying'] : [],
+      },
+      stopReason: 'end_turn',
+      output: 'Fine.',
+      error: null,
+      nativeSessionId: 'fake-1',
+    })
   })
 
   it('keeps the stop reason error for a cancelled turn', async () => {

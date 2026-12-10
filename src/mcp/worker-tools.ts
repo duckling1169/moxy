@@ -85,6 +85,13 @@ export function registerWorkerReadTools(
             ? turn
             : {
                 ...turn,
+                ...(turn.diagnostics && {
+                  diagnostics: {
+                    ...turn.diagnostics,
+                    toolSteps: turn.diagnostics.toolSteps.slice(-5),
+                    warnings: turn.diagnostics.warnings.map(w => w.slice(-400)),
+                  },
+                }),
                 input: clipped(turn.input, 4000, retrieve),
                 output: clipped(turn.output, 4000, retrieve),
                 error: clipped(turn.error, 4000, retrieve),

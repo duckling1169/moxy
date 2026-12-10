@@ -17,6 +17,8 @@ export type FakeAcpOptions = {
   configOptionsByModel?: Record<string, SessionConfigOption[]>
   permissionOnOpen?: boolean
   hangOnOpen?: boolean
+  failPrompt?: boolean
+  stderr?: string
   reply?: string
   chunks?: { text: string; messageId?: string; phase?: unknown; tool?: boolean }[]
   askPermission?: boolean
@@ -125,6 +127,7 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
       })
       .onRequest('session/prompt', async ({ params, client }) => {
         const text = params.prompt.map(block => (block.type === 'text' ? block.text : '')).join('')
+        if (options.stderr) stderr.write(options.stderr)
         log.prompts.push({ sessionId: params.sessionId, text })
         if (options.askPermission) {
           const answer = await client.request('session/request_permission', {
@@ -137,19 +140,20 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
           })
           log.permission = answer.outcome
         }
-        if (options.hang) {
-          await new Promise<void>(resolve => cancels.add(resolve))
-          return { stopReason: 'cancelled' }
-        }
         if (options.toolCallFirst) {
           await client.notify('session/update', {
             sessionId: params.sessionId,
-            update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Checking the diff.' } },
+            update: { sessionUpdate: 'agent_message_chunk', messageId: 'checking', content: { type: 'text', text: 'Checking the diff.' } },
           })
           await client.notify('session/update', {
             sessionId: params.sessionId,
             update: { sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read the diff', status: 'completed' },
           })
+        }
+        if (options.failPrompt) throw new Error('Bridge error')
+        if (options.hang) {
+          await new Promise<void>(resolve => cancels.add(resolve))
+          return { stopReason: 'cancelled' }
         }
         for (const chunk of options.chunks ?? [])
           await client.notify('session/update', { sessionId: params.sessionId, update: chunkUpdate(chunk) })

@@ -71,6 +71,12 @@ describe('ACP message phases', () => {
     expect(turn.progress).toBeUndefined()
   })
 
+  it('continues a sentence across a tool update', async () => {
+    const { turn, texts } = await run({ chunks: [{ text: 'It ' }, { text: 'Read file', tool: true }, { text: 'works.' }] })
+    expect(turn.output).toBe('It works.')
+    expect(texts.join('')).toBe(turn.output)
+  })
+
   it('separates messages around tool calls', async () => {
     const { turn } = await run({
       chunks: [

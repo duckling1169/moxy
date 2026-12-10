@@ -109,13 +109,28 @@ it('caps worker_result text and diff, marks omitted turns and supports full and 
   )
   store.endTurn({ workerId: worker.id, number: 1 }, { status: 'completed', output: 'o'.repeat(10000), error: null })
   store.startTurn(worker.id, 'j'.repeat(10000))
-  store.endTurn({ workerId: worker.id, number: 2 }, { status: 'failed', output: 'p'.repeat(10000), error: 'e'.repeat(10000) })
+  store.endTurn(
+    { workerId: worker.id, number: 2 },
+    {
+      status: 'failed',
+      output: 'p'.repeat(10000),
+      error: 'e'.repeat(10000),
+      diagnostics: {
+        stopReason: 'max_tokens',
+        toolStepCount: 6,
+        toolSteps: Array.from({ length: 6 }, (_, i) => ({ title: String(i), status: 'completed' })),
+        warnings: ['warning'],
+      },
+    },
+  )
   const saved = await workers.result(worker.id)
   const readResult = vi
     .spyOn(workers, 'result')
     .mockResolvedValue({ ...saved, diff: { files: [], patch: 'd'.repeat(20000), truncated: false } })
   const result = await call('worker_result', { worker_id: worker.id })
   expect(result.turns).toHaveLength(1)
+  expect(result.turns[0]?.diagnostics).toMatchObject({ stopReason: 'max_tokens', toolStepCount: 6, warnings: ['warning'] })
+  expect(result.turns[0]?.diagnostics?.toolSteps.map(step => step.title)).toEqual(['1', '2', '3', '4', '5'])
   expect(result.omittedTurns).toContain('1 turn(s) omitted')
   expect(result.omittedTurns).toContain('full=true')
   expect(result.turns[0]?.output).toContain('6000 characters omitted')
