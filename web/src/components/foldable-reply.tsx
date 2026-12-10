@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { OrchestratorTurn } from '@contracts/api'
@@ -25,8 +25,21 @@ function preview(output: string) {
   return 'Message'
 }
 
-export function FoldableReply({ turn, output, children }: { turn: OrchestratorTurn; output: string; children: ReactNode }) {
-  const [collapsed, setCollapsed] = useStoredFlag(`turn:${turn.id}:collapsed`, turn.collapsed ?? false)
+export function FoldableReply({
+  turn,
+  output,
+  children,
+  grouped,
+}: {
+  grouped: boolean
+  turn: OrchestratorTurn
+  output: string
+  children: ReactNode
+}) {
+  const [collapsed, setCollapsed] = useStoredFlag(
+    `turn:${turn.id}:${grouped ? 'group:' : ''}collapsed`,
+    !grouped && (turn.collapsed ?? false),
+  )
   const at = turn.endedAt ?? turn.startedAt
   return (
     <>
@@ -42,7 +55,7 @@ export function FoldableReply({ turn, output, children }: { turn: OrchestratorTu
           className={cn('size-3.5 shrink-0 transition-transform motion-reduce:transition-none', !collapsed && 'rotate-90')}
         />
         <Text className="truncate" size="xs" tone="muted">
-          {collapsed ? (turn.summary ?? preview(output)) : 'Collapse message'}
+          {collapsed ? turn.summary?.trim() || preview(output) : 'Collapse message'}
         </Text>
         {collapsed && (
           <Text as="time" dateTime={at} size="2xs" tone="faint" className="shrink-0">
@@ -51,6 +64,45 @@ export function FoldableReply({ turn, output, children }: { turn: OrchestratorTu
         )}
       </Button>
       {!collapsed && <div className="flex flex-col gap-1 motion-safe:animate-in motion-safe:fade-in">{children}</div>}
+    </>
+  )
+}
+
+export function EarlierUpdates({ turns, children }: { turns: OrchestratorTurn[]; children: ReactNode }) {
+  const last = turns.at(-1)
+  const [open, setOpen] = useStoredFlag(`updates:${last?.id}:open`, false)
+  if (!last) return null
+  const at = last.endedAt ?? last.startedAt
+  const label = `${turns.length} earlier update${turns.length === 1 ? '' : 's'}`
+  const Icon = open ? ChevronDown : ChevronRight
+  return (
+    <>
+      <Button
+        variant="text"
+        size="inline"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="min-w-0 max-w-full self-start py-1 max-md:min-h-9"
+      >
+        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+        <Text size="xs" tone="muted" className="shrink-0">
+          {open ? `Hide ${label}` : label}
+        </Text>
+        {!open && (
+          <>
+            <Text size="xs" tone="faint">
+              ·
+            </Text>
+            <Text size="xs" tone="muted" className="truncate">
+              {last.summary?.trim() || preview(last.output ?? '')}
+            </Text>
+            <Text as="time" dateTime={at} size="2xs" tone="faint" className="shrink-0 whitespace-nowrap">
+              {clockTime(at)}
+            </Text>
+          </>
+        )}
+      </Button>
+      {open && children}
     </>
   )
 }

@@ -10,6 +10,7 @@ I built it to manage work from a phone. The daemon runs on a PC, Tailscale puts 
 - **Workers in worktrees.** Each worker gets its own `<repo>-worktrees/<name>` checkout on a `moxy/` branch. After a verified merge, Moxy removes the worktree and the branch.
 - **Engine limits.** Moxy shows the quota left for Claude, Codex and Antigravity, and when each resets. When a turn hits a limit, you can switch engine and retry.
 - **Follow-ups.** The orchestrator can set a timer, such as "retry when the limit resets at 15:00".
+- **Chat updates.** When Moxy sends consecutive replies, earlier updates fold into one line above the latest reply. Tap the line to read them. The browser remembers which groups you opened.
 - **Memory.** Each repository has one short project note, and standing instructions apply to every task. The orchestrator can search earlier conversation.
 - **Skills.** Four packaged skills for brainstorming and frontend design. See [skills/README.md](skills/README.md).
 - **Learn.** A topic map with a tutor chat for each topic, scores and spaced reviews. See [docs/learn.md](docs/learn.md).
