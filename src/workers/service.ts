@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorkerPage, WorktreeDiff } from '../contracts/api.js'
-import { isEngine, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
+import { isEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
@@ -50,16 +50,19 @@ const DEFAULT_TURN_TIMEOUT_MS = 3 * 24 * 60 * 60_000
 const TITLE_MAX_LENGTH = 80
 const WORKTREE_SETUP_ERROR = 'could not create the worktree: '
 
-export const FOREGROUND_COMMANDS_RULE =
-  'Run every command in the foreground and wait for it to finish, even when it takes many minutes. Never start a ' +
-  'command in the background or detached. If your tool moves a long command to the background by itself, keep ' +
-  'checking its status until it finishes. Never end your turn while a command is still running: the turn ends as ' +
-  'failed and the command stops with it. Prefer several shorter commands to one very long one.'
-
-const WORKER_PROMPT =
-  'You are a worker started by Moxy. You may use subagents for parts of this task, but wait for each one to finish ' +
-  'before you reply. Do not leave subagents or background jobs running when your turn ends: they stop with it, and ' +
-  `nobody sees their results. ${FOREGROUND_COMMANDS_RULE} ${PLAIN_COMMANDS_RULE}`
+const WORKER_PROMPT = [
+  "Hi, I'm Moxy, the orchestrator. I've handed you this piece of work, and you're running in your own git worktree, " +
+    'so commit to your branch as you go. Nobody is watching live and nobody can answer questions mid-turn, so make ' +
+    'sensible calls yourself and note them at the end.',
+  'Your turn ends when you reply, and anything still running stops with it. So do the work yourself, or wait for any ' +
+    'subagents to finish before you reply. Run commands in the foreground and wait, even slow ones. If your tool ' +
+    "pushes one to the background, keep checking until it's done. Several shorter commands beat one huge one.",
+  'Commands get checked before they run, and nobody can approve a prompt. Keep each one plain and literal: one step ' +
+    'per command, no shell variables, loops or $(...). If one gets denied for needing approval, retry the same steps ' +
+    'as plain commands before you call it blocked.',
+  "When you're done, reply with a short summary of what you changed, what you checked and how it went, and anything " +
+    "you skipped or weren't sure about.",
+].join('\n\n')
 
 export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], systemPrompt: WORKER_PROMPT }
 

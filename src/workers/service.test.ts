@@ -8,7 +8,7 @@ import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { Worktrees } from '../repos/worktrees.js'
 import { temporaryHome, temporaryRepo } from '../testing/harness.js'
-import { FOREGROUND_COMMANDS_RULE, sessionName, WORKER_SESSION_OPTIONS } from './service.js'
+import { sessionName, WORKER_SESSION_OPTIONS } from './service.js'
 import { setup } from './service-fixture.js'
 import { WorkerStore } from './store.js'
 
@@ -30,7 +30,7 @@ describe('Workers', () => {
       disallowedTools: ['mcp__moxy'],
     })
     expect(adapter.records[0]?.options.systemPrompt).toContain(PLAIN_COMMANDS_RULE)
-    expect(adapter.records[0]?.options.systemPrompt).toContain(FOREGROUND_COMMANDS_RULE)
+    expect(adapter.records[0]?.options.systemPrompt).toContain('Run commands in the foreground and wait')
     await writeFile(join(worker.cwd, 'feature.txt'), 'new\n')
     adapter.answer(sessionName(worker.id), { output: 'Added the feature.', nativeSessionId: 'native-1' })
     await workers.settled(worker.id)
@@ -100,7 +100,7 @@ describe('Workers', () => {
     const worker = await workers.start({ folder: await temporaryRepo(), engine, prompt: 'Do the task' })
     await adapter.turnStarted(sessionName(worker.id))
     expect(adapter.records[0]?.options).toMatchObject({ engine, ...WORKER_SESSION_OPTIONS })
-    expect(adapter.records[0]?.options.systemPrompt).toContain(FOREGROUND_COMMANDS_RULE)
+    expect(adapter.records[0]?.options.systemPrompt).toContain('Run commands in the foreground and wait')
     expect(adapter.records[0]?.prompts[0]).toBe('Do the task')
     adapter.answer(sessionName(worker.id), { output: 'Done' })
     await workers.settled(worker.id)
