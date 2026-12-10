@@ -18,8 +18,13 @@ test('folds progress and remembers manual choices at the current width', async (
     recovery: null,
     retried: false,
   } as const
+  const user = { role: 'user', inboxId: 1, source: 'web', text: 'Review the code', at, orchestratorTurnId: 1 } as const
+  const summaryText = 'Finished checking the implementation and started filtering the detailed findings for the final shortlist'
   snapshot.conversation = [
-    { role: 'orchestrator', turn: { ...turn, output: 'The worker is reviewing the code.', summary: 'Started review', collapsed: true } },
+    user,
+    { role: 'orchestrator', turn: { ...turn, id: 3, output: 'Starting review.' } },
+    { role: 'orchestrator', turn: { ...turn, id: 4, output: 'First pass complete.' } },
+    { role: 'orchestrator', turn: { ...turn, output: 'The worker is reviewing the code.', summary: summaryText, collapsed: true } },
     { role: 'orchestrator', turn: { ...turn, id: 2, output: '# **Review findings**\n\n' + 'Review details. '.repeat(25) } },
   ]
   await page.route('**/api/state', route => route.fulfill({ json: snapshot }))
@@ -27,13 +32,24 @@ test('folds progress and remembers manual choices at the current width', async (
     route.fulfill({ contentType: 'text/event-stream', body: 'event: state\ndata: ' + JSON.stringify(snapshot) + '\n\n' }),
   )
   await page.goto('/')
-  const [status, report] = [page.getByTestId('moxy-message').nth(0), page.getByTestId('moxy-message').nth(1)]
-  const summary = status.getByRole('button', { name: /Started review/ })
-  await expect(summary).toBeVisible()
-  await expect(status.getByText('The worker is reviewing the code.')).toHaveCount(0)
-  await summary.click()
-  await expect(status.getByText('The worker is reviewing the code.')).toBeVisible()
-  await status.getByRole('button', { name: 'Collapse message' }).click()
+  const report = page.getByTestId('moxy-message').last()
+  const group = page.getByRole('button', { name: /3 earlier updates · Finished checking/ })
+  await expect(group).toHaveCount(1)
+  await expect(page.getByTestId('moxy-message')).toHaveCount(1)
+  await expect(report.getByRole('heading', { name: 'Review findings' })).toBeVisible()
+  const geometry = await group.getByText(summaryText).evaluate(el => ({
+    truncated: el.scrollWidth > el.clientWidth,
+    single: getComputedStyle(el).whiteSpace === 'nowrap',
+    fits: document.documentElement.scrollWidth <= innerWidth && el.getBoundingClientRect().right <= innerWidth,
+  }))
+  expect(geometry.single && geometry.fits).toBe(true)
+  if (isMobile) expect(geometry.truncated).toBe(true)
+  await group.click()
+  await expect(page.getByTestId('moxy-message')).toHaveCount(4)
+  await page.reload()
+  await expect(page.getByText('The worker is reviewing the code.')).toBeVisible()
+  await page.getByRole('button', { name: 'Hide 3 earlier updates' }).click()
+  await expect(page.getByTestId('moxy-message')).toHaveCount(1)
   await report.getByRole('button', { name: 'Collapse message' }).click()
   await page.reload()
   const heading = report.getByRole('heading', { name: 'Review findings' })
@@ -45,5 +61,5 @@ test('folds progress and remembers manual choices at the current width', async (
   ).toBe(true)
   await preview.click()
   await expect(heading).toBeVisible()
-  await expect(summary).toBeVisible()
+  await expect(group).toBeVisible()
 })
