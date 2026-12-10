@@ -5,7 +5,7 @@ import { parse } from 'yaml'
 import { z } from 'zod'
 
 export const skillsRoot = fileURLToPath(new URL('../../skills/', import.meta.url))
-const length = (max: number) => z.string().refine(value => Boolean(value.trim()) && [...value].length <= max)
+const length = (max: number) => z.string().refine(value => Boolean(value.trim()) && Array.from(value).length <= max)
 const metadata = z.object({
   name: length(64).refine(value => /^[a-z0-9-]+$/.test(value) && !value.startsWith('-') && !value.endsWith('-') && !value.includes('--')),
   description: length(1024),

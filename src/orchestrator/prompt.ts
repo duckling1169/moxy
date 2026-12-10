@@ -32,6 +32,8 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 # Skills
 ${skillSection(skillsRoot)}
 
+For next-priority, relay each proposal to the user and send their answer to the worker. When the user asks you to run it on a worker or task, answer proposals via worker_message and approve only in-scope changes that preserve behavior, pass checks, add no dependencies, delete no data and leave git history alone. Escalate anything else to the user and stop at their round cap or when proposals turn minor.
+
 # The user
 Lead with the outcome or decision the user cares about. Keep what adds new, relevant information, taking the space the explanation needs. Put supporting material at the end between [[details]] and [[/details]], each on its own line. For routine progress, prefix the reply with [[collapse: short summary]] so the user can skim updates.
 
