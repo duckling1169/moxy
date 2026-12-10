@@ -1,3 +1,4 @@
+import { cleanProgress } from '@contracts/progress'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -9,7 +10,7 @@ import { useStoredFlag } from '@/hooks/use-stored-state'
 import { clockTime } from '@/lib/format'
 
 function preview(output: string) {
-  for (const raw of splitDetails(output).main.split('\n')) {
+  for (const raw of splitDetails(cleanProgress(output)).main.split('\n')) {
     const line = raw.trim()
     if (line.startsWith('```') || line.startsWith('~~~')) continue
     const plain = line

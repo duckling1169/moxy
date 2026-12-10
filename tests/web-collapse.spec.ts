@@ -38,7 +38,8 @@ test('folds progress and remembers manual choices at the current width', async (
         ...turn,
         attachments: [attachment],
         id: 2,
-        output: '# **Review findings**\n\n[[details]]\nSupporting evidence\n[[/details]]',
+        output:
+          'Progress prose\n[[collapse: Best next step is automatic failover]]\n# **Review findings**\n\n[[details]]\nSupporting evidence\n[[/details]]\n\nWant failover as the first next-priority round?',
       },
     },
   ]
@@ -50,9 +51,28 @@ test('folds progress and remembers manual choices at the current width', async (
   const report = page.getByTestId('moxy-message').last()
   const image = report.getByRole('img', { name: 'Review diagram' })
   const evidence = report.getByText('Supporting evidence')
+  const question = report.getByText('Want failover as the first next-priority round?')
+  const details = report.locator('details')
+  await expect(details).not.toHaveAttribute('open')
+  await expect(question).toBeVisible()
+  await expect(report).not.toContainText('[[collapse:')
+  await expect(report).not.toContainText('[[details]]')
+  await expect(report).not.toContainText('[[/details]]')
   await expect(evidence).toBeHidden()
+  expect(
+    await report.evaluate(el => {
+      const text = el.textContent
+      return (
+        text.indexOf('Review findings') < text.indexOf('Supporting evidence') &&
+        text.indexOf('Supporting evidence') < text.indexOf('Want failover')
+      )
+    }),
+  ).toBe(true)
+  await expect(report.getByRole('heading', { name: 'Review findings' })).toBeVisible()
+  await page.screenshot({ path: isMobile ? 'test-results/collapse-phone.png' : 'test-results/collapse-desktop.png' })
   await report.getByText('Details', { exact: true }).click()
   await expect(evidence).toBeVisible()
+  await expect(question).toBeVisible()
   await expect(image).toBeVisible()
   await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1)
   await expect(report.getByRole('link', { name: 'Review diagram' })).toHaveAttribute('href', '/api/uploads/diagram')
