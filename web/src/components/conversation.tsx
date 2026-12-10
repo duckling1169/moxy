@@ -1,3 +1,4 @@
+import { cleanProgress } from '@contracts/progress'
 import { CircleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -226,18 +227,19 @@ function MoxyTurn({
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
-  const { main, details } = splitDetails(turn.output ?? '')
+  const { main, details, before, after } = splitDetails(cleanProgress(turn.output ?? ''))
   if (!turn.output && !turn.attachments?.length)
     return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   const body = (
     <>
-      {main && <Markdown text={main} onError={onError} />}
+      {(before ?? main) && <Markdown text={before ?? main} onError={onError} />}
       {details && (
         <details>
           <summary className="w-fit cursor-pointer rounded-md py-1 text-xs text-muted-foreground">Details</summary>
           <Markdown text={details} onError={onError} />
         </details>
       )}
+      {after && <Markdown text={after} onError={onError} />}
       {Boolean(turn.attachments?.length) && <MessageAttachments files={turn.attachments ?? []} />}
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output ?? ''} onError={onError} />

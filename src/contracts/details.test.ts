@@ -5,6 +5,27 @@ it('splits a trailing block on its own lines', () => {
   expect(splitDetails('Main\r\n[[details]]\r\nMore\r\n[[/details]]\r\n')).toEqual({ main: 'Main', details: 'More' })
 })
 
-it.each(['See [[details]]', 'Main\n[[details]]\nunfinished', '[[details]]\nMore\n[[/details]]\nAfter'])('preserves ordinary text', text => {
+it.each(['See [[details]]', 'Main\n[[details]]\nunfinished'])('preserves ordinary text', text => {
+  expect(splitDetails(text)).toEqual({ main: text, details: null })
+})
+
+it('splits supporting details before a trailing question', () => {
+  expect(splitDetails('Answer\n[[details]]\nSupporting info\n[[/details]]\n\nWant failover?')).toEqual({
+    main: 'Answer\n\nWant failover?',
+    details: 'Supporting info',
+    before: 'Answer',
+    after: 'Want failover?',
+  })
+})
+
+it.each(['```\n[[details]]\nMore\n[[/details]]\n```', '[[details]]\nMore\n[[details]]\nNested\n[[/details]]'])(
+  'preserves fenced or malformed blocks',
+  text => {
+    expect(splitDetails(text)).toEqual({ main: text, details: null })
+  },
+)
+
+it('keeps tags inside a longer fence', () => {
+  const text = '````\n```\n[[details]]\nMore\n[[/details]]\n````'
   expect(splitDetails(text)).toEqual({ main: text, details: null })
 })
