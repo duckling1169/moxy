@@ -1,4 +1,4 @@
-import type { EngineLimits, OrchestratorTurn } from '../contracts/api.js'
+import type { EngineLimits, OrchestratorTurn, Recovery } from '../contracts/api.js'
 import { engineSpec, isOrchestratorEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
@@ -8,6 +8,7 @@ import { recoveryFor } from '../engines/recovery.js'
 import { settlesWithin } from '../shared/deadline.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
+import { failoverNote, interruptedHandoff, limitText } from './failover.js'
 import { renderInbox, withContext } from './inbox.js'
 import type { ConversationStore, OrchestratorTurnEnding, ReceivedItem } from './store.js'
 
@@ -33,6 +34,8 @@ export class OrchestratorLoop {
   private wakeAgain = false
   private closed = false
   private session: AdapterSession | null = null
+  private readonly tried = new Set<Engine>()
+  private handoff = ''
 
   constructor(private readonly options: OrchestratorLoopOptions) {}
 
@@ -94,7 +97,41 @@ export class OrchestratorLoop {
   }
 
   private async runTurn(turn: OrchestratorTurn, items: ReceivedItem[], nativeSessionId: string | null): Promise<void> {
-    let ending: OrchestratorTurnEnding
+    const attempt = await this.attempt(turn, items, nativeSessionId)
+    if (!attempt || this.isClosed()) {
+      this.forgetFailover()
+      return
+    }
+    const { ending, prompted } = attempt
+    if (ending.status === 'failed' && ending.recovery && this.failOver(turn, ending.recovery, prompted)) return
+    this.forgetFailover()
+    const ended = this.options.conversation.endTurn(turn.id, ending)
+    this.options.onTurnEnded?.(ended)
+  }
+
+  private forgetFailover(): void {
+    this.tried.clear()
+    this.handoff = ''
+  }
+
+  private failOver(turn: OrchestratorTurn, recovery: Recovery, prompted: boolean): boolean {
+    const choice = recovery.suggested
+    if (!choice) return false
+    const switched = this.options.conversation.failOver(turn.id, choice, failoverNote(recovery, choice.engine))
+    if (!switched) return false
+    this.tried.add(turn.engine)
+    this.handoff = prompted ? interruptedHandoff(turn.engine) : ''
+    this.options.log(`orchestrator turn ${turn.id} switched from ${turn.engine} to ${choice.engine}: ${recovery.reason}`)
+    this.options.onTurnEnded?.(switched)
+    return true
+  }
+
+  private async attempt(
+    turn: OrchestratorTurn,
+    items: ReceivedItem[],
+    nativeSessionId: string | null,
+  ): Promise<{ ending: OrchestratorTurnEnding; prompted: boolean } | null> {
+    let prompted = false
     let session: AdapterSession | null = null
     const recovery = (error: string | null) =>
       recoveryFor({
@@ -102,25 +139,21 @@ export class OrchestratorLoop {
         error,
         limits: this.options.limits?.() ?? [],
         available: this.options.available ?? (() => false),
+        exclude: [...this.tried],
       })
     try {
       const exhausted = recovery(null)
       if (exhausted) {
-        const failed = this.options.conversation.endTurn(turn.id, {
-          status: 'failed',
-          output: null,
-          error: exhausted.reason,
-          recovery: exhausted,
-          nativeSessionId: null,
-        })
-        this.options.onTurnEnded?.(failed)
-        return
+        return {
+          ending: { status: 'failed', output: null, error: exhausted.reason, recovery: exhausted, nativeSessionId: null },
+          prompted,
+        }
       }
       if (!isOrchestratorEngine(turn.engine)) throw new Error(`${engineSpec(turn.engine).name} cannot orchestrate Moxy`)
       const freshContext = this.options.seed?.(turn.id) ?? ''
       const instructions = this.options.instructions?.() ?? ''
       const systemPrompt = await this.options.systemPrompt(turn.engine)
-      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return
+      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
       const adapter = this.options.adapters.forEngine(turn.engine)
       const sessionOptions: SessionOptions = {
         engine: turn.engine,
@@ -136,33 +169,32 @@ export class OrchestratorLoop {
       }
       session = nativeSessionId ? await adapter.loadSession(nativeSessionId, sessionOptions) : await adapter.newSession(sessionOptions)
       this.session = session
-      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return
-      const prefix = [instructions, session.loaded ? '' : freshContext].filter(Boolean).join('\n\n')
-      const message = withContext(prefix, renderInbox(items))
-      const reply = await session.prompt(message)
-      ending = {
-        status: reply.error ? 'failed' : 'completed',
-        output: reply.output || null,
-        error: reply.error,
-        nativeSessionId: reply.nativeSessionId,
-        recovery: reply.error ? recovery(reply.error) : null,
-        context: reply.context,
+      if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
+      const prefix = [instructions, session.loaded ? '' : freshContext, this.handoff].filter(Boolean).join('\n\n')
+      prompted = true
+      const reply = await session.prompt(withContext(prefix, renderInbox(items)))
+      const limited = reply.error ? limitText(reply.error, reply.output) : null
+      return {
+        ending: {
+          status: reply.error ? 'failed' : 'completed',
+          output: reply.output || null,
+          error: reply.error,
+          nativeSessionId: reply.nativeSessionId,
+          recovery: limited ? recovery(limited) : null,
+          context: reply.context,
+        },
+        prompted,
       }
     } catch (error) {
-      if (this.isClosed()) return
-      ending = {
-        status: 'failed',
-        output: null,
-        error: errorText(error),
-        recovery: recovery(errorText(error)),
-        nativeSessionId: null,
+      if (this.isClosed()) return null
+      const text = errorText(error)
+      return {
+        ending: { status: 'failed', output: null, error: text, recovery: recovery(text), nativeSessionId: null },
+        prompted,
       }
     } finally {
       this.session = null
       await session?.close().catch(() => undefined)
     }
-    if (this.isClosed()) return
-    const ended = this.options.conversation.endTurn(turn.id, ending)
-    this.options.onTurnEnded?.(ended)
   }
 }

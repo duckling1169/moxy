@@ -229,7 +229,7 @@ describe('web server', () => {
         return next
       },
     })
-    const moxy = await startTestMoxy({ adapters: adapter })
+    const moxy = await startTestMoxy({ adapters: adapter, orchestratorAvailable: engine => engine === 'claude' })
     const stream = snapshots(moxy)
     await call(moxy, '/api/messages', { method: 'POST', body: { text: 'Hello' } })
     const failed = await until(stream, snapshot =>

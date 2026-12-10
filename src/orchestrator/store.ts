@@ -161,6 +161,21 @@ export class ConversationStore {
     return this.orchestrator()
   }
 
+  failOver(turnId: number, choice: ModelChoice, note: string): OrchestratorTurn | null {
+    return this.database.transaction(() => {
+      const ended = this.database
+        .prepare(
+          `UPDATE orchestrator_turns SET status = 'cancelled', output = ?, error = NULL, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
+        )
+        .run(note, now(), turnId)
+      if (!ended.changes) return null
+      this.configure(choice)
+      this.resetNative()
+      this.database.prepare('UPDATE inbox SET orchestrator_turn_id = NULL WHERE orchestrator_turn_id = ?').run(turnId)
+      return this.mustGetTurn(turnId)
+    })
+  }
+
   stopRunningTurn(reason: string): OrchestratorTurn | null {
     const row = this.database
       .prepare(`UPDATE orchestrator_turns SET status = 'cancelled', error = ?, ended_at = ? WHERE status = 'in_progress' RETURNING id`)

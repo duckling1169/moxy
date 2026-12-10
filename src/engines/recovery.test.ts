@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EngineLimits } from '../contracts/api.js'
 import type { Engine } from '../contracts/engines.js'
-import { recoveryFor } from './recovery.js'
+import { isLimitFailure, recoveryFor } from './recovery.js'
 
 const RESET = '2099-11-19T12:00:00.000Z'
 const reading = (engine: Engine, usedPercent: number, overrides: Partial<EngineLimits> = {}): EngineLimits => ({
@@ -109,6 +109,27 @@ describe('engine limit recovery', () => {
     expect(
       recoveryFor({ engine: 'codex', error: 'rate limited', limits: [reading('agy', 20)], available: () => true })?.suggested?.engine,
     ).toBe('agy')
+  })
+
+  it('ranks fallbacks by remaining headroom, breaks ties by codex then claude then agy, and honors exclusions', () => {
+    const suggest = (limits: EngineLimits[], exclude: Engine[] = []) =>
+      recoveryFor({ engine: 'agy', error: 'rate limited', limits, available: () => true, exclude })?.suggested?.engine
+    expect(suggest([reading('codex', 70), reading('claude', 30)])).toBe('claude')
+    expect(suggest([reading('codex', 40), reading('claude', 40)])).toBe('codex')
+    expect(suggest([reading('codex', 40), reading('claude', 40)], ['codex'])).toBe('claude')
+    expect(suggest([reading('codex', 100), reading('claude', 100)])).toBeUndefined()
+  })
+
+  it.each(["You've hit your usage limit. Try again at 2:33 PM.", "You've hit your 5-hour limit", 'You have hit the weekly limit'])(
+    'recognizes engine limit messages: %s',
+    text => {
+      expect(isLimitFailure(text)).toBe(true)
+    },
+  )
+
+  it('ignores ordinary failures', () => {
+    expect(isLimitFailure('Internal error')).toBe(false)
+    expect(isLimitFailure(null)).toBe(false)
   })
 
   it('ignores passed reset times even if a cached flag was not updated', () => {

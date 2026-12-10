@@ -152,7 +152,7 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
     mcp: { url: '', token: '' },
     timeoutMs: 1000,
     log: silentLog,
-    available: () => true,
+    available: engine => engine === 'claude',
     limits: () => [
       {
         engine: 'claude',
@@ -174,7 +174,7 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
     { role: 'user', text: 'Do this' },
     {
       role: 'orchestrator',
-      turn: { status: 'failed', recovery: { engine: 'claude', resetsAt: '2099-01-01T00:00:00.000Z', suggested: { engine: 'codex' } } },
+      turn: { status: 'failed', recovery: { engine: 'claude', resetsAt: '2099-01-01T00:00:00.000Z', suggested: null } },
     },
   ])
 })
