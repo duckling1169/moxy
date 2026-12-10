@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionModeState } from '@agentclientprotocol/sdk'
+import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
 
 import type { SpawnPiped } from '../../../shared/exec.js'
 
@@ -18,6 +18,7 @@ export type FakeAcpOptions = {
   permissionOnOpen?: boolean
   hangOnOpen?: boolean
   reply?: string
+  chunks?: { text: string; messageId?: string; phase?: unknown; tool?: boolean }[]
   askPermission?: boolean
   hang?: boolean
   toolCallFirst?: boolean
@@ -150,9 +151,11 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
             update: { sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read the diff', status: 'completed' },
           })
         }
+        for (const chunk of options.chunks ?? [])
+          await client.notify('session/update', { sessionId: params.sessionId, update: chunkUpdate(chunk) })
         const reply = options.reply ?? 'Done.'
         const half = Math.ceil(reply.length / 2)
-        for (const part of [reply.slice(0, half), reply.slice(half)]) {
+        for (const part of options.chunks ? [] : [reply.slice(0, half), reply.slice(half)]) {
           await client.notify('session/update', {
             sessionId: params.sessionId,
             update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: part } },
@@ -174,3 +177,13 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
 
 const promptOf = (prompt: { mode: string; content: { type: string; text?: string }[] } | null | undefined) =>
   prompt ? { systemPrompt: `${prompt.mode}: ${prompt.content.map(block => block.text ?? '').join('')}` } : {}
+
+const chunkUpdate = (chunk: NonNullable<FakeAcpOptions['chunks']>[number]): SessionUpdate =>
+  chunk.tool
+    ? { sessionUpdate: 'tool_call', toolCallId: 'tool-1', title: chunk.text, status: 'completed' }
+    : {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: chunk.text },
+        ...(chunk.messageId ? { messageId: chunk.messageId } : {}),
+        ...(chunk.phase === undefined ? {} : { _meta: { jetbrains: { air: { version: 1, phase: chunk.phase } } } }),
+      }

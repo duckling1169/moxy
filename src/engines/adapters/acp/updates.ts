@@ -3,11 +3,14 @@ import type { SessionUpdate as AcpSessionUpdate } from '@agentclientprotocol/sdk
 import type { WorkerStep } from '../../../contracts/api.js'
 import { now } from '../../../shared/clock.js'
 import type { ContextUsage, SessionUpdate } from '../adapter.js'
+import { addReplyText, messagePhase } from './reply-phases.js'
+import type { ReplyMessage } from './reply-phases.js'
 
 const MAX_STEP_LENGTH = 140
 
 export type ActivePrompt = {
   output: string
+  messages: ReplyMessage[]
   context?: ContextUsage
   startsNewParagraph: boolean
   onUpdate?: (update: SessionUpdate) => void
@@ -35,7 +38,12 @@ export function handleSessionUpdate(update: AcpSessionUpdate, active: ActiveProm
     return
   }
   if (update.content.type !== 'text') return
-  const chunk = (active.startsNewParagraph ? '\n\n' : '') + update.content.text
+  const started = addReplyText(
+    active.messages,
+    { id: update.messageId ?? null, phase: messagePhase(update._meta), text: update.content.text },
+    active.startsNewParagraph,
+  )
+  const chunk = ((started || active.startsNewParagraph) && active.output.length > 0 ? '\n\n' : '') + update.content.text
   active.output += chunk
   active.startsNewParagraph = false
   active.onUpdate?.({ kind: 'text', text: chunk })

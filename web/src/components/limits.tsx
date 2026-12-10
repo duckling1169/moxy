@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
-import { engineError } from '@/lib/engine-error'
+import { UsageError } from '@/components/usage-error'
 import { errorMessage } from '@/lib/errors'
 import { clockTime, shortClockTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -46,7 +46,11 @@ export function LimitsPanel({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [refreshing, setRefreshing] = useState(false)
   const busy = refreshing || limits.some(entry => entry.busy)
-  const mergedLimits = limits.map(entry => ({ ...entry, error: errors[entry.engine] ?? entry.error }))
+  const mergedLimits = limits.map(entry => ({
+    ...entry,
+    error: errors[entry.engine] ?? entry.error,
+    temporary: !errors[entry.engine] && entry.temporary,
+  }))
 
   const refresh = async () => {
     setRefreshing(true)
@@ -126,10 +130,9 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
                   <EngineIcon engine={entry.engine} className="size-3" />
                   <Text
                     size="2xs"
-                    tone={entry.error ? 'destructive' : 'default'}
+                    tone={entry.error && !entry.temporary ? 'destructive' : 'default'}
                     className="min-w-0 truncate"
-                    title={entry.error ?? name}
-                    aria-description={entry.error ?? undefined}
+                    title={name}
                   >
                     {name}
                   </Text>
@@ -159,7 +162,7 @@ function CompactTable({ limits, offline }: { limits: EngineLimits[]; offline: bo
             {entry.error && (
               <tr>
                 <td colSpan={4} className="px-1 pt-0 pb-1.5 text-2xs text-destructive wrap-anywhere">
-                  {engineError(entry.engine, entry.error)}
+                  <UsageError entry={entry} />
                 </td>
               </tr>
             )}

@@ -91,6 +91,7 @@ export type WorktreeDiff = { files: FileChange[]; patch: string; truncated: bool
 export type Recovery = { engine: Engine; resetsAt: string | null; suggested: ModelChoice | null; reason: string }
 
 export type OrchestratorTurn = TurnFields & {
+  progress?: string[]
   attachments?: MessageAttachment[]
   id: number
   engine: Engine
@@ -114,7 +115,14 @@ export type Message =
 
 export type Limit = { name: string; usedPercent: number; resetsAt: string | null; stale: boolean; observedAt: string | null }
 
-export type EngineLimits = { engine: Engine; limits: Limit[]; checkedAt: string | null; error: string | null; busy: boolean }
+export type EngineLimits = {
+  engine: Engine
+  limits: Limit[]
+  checkedAt: string | null
+  error: string | null
+  temporary?: boolean
+  busy: boolean
+}
 
 export type ModelOption = { id: string; label: string; efforts: string[]; isDefault: boolean }
 

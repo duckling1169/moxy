@@ -97,6 +97,43 @@ describe('ConversationStore', () => {
       turn: { summary: 'Started', collapsed: true, output: 'Worker is running.' },
     })
   })
+  it('streams text while a turn runs and stores progress beside the final answer when it completes', async () => {
+    const { adapter, started, reply, loop, conversation } = await setup()
+    conversation.receive(userMessage('Start', 'start'))
+    loop.wake()
+    await started(1)
+    const key = adapter.records[0]?.key ?? ''
+    adapter.stream(key, 'Checking.')
+    adapter.stream(key, ' Almost.')
+    expect(conversation.runningTurn()).toMatchObject({ output: 'Checking. Almost.', progress: [] })
+    reply({ output: 'Done.', progress: ['Checking.'], error: null, nativeSessionId: 'n' })
+    await loop.idle()
+    expect(conversation.conversationPage().entries.at(-1)).toMatchObject({
+      turn: { status: 'completed', output: 'Done.', progress: ['Checking.'] },
+    })
+  })
+
+  it('keeps streamed text when a turn fails or is stopped', async () => {
+    const { adapter, started, reply, loop, conversation } = await setup()
+    conversation.receive(userMessage('Start', 'start'))
+    loop.wake()
+    await started(1)
+    adapter.stream(adapter.records[0]?.key ?? '', 'Checked the files.')
+    reply({ output: '', error: 'Disconnected', nativeSessionId: null })
+    await loop.idle()
+    expect(conversation.conversationPage().entries.at(-1)).toMatchObject({
+      turn: { status: 'failed', output: 'Checked the files.', progress: [] },
+    })
+    conversation.receive(userMessage('Again', 'again'))
+    loop.wake()
+    await started(2)
+    adapter.stream(adapter.records[1]?.key ?? '', 'Half.')
+    await loop.stop()
+    adapter.stream(adapter.records[1]?.key ?? '', 'late')
+    await loop.idle()
+    expect(conversation.conversationPage().entries.at(-1)).toMatchObject({ turn: { status: 'cancelled', output: 'Half.' } })
+  })
+
   it('drops a second item from the same source', async () => {
     const { conversation } = await setup()
     expect(conversation.receive(userMessage('hi', 'a'))).toBe(true)

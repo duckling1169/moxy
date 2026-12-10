@@ -2,18 +2,16 @@
 
 import type { ClientCapabilities } from '@agentclientprotocol/sdk'
 
+import { airMeta, record } from './air-meta.js'
+
 export const CODEX_CLIENT_CAPABILITIES: ClientCapabilities = {
   _meta: { jetbrains: { air: { version: 1, capabilities: ['sessionFailure'] } } },
 }
 
 const FALLBACK_FAILURE = 'Codex reported a failed turn'
 
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
-}
-
 export function sessionFailureError(meta: unknown): string | null {
-  const failure = record(record(record(meta)?.['jetbrains'])?.['air'])?.['sessionFailure']
+  const failure = airMeta(meta)?.['sessionFailure']
   const details = record(failure)
   if (details?.['severity'] !== 'error') return null
   const text = [details['title'], details['message']].find((part): part is string => typeof part === 'string' && part.trim() !== '')

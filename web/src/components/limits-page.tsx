@@ -13,7 +13,7 @@ import {
 } from '@/components/limits-format'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { engineError } from '@/lib/engine-error'
+import { UsageError } from '@/components/usage-error'
 import { clockTime, resetDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -75,7 +75,7 @@ function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: bool
       <div className="flex items-center gap-2.5">
         <EngineIcon engine={entry.engine} className="size-4.5" />
         <div className="min-w-0 flex-1">
-          <Text as="h2" size="sm" weight="semibold" tone={entry.error ? 'destructive' : 'default'}>
+          <Text as="h2" size="sm" weight="semibold" tone={entry.error && !entry.temporary ? 'destructive' : 'default'}>
             {name}
           </Text>
           <Text as="div" size="xs" tone="faint" className="tabular-nums">
@@ -90,11 +90,7 @@ function PageEngineCard({ entry, offline }: { entry: EngineLimits; offline: bool
           </Text>
         </div>
       </div>
-      {entry.error && (
-        <Text as="p" size="xs" tone="destructive" className="whitespace-pre-wrap" role="alert">
-          {engineError(entry.engine, entry.error)}
-        </Text>
-      )}
+      <UsageError entry={entry} alert />
       {items.length > 0 ? (
         <div className="flex flex-col gap-3">
           {items.map(limit => (
