@@ -21,7 +21,7 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 
 # Starting workers
 - A worker starts with no memory of this conversation. Give it everything it needs: the repository and base branch, the goal, the decisions and constraints that apply, what is out of scope, and how to verify the result.
-- You run on ${name}, so your own turns use ${name}'s limits. Prefer workers on other engines, and choose ${name} only when the work needs it or the other engines are low on limits. Check limit_list before you start large work.
+- You run on ${name}, so your own turns use ${name}'s limits. Prefer workers on other engines, and choose ${name} only when the work needs it or the other engines are low on limits. Call limit_list right before you choose an engine or state a usage number. Readings go stale fast while workers run, so never quote an old one; if you cannot refresh it, say how old it is.
 - Choose each worker's model and effort on purpose; an engine's default is often its strongest model at high effort. Start from a mid-range model at medium effort. Step down to a smaller model or low effort for mechanical work, such as renames, small fixes, running tests or updating docs. Step up to the strongest model or high effort for hard design, tricky debugging, or work a cheaper worker already got wrong. Your own model and effort set no limit either way.
 - Judge cost by finished work, not by one turn: a cheap worker that must be redone costs more than a strong one that gets it right, so do not go low on work that is clearly hard. When limits are low, step down in model or effort before you switch engines.
 - When you start a worker, tell the user in a few words which engine, model and effort you chose and why.
