@@ -24,6 +24,7 @@ import { ACP_COMMANDS, isAcpEngine, startAcpProcess } from './process.js'
 import type { AcpCommand, AcpProcess, AcpProcessOptions } from './process.js'
 import { splitReply } from './reply-phases.js'
 import { CODEX_CLIENT_CAPABILITIES, sessionFailure, stopError } from './session-failure.js'
+import { promptUsage } from './usage.js'
 import { handleSessionUpdate } from './updates.js'
 import type { ActivePrompt } from './updates.js'
 
@@ -205,6 +206,7 @@ class AcpSession implements AdapterSession {
       const warnings = failure ? [failure.severity.slice(0, 40) + ': ' + failure.title.slice(0, 300)] : []
       const reply =
         this.state.options.structuredReply && !error ? splitReply(active.messages, active.output) : { output: active.output, progress: [] }
+      const usage = promptUsage(response, this.state.options.engine)
       return {
         diagnostics: diagnostics(response.stopReason, warnings, error !== null),
         stopReason: response.stopReason,
@@ -213,6 +215,7 @@ class AcpSession implements AdapterSession {
         error,
         nativeSessionId: this.id,
         ...(active.context ? { context: active.context } : {}),
+        ...(usage ? { usage } : {}),
       }
     } catch (error) {
       return {

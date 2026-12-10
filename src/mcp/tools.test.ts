@@ -15,9 +15,14 @@ type ToolReplies = {
   task_create: Acknowledgement
   task_update: Acknowledgement
   task_get: { task: Task }
-  worker_result: { turns: Turn[]; diff: WorktreeDiff | null; omittedTurns: string | null }
+  worker_result: { turns: (Turn & { usage?: string })[]; diff: WorktreeDiff | null; omittedTurns: string | null }
   worker_list: { workers: { id: string }[]; omitted: string | null }
   task_list: Task[]
+  usage_list: {
+    from: string
+    to: string
+    totals: { engine: string; role: string; turns: number; input: number | null; line: string | null }[]
+  }
 }
 
 async function setup() {
@@ -162,4 +167,60 @@ it('pages recent workers with an explicit continuation and an active filter', as
   expect(rest.workers).toHaveLength(5)
   expect(new Set([...first.workers, ...rest.workers].map(worker => worker.id)).size).toBe(25)
   expect((await call('worker_list', { active: true })).workers.map((worker: { id: string }) => worker.id)).toEqual(['w24'])
+})
+
+it('reports a usage line per worker turn and totals usage by engine and role', async () => {
+  const { call, store, usage } = await setup()
+  const worker = store.create(
+    { id: 'used', taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
+    'Go',
+  )
+  store.endTurn({ workerId: worker.id, number: 1 }, { status: 'completed', output: 'Done', error: null })
+  const turn = {
+    role: 'worker',
+    workerId: worker.id,
+    turn: 1,
+    engine: 'codex',
+    model: null,
+    effort: null,
+    startedAt: '2026-12-01T10:00:00.000Z',
+    endedAt: '2026-12-01T10:05:00.000Z',
+  } as const
+  usage.record({
+    ...turn,
+    calls: 14,
+    input: 36_000,
+    cacheRead: 1_164_000,
+    cacheWrite: 0,
+    output: 8000,
+    contextUsed: 95_000,
+    contextSize: 1_000_000,
+  })
+  usage.record({
+    ...turn,
+    role: 'orchestrator',
+    workerId: null,
+    turn: 3,
+    engine: 'claude',
+    calls: null,
+    input: null,
+    cacheRead: null,
+    cacheWrite: null,
+    output: null,
+    contextUsed: null,
+    contextSize: null,
+  })
+
+  expect((await call('worker_result', { worker_id: worker.id })).turns[0]?.usage).toBe(
+    'usage: 14 calls · 1.2M in (97% cached) · 8k out · ctx 95k/1M',
+  )
+  const listed = await call('usage_list', { from: '2026-12-01', to: '2026-12-02' })
+  expect(listed.totals.map(total => [total.engine, total.role, total.turns, total.input])).toEqual([
+    ['claude', 'orchestrator', 1, null],
+    ['codex', 'worker', 1, 36_000],
+  ])
+  expect(listed.totals[0]?.line).toBeNull()
+  expect((await call('usage_list', { from: '2026-12-02', to: '2026-12-03' })).totals).toEqual([])
+  const bad = await setup()
+  expect((await bad.client.callTool({ name: 'usage_list', arguments: { from: 'soon' } })).isError).toBe(true)
 })

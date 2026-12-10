@@ -3,6 +3,9 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import type { Worker } from '../contracts/api.js'
+import { NO_TURN_USAGE } from '../contracts/usage.js'
+import { usageLine } from '../usage/format.js'
+import type { UsageStore } from '../usage/store.js'
 import type { Workers } from '../workers/service.js'
 import { clipped } from './tool-result.js'
 
@@ -23,7 +26,7 @@ export function summarizeWorker(worker: Worker) {
 
 export function registerWorkerReadTools(
   server: McpServer,
-  workers: Workers,
+  { workers, usage }: { workers: Workers; usage: UsageStore },
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
   const workerId = z.string().describe('A worker id from worker_start or worker_list')
@@ -80,11 +83,15 @@ export function registerWorkerReadTools(
         else if (args.full) selected = result.turns
         if (args.turn !== undefined && selected.length === 0) throw new Error(`unknown turn ${args.turn} of worker ${args.worker_id}`)
         const retrieve = `worker_result(worker_id="${args.worker_id}", full=true)`
-        const turns = selected.map(turn =>
-          args.full
-            ? turn
+        const used = usage.forWorker(args.worker_id)
+        const turns = selected.map(turn => {
+          const text = usageLine(used.get(turn.number) ?? NO_TURN_USAGE)
+          const line = text ? { usage: text } : {}
+          return args.full
+            ? { ...turn, ...line }
             : {
                 ...turn,
+                ...line,
                 ...(turn.diagnostics && {
                   diagnostics: {
                     ...turn.diagnostics,
@@ -95,8 +102,8 @@ export function registerWorkerReadTools(
                 input: clipped(turn.input, 4000, retrieve),
                 output: clipped(turn.output, 4000, retrieve),
                 error: clipped(turn.error, 4000, retrieve),
-              },
-        )
+              }
+        })
         const diff =
           result.diff && !args.full
             ? {

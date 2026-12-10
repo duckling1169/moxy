@@ -137,6 +137,7 @@ describe('startMoxy', () => {
       'task_get',
       'task_list',
       'task_update',
+      'usage_list',
       'worker_list',
       'worker_merge',
       'worker_message',
