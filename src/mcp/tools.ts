@@ -14,6 +14,7 @@ import type { ProjectNotes } from '../memory/notes.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
 import type { Orchestrator } from '../orchestrator/service.js'
+import { attachSkills } from '../shared/skills.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import { registerMemoryTools } from './memory-tools.js'
@@ -203,6 +204,7 @@ export function createOrchestratorMcpServer(
         'works in the folder. Give task_id so the worker belongs to a task. When its turn ends you receive a message about it, so end ' +
         'your turn instead of waiting.',
       inputSchema: {
+        skills: z.array(z.string()).optional(),
         task_id: taskId.optional(),
         folder: z.string().optional().describe("Absolute path to work in; defaults to the task's repo"),
         engine: z.enum(ENGINES as [Engine, ...Engine[]]).describe('Which engine does the work'),
@@ -215,8 +217,9 @@ export function createOrchestratorMcpServer(
           .describe('Required when the model offers effort levels. Higher effort spends much more limit; use it only for hard work'),
       },
     },
-    ({ task_id, folder, ...rest }) =>
+    ({ task_id, folder, skills, ...rest }) =>
       asToolResult(async () => {
+        rest.prompt = attachSkills(rest.prompt, skills)
         checkModelChoice(await models.get(rest.engine), rest.model, rest.effort)
         if (task_id) return summarizeWorker(await tasks.startWorker(task_id, { ...rest, folder }))
         if (!folder) throw new Error('give a folder or a task_id')
@@ -230,9 +233,9 @@ export function createOrchestratorMcpServer(
       title: 'Send a worker a follow-up',
       description:
         'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
-      inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker') },
+      inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker'), skills: z.array(z.string()).optional() },
     },
-    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, args.text))),
+    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, attachSkills(args.text, args.skills)))),
   )
 
   server.registerTool(

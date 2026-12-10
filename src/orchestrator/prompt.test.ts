@@ -11,7 +11,7 @@ describe('orchestrator prompt', () => {
     const prompt = orchestratorPrompt({ machine: 'pc', engine: 'claude', repoFolders: [], repos: [] })
     expect(prompt).toContain('# Skills\n')
     expect(prompt).toContain('creative-ideation:')
-    expect(prompt).toContain('orchestrate-brainstorm:')
+    expect(prompt).not.toContain('orchestrate-brainstorm:')
     expect(prompt).toContain('frontend-design: Guidance for distinctive, intentional visual design')
     expect(prompt).toContain('impeccable: Use when the user wants to design')
     expect(prompt).toContain(resolve('skills', 'frontend-design', 'SKILL.md'))

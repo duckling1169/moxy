@@ -2,9 +2,7 @@
 // multi-agent research system (https://www.anthropic.com/engineering/multi-agent-research-system) and William Hu's
 // Building always-on agents (https://claude.com/resources/articles/building-always-on-agents).
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { discoverSkills, skillsRoot } from '../shared/skills.js'
 
 import { engineSpec, PLAIN_COMMANDS_RULE } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
@@ -32,7 +30,7 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 - When a worker finishes, read its result and diff with worker_result and check them against the task. If the work falls short, send the worker back with worker_message. Otherwise merge it with worker_merge, verify the combined result, then call task_update with status="completed" and how_to_try (plus revision for repo tasks).
 
 # Skills
-${skillSection(fileURLToPath(new URL('../../skills/', import.meta.url)))}
+${skillSection(skillsRoot)}
 
 # The user
 Lead with the outcome or decision the user cares about. Keep what adds new, relevant information, taking the space the explanation needs. Put supporting material at the end between [[details]] and [[/details]], each on its own line. For routine progress, prefix the reply with [[collapse: short summary]] so the user can skim updates.
@@ -61,23 +59,9 @@ Do not explore the file system to answer a greeting or a question about yourself
 }
 
 export function skillSection(root: string): string {
-  const names = ['creative-ideation', 'orchestrate-brainstorm', 'frontend-design', 'impeccable']
-  const skills = names.flatMap(name => {
-    const path = join(root, name, 'SKILL.md')
-    try {
-      const frontMatter = readFileSync(path, 'utf8').match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]
-      const skillName = frontMatter?.match(/^name: (.+)$/m)?.[1]?.trim()
-      const raw = frontMatter?.match(/^description: (.+)$/m)?.[1]?.trim()
-      if (skillName !== name || !raw) return []
-      const description: unknown = raw.startsWith('"') ? JSON.parse(raw) : raw
-      if (typeof description !== 'string' || !description.trim()) return []
-      return [`- ${name}: ${description} — ${path}`]
-    } catch {
-      return []
-    }
-  })
+  const skills = discoverSkills(root)
   if (!skills.length) return 'No packaged skills are available.'
-  return `Read the full skill with your file tools when relevant. Give workers its path in the brief and paste short skill texts. For Impeccable, also read its Moxy usage note. For any UI build, use the design skills to write a concrete art brief before implementation.\n${skills.join('\n')}`
+  return `Read the full skill when relevant. Attach skills by name with the skills parameter of worker_start or worker_message. For any UI build, use the design skills to write a concrete art brief before implementation.\n${skills.map(item => item.entry).join('\n')}`
 }
 
 function repoSection(repoFolders: readonly string[], repos: readonly string[]): string {
