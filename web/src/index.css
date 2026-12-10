@@ -123,10 +123,77 @@
     animation: none !important;
     border-color: var(--border) !important;
   }
+  .markdown-prose {
+    line-height: 1.6;
+  }
+  .markdown-prose :is(p, ul, ol, blockquote, pre) {
+    margin-bottom: 0.75rem;
+  }
+  .markdown-prose :is(p, ul, ol, blockquote, pre):last-child {
+    margin-bottom: 0;
+  }
+  .markdown-prose :is(ul, ol) {
+    padding-left: 1.25rem;
+  }
+  .markdown-prose ul {
+    list-style-type: disc;
+  }
+  .markdown-prose ol {
+    list-style-type: decimal;
+  }
+  .markdown-prose li {
+    margin-block: 0.25rem;
+    padding-left: 0.125rem;
+  }
+  .markdown-prose li > :is(ul, ol) {
+    margin-block: 0.25rem 0;
+  }
+  .markdown-prose li::marker {
+    color: color-mix(in srgb, var(--app-accent) 70%, var(--muted-foreground));
+    font-weight: 600;
+  }
+  .markdown-prose strong {
+    font-weight: 600;
+  }
+  .markdown-prose :is(h1, h2, h3) {
+    margin-top: 1.125rem;
+    margin-bottom: 0.375rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .markdown-prose :is(h1, h2, h3):first-child {
+    margin-top: 0;
+  }
+  .markdown-prose h1 {
+    font-size: var(--text-base);
+  }
+  .markdown-prose :is(h2, h3) {
+    font-size: var(--text-sm);
+  }
+  .markdown-prose blockquote {
+    border-left: 2px solid color-mix(in srgb, var(--app-accent) 55%, var(--border));
+    padding: 0.125rem 0 0.125rem 0.75rem;
+    color: var(--muted-foreground);
+  }
+  .markdown-prose blockquote p {
+    margin-bottom: 0.25rem;
+  }
+  .markdown-prose :not(pre) > code {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    padding: 0.0625rem 0.3125rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125em;
+  }
+  .markdown-prose pre code {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
   .markdown-table {
     max-width: 100%;
     overflow-x: auto;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
@@ -179,7 +246,7 @@
   .markdown-mermaid {
     max-width: 100%;
     overflow-x: auto;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
     padding: 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
