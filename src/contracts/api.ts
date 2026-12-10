@@ -90,7 +90,7 @@ export type WorktreeDiff = { files: FileChange[]; patch: string; truncated: bool
 
 export type Recovery = { engine: Engine; resetsAt: string | null; suggested: ModelChoice | null; reason: string }
 
-export type OrchestratorTurn = TurnFields & { id: number; engine: Engine; retried: boolean; recovery: Recovery | null }
+export type OrchestratorTurn = TurnFields & { id: number; engine: Engine; retried: boolean; recovery: Recovery | null; summary?: string | null; collapsed?: boolean }
 
 export type Message =
   | {
