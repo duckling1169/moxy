@@ -22,6 +22,7 @@ export function ComposerBox({
   disabled = false,
   label,
   placeholder,
+  suggestion = '',
   sendLabel = 'Send',
   stopLabel = 'Stop',
   leading,
@@ -43,6 +44,7 @@ export function ComposerBox({
   disabled?: boolean
   label: string
   placeholder: string
+  suggestion?: string
   sendLabel?: string
   stopLabel?: string
   leading?: ReactNode
@@ -64,6 +66,7 @@ export function ComposerBox({
     element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
   }, [value])
 
+  const fillable = Boolean(suggestion) && value === '' && !disabled && !sending
   const showSend = !running || canSend || !onStop
 
   return (
@@ -101,12 +104,32 @@ export function ComposerBox({
             onChange={event => onChange(event.target.value)}
             onPaste={onPaste}
             onKeyDown={event => {
+              if (event.key === 'Tab' && !event.shiftKey && fillable) {
+                event.preventDefault()
+                onChange(suggestion)
+                return
+              }
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
               event.preventDefault()
               if (canSend && !disabled && !sending) onSend()
             }}
           />
           <div className="flex shrink-0 items-center gap-1 pr-1 pb-1 max-md:pb-0.5">
+            {fillable && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0 justify-center rounded-full border border-control-border p-0 text-base text-muted-foreground max-md:-m-1 max-md:size-11 max-md:border-0 max-md:bg-clip-content max-md:p-1"
+                aria-label="Use suggestion"
+                title="Use suggestion (Tab)"
+                onClick={() => {
+                  onChange(suggestion)
+                  textarea.current?.focus()
+                }}
+              >
+                ↵
+              </Button>
+            )}
             {!showSend && (
               <Button
                 variant="ghost"

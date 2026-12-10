@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import type { ModelChoice } from '@contracts/api'
+import type { Message, ModelChoice, Snapshot } from '@contracts/api'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS } from '@contracts/attachments'
 import { DraftAttachment } from '@/components/attachments'
 import { ComposerControls } from '@/components/composer-controls'
@@ -14,6 +14,30 @@ import { errorMessage, reportingTo } from '@/lib/errors'
 import { composerGutter, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
+const FALLBACK_HINTS = [
+  "What's next?",
+  'Anything to build?',
+  'Check on something?',
+  'What needs doing?',
+  'Any bugs to chase?',
+  'Review something?',
+  'Start a task?',
+  'What are we on?',
+]
+
+export function MoxyComposer({ snapshot, offline, onError }: { snapshot: Snapshot; offline: boolean; onError: (message: string) => void }) {
+  const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
+  return (
+    <Composer
+      orchestrator={snapshot.orchestrator}
+      running={running}
+      offline={offline}
+      onError={onError}
+      conversation={snapshot.conversation}
+    />
+  )
+}
+
 export function Composer({
   orchestrator,
   running,
@@ -21,7 +45,8 @@ export function Composer({
   onError,
   transport = api,
   label = 'Message Moxy',
-  placeholder = "What's up?",
+  placeholder,
+  conversation,
   value,
   onChange,
 }: {
@@ -32,6 +57,7 @@ export function Composer({
   transport?: ChatTransport
   label?: string
   placeholder?: string
+  conversation?: Message[]
   value?: string
   onChange?: (value: string) => void
 }) {
@@ -51,6 +77,9 @@ export function Composer({
   const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
   const empty = text.trim() === '' && files.length === 0
   const act = reportingTo(onError)
+  const latest = conversation?.findLast(entry => entry.role === 'orchestrator')?.turn
+  const suggestion = latest?.suggestion
+  const hint = (suggestion || FALLBACK_HINTS[(latest?.id ?? 0) % FALLBACK_HINTS.length]) ?? ''
 
   const configure = (choice: ModelChoice) => {
     void act(() => transport.configure(choice))
@@ -155,7 +184,8 @@ export function Composer({
         sending={sending}
         disabled={offline}
         label={label}
-        placeholder={running ? 'Queue a follow-up…' : placeholder}
+        placeholder={running ? 'Queue a follow-up…' : (placeholder ?? hint)}
+        suggestion={running || placeholder ? undefined : (suggestion ?? undefined)}
         sendLabel={running ? 'Queue message' : 'Send'}
         stopLabel="Stop Moxy"
         attachments={attachments}

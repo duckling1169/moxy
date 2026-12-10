@@ -13,7 +13,7 @@ export function cleanProgress(output: string) {
         fence = nextFence(fence, marker[1] ?? '')
         return true
       }
-      return Boolean(fence) || !/^\[\[collapse:\s*[^\]\s][^\]\r\n]*\]\]\r?$/.test(line)
+      return Boolean(fence) || !/^\[\[(?:collapse:\s*[^\]\s][^\]\r\n]*|suggest:[^\]\r\n]*)\]\]\r?$/.test(line)
     })
     .join('\n')
 }

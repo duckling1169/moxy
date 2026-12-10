@@ -2,7 +2,7 @@ import { BookOpen, Gauge, ListTodo, MessageSquare, Settings as SettingsIcon } fr
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { Composer } from '@/components/composer'
+import { MoxyComposer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
 import { TaskDetails } from '@/components/details'
 import { ErrorBanner } from '@/components/error-banner'
@@ -87,7 +87,6 @@ export function App() {
 
   const offline = connection === 'offline'
   const learning = route.kind === 'learn'
-  const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
   const learnRoute: Route =
     lastLearnTopic && snapshot.learnTopics.some(topic => topic.id === lastLearnTopic)
       ? { kind: 'learn', topicId: lastLearnTopic }
@@ -210,7 +209,7 @@ export function App() {
             )}
           >
             <Conversation entries={snapshot.conversation} offline={offline} onError={setError} paging={live.conversation} />
-            <Composer orchestrator={snapshot.orchestrator} running={running} offline={offline} onError={setError} />
+            <MoxyComposer snapshot={snapshot} offline={offline} onError={setError} />
           </main>
           <section
             className={cn(contentColumn, 'bg-background', shown(route.kind === 'quota', route.kind === 'quota'))}

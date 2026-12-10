@@ -49,7 +49,7 @@ test('iOS standalone geometry keeps the tab bar flush with the screen bottom', a
   await expect.poll(() => page.locator('header').evaluate(node => node.getBoundingClientRect().top)).toBe(20)
   await setViewport(844, 0)
   await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(844)
-  await page.getByPlaceholder("What's up?").focus()
+  await page.getByTestId('message-box').getByRole('textbox').focus()
   await setViewport(450, 0)
   await expect.poll(() => nav.evaluate(node => node.getBoundingClientRect().bottom)).toBe(450)
   await expect.poll(() => nav.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('4px')
