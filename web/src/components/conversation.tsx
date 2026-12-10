@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
 import { MessageAttachments } from '@/components/attachments'
+import { FoldableReply } from '@/components/foldable-reply'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
@@ -36,6 +37,7 @@ export function Conversation({
   children,
   emptyMessage = 'Hi! What would you like to do?',
   paging,
+  foldReplies = true,
 }: {
   entries: Message[]
   offline: boolean
@@ -44,6 +46,7 @@ export function Conversation({
   children?: ReactNode
   emptyMessage?: string | null
   paging?: ConversationPaging
+  foldReplies?: boolean
 }) {
   const { stream, onScroll } = useConversationScroll(entries, paging, offline)
   const turns = new Map(entries.flatMap(entry => (entry.role === 'orchestrator' ? [[entry.turn.id, entry.turn] as const] : [])))
@@ -86,6 +89,7 @@ export function Conversation({
               <MoxyTurn
                 key={`moxy-${turn.id}`}
                 turn={turn}
+                foldReplies={foldReplies}
                 offline={offline}
                 onError={onError}
                 onRetry={settings => void act(() => transport.retry(turn.id, settings))}
@@ -191,12 +195,14 @@ function UserMessage({
 }
 
 function MoxyTurn({
+  foldReplies,
   turn,
   offline,
   onError,
   onRetry,
 }: {
   turn: OrchestratorTurn
+  foldReplies: boolean
   offline: boolean
   onError: (message: string) => void
   onRetry: (settings?: ModelChoice) => void
@@ -215,11 +221,23 @@ function MoxyTurn({
       </div>
     )
   if (!turn.output) return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
-  return (
-    <div className={MOXY_MESSAGE} data-testid="moxy-message">
+  const body = (
+    <>
       <Markdown text={turn.output} onError={onError} />
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output} onError={onError} />
+    </>
+  )
+  const foldable = foldReplies && (turn.summary || turn.output.length > 240 || turn.output.split('\n').length > 4)
+  return (
+    <div className={MOXY_MESSAGE} data-testid="moxy-message">
+      {foldable ? (
+        <FoldableReply turn={turn} output={turn.output}>
+          {body}
+        </FoldableReply>
+      ) : (
+        body
+      )}
     </div>
   )
 }
