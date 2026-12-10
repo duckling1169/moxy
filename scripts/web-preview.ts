@@ -130,6 +130,10 @@ class PreviewAdapter implements Adapter, EngineAdapters {
             resolve({ stopReason, output, error, nativeSessionId: 'preview' })
           }
           const timer = setTimeout(() => {
+            if (options.engine === 'claude' && /\bbreak\b/i.test(message)) {
+              finish('', 'Claude stopped unexpectedly')
+              return
+            }
             if (options.engine === 'claude' && /\bfail\b/i.test(message)) {
               finish('', 'Claude usage limit reached; it resets at 16:00')
               return
@@ -293,7 +297,9 @@ await new Promise<void>((resolve, reject) => {
   proxy.once('error', reject)
   proxy.listen(PREVIEW_PORT, '127.0.0.1', resolve)
 })
-console.log(`Moxy preview on http://localhost:${PREVIEW_PORT} with fake data; no model runs. Say "fail" to see a failed turn.`)
+console.log(
+  `Moxy preview on http://localhost:${PREVIEW_PORT} with fake data; no model runs. Say "break" to see a failed turn and "fail" to see a usage limit switch engines.`,
+)
 
 let closing = false
 async function close() {

@@ -16,11 +16,13 @@ export type SessionOptions = {
   mcp?: McpEndpoint
   allowedTools?: readonly string[]
   disallowedTools?: readonly string[]
+  structuredReply?: boolean
   sessionKey?: string
   timeoutMs: number
 }
 
 export type TurnResult = {
+  progress?: string[]
   stopReason: StopReason
   output: string
   error: string | null

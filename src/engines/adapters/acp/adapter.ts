@@ -22,6 +22,7 @@ import { errorText } from '../../../shared/errors.js'
 import type { Adapter, AdapterSession, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
 import { ACP_COMMANDS, isAcpEngine, startAcpProcess } from './process.js'
 import type { AcpCommand, AcpProcess, AcpProcessOptions } from './process.js'
+import { splitReply } from './reply-phases.js'
 import { CODEX_CLIENT_CAPABILITIES, sessionFailureError } from './session-failure.js'
 import { handleSessionUpdate } from './updates.js'
 import type { ActivePrompt } from './updates.js'
@@ -169,6 +170,7 @@ class AcpSession implements AdapterSession {
   async prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
     const active: ActivePrompt = {
       output: '',
+      messages: [],
       startsNewParagraph: false,
       ...(onUpdate ? { onUpdate } : {}),
     }
@@ -191,10 +193,14 @@ class AcpSession implements AdapterSession {
           throw new Error(`no reply within ${Math.round(this.state.options.timeoutMs / 60_000)} minutes`)
         },
       )
+      const error = stopError(response.stopReason) ?? sessionFailureError(response._meta)
+      const reply =
+        this.state.options.structuredReply && !error ? splitReply(active.messages, active.output) : { output: active.output, progress: [] }
       return {
         stopReason: response.stopReason,
-        output: active.output,
-        error: stopError(response.stopReason) ?? sessionFailureError(response._meta),
+        output: reply.output,
+        ...(reply.progress.length ? { progress: reply.progress } : {}),
+        error,
         nativeSessionId: this.id,
         ...(active.context ? { context: active.context } : {}),
       }

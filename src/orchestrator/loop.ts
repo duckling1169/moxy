@@ -164,6 +164,7 @@ export class OrchestratorLoop {
         mcp: this.options.mcp,
         allowedTools: [MOXY_MCP_TOOLS],
         disallowedTools: ORCHESTRATOR_DISALLOWED_TOOLS,
+        structuredReply: true,
         sessionKey: String(turn.id),
         timeoutMs: this.options.timeoutMs,
       }
@@ -172,11 +173,14 @@ export class OrchestratorLoop {
       if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
       const prefix = [instructions, session.loaded ? '' : freshContext, this.handoff].filter(Boolean).join('\n\n')
       prompted = true
-      const reply = await session.prompt(withContext(prefix, renderInbox(items)))
+      const reply = await session.prompt(withContext(prefix, renderInbox(items)), update => {
+        if (update.kind === 'text') this.options.conversation.appendOutput(turn.id, update.text)
+      })
       const limited = reply.error ? limitText(reply.error, reply.output) : null
       return {
         ending: {
           status: reply.error ? 'failed' : 'completed',
+          progress: reply.progress,
           output: reply.output || null,
           error: reply.error,
           nativeSessionId: reply.nativeSessionId,

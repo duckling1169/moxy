@@ -6,8 +6,9 @@ import { Database } from './database.js'
 import { MOXY_SCHEMA } from './schema.js'
 
 it.each([
-  [6, 3],
-  [7, 1],
+  [6, 4],
+  [7, 2],
+  [8, 1],
 ])('upgrades v%i and preserves historical replies', async (version, omitted) => {
   const path = join(await temporaryHome(), 'moxy.db')
   const old = Database.open(path, { version, statements: MOXY_SCHEMA.statements.slice(0, -omitted), upgrades: {} })
@@ -16,10 +17,11 @@ it.each([
   const db = Database.open(path, MOXY_SCHEMA)
   onTestFinished(() => db.close())
   expect(existsSync(path + '.v' + String(version) + '.bak')).toBe(true)
-  expect(db.prepare('SELECT output, summary, collapsed, attachments_json FROM orchestrator_turns').get()).toEqual({
+  expect(db.prepare('SELECT output, summary, collapsed, attachments_json, progress_json FROM orchestrator_turns').get()).toEqual({
     output: 'Hello',
     summary: null,
     collapsed: 0,
     attachments_json: '[]',
+    progress_json: '[]',
   })
 })

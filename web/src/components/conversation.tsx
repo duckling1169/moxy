@@ -8,8 +8,8 @@ import { groupReplies } from '@/lib/reply-groups'
 import { EarlierUpdates } from '@/components/foldable-reply'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
-import { splitDetails } from '@contracts/details'
 import { Markdown } from '@/components/markdown'
+import { ReplyText } from '@/components/reply-text'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Elapsed } from '@/components/ui/elapsed'
@@ -62,7 +62,9 @@ export function Conversation({
   const sendNow = transport.sendNow
 
   const visible = entries.filter(
-    entry => entry.role === 'user' || !(entry.turn.retried || (entry.turn.status === 'failed' && lastUserOfTurn.has(entry.turn.id))),
+    entry =>
+      entry.role === 'user' ||
+      !(entry.turn.retried || (entry.turn.status === 'failed' && !entry.turn.output && lastUserOfTurn.has(entry.turn.id))),
   )
   const rows = foldReplies ? groupReplies(visible) : visible
   const renderTurn = (turn: OrchestratorTurn) => (
@@ -106,7 +108,8 @@ export function Conversation({
             )
           if (entry.role === 'orchestrator') return renderTurn(entry.turn)
           const turn = entry.orchestratorTurnId === null ? null : turns.get(entry.orchestratorTurnId)
-          const failed = turn?.status === 'failed' && !turn.retried && lastUserOfTurn.get(turn.id) === entry.inboxId ? turn : null
+          const failed =
+            turn?.status === 'failed' && !turn.output && !turn.retried && lastUserOfTurn.get(turn.id) === entry.inboxId ? turn : null
           return (
             <UserMessage
               key={`user-${entry.inboxId}`}
@@ -214,10 +217,17 @@ function MoxyTurn({
   onError: (message: string) => void
   onRetry: (settings?: ModelChoice) => void
 }) {
-  if (turn.status === 'in_progress') return <Working turn={turn} />
+  if (turn.status === 'in_progress')
+    return (
+      <div className={MOXY_MESSAGE}>
+        <Working turn={turn} />
+        {turn.output && <Markdown text={cleanProgress(turn.output)} onError={onError} />}
+      </div>
+    )
   if (turn.status === 'failed')
     return (
       <div className={MOXY_MESSAGE} data-testid="moxy-message">
+        <ReplyText turn={turn} onError={onError} />
         <Text as="div" size="xs" tone="destructive">
           {turn.error ?? 'Moxy could not reply'}{' '}
           <Button variant="link" size="inline" className={ERROR_LINK} disabled={offline} onClick={() => onRetry()}>
@@ -227,19 +237,11 @@ function MoxyTurn({
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
-  const { main, details, before, after } = splitDetails(cleanProgress(turn.output ?? ''))
   if (!turn.output && !turn.attachments?.length)
     return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   const body = (
     <>
-      {(before ?? main) && <Markdown text={before ?? main} onError={onError} />}
-      {details && (
-        <details>
-          <summary className="w-fit cursor-pointer rounded-md py-1 text-xs text-muted-foreground">Details</summary>
-          <Markdown text={details} onError={onError} />
-        </details>
-      )}
-      {after && <Markdown text={after} onError={onError} />}
+      <ReplyText turn={turn} onError={onError} />
       {Boolean(turn.attachments?.length) && <MessageAttachments files={turn.attachments ?? []} />}
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
       <Byline turn={turn} text={turn.output ?? ''} onError={onError} />

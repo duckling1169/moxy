@@ -7,6 +7,7 @@ import { errorText } from '../../shared/errors.js'
 import { writeFileAtomic } from '../../shared/files.js'
 import { LIMIT_ENGINES } from './readers.js'
 import type { LimitEngine, LimitReaders } from './readers.js'
+import { isTransientUsageError } from './transient.js'
 
 type Reading = { limits: Limit[]; checkedAt: string | null; error: string | null }
 type Saved = { engines?: Partial<Record<LimitEngine, Reading>> }
@@ -62,6 +63,7 @@ export class Limits extends EventEmitter<{ change: [EngineLimits[]] }> {
         })),
         checkedAt: reading.checkedAt,
         error: reading.error,
+        temporary: isTransientUsageError(reading.error),
         busy: this.inFlight.has(engine),
       }
     })

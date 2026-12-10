@@ -61,6 +61,25 @@ describe('Limits', () => {
     expect(limits.snapshot()[0]).toMatchObject({ error: 'not signed in', limits: [{ usedPercent: 91, stale: true }] })
   })
 
+  it('keeps the last reading stale through an upstream outage and clears the flag on recovery', async () => {
+    const { limits, answers } = await setup()
+    answers.codex = reading()
+    await limits.refresh(['codex'])
+    answers.codex = new Error('codex account/rateLimits/read: GET /usage failed: 503 Service Unavailable')
+    await limits.refresh(['codex'])
+    expect(limits.snapshot()[0]).toMatchObject({ temporary: true, limits: [{ stale: true, usedPercent: 91 }] })
+    answers.codex = reading()
+    await limits.refresh(['codex'])
+    expect(limits.snapshot()[0]).toMatchObject({ temporary: false, error: null, limits: [{ stale: false }] })
+  })
+
+  it('does not treat a sign-in failure as a temporary outage', async () => {
+    const { limits, answers } = await setup()
+    answers.codex = new Error('GET /usage failed: 401 Unauthorized')
+    await limits.refresh(['codex'])
+    expect(limits.snapshot()[0]).toMatchObject({ temporary: false, error: 'GET /usage failed: 401 Unauthorized' })
+  })
+
   it('reports empty readings and emits busy state before and after a read', async () => {
     const { limits } = await setup()
     const busy: (boolean | undefined)[] = []

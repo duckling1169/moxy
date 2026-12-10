@@ -38,6 +38,7 @@ export type InboxItem =
 export type ReceivedItem = InboxItem & { id: number; receivedAt: string; orchestratorTurnId: number | null; interruptedDeliveries: number }
 
 export type OrchestratorTurnEnding = {
+  progress?: string[]
   status: 'completed' | 'failed'
   output: string | null
   error: string | null
@@ -118,16 +119,23 @@ export class ConversationStore {
     })
   }
 
+  appendOutput(turnId: number, text: string): void {
+    this.database
+      .prepare("UPDATE orchestrator_turns SET output = COALESCE(output, '') || ? WHERE id = ? AND status = 'in_progress'")
+      .run(text, turnId)
+  }
+
   endTurn(turnId: number, ending: OrchestratorTurnEnding): OrchestratorTurn {
     const { output, summary } = parseCollapse(ending.output)
     this.database.transaction(() => {
       const ended = this.database
         .prepare(
-          `UPDATE orchestrator_turns SET status = ?, output = ?, summary = ?, collapsed = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
+          `UPDATE orchestrator_turns SET status = ?, output = COALESCE(?, output), progress_json = ?, summary = ?, collapsed = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
         )
         .run(
           ending.status,
           output,
+          JSON.stringify(ending.progress ?? []),
           summary,
           Number(summary !== null),
           ending.error,

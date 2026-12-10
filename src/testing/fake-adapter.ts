@@ -80,6 +80,10 @@ export class FakeAdapter implements Adapter, EngineAdapters {
     turn.resolve(normalizeResult(result))
   }
 
+  stream(key: string, text: string): void {
+    this.pending.get(key)?.onUpdate?.({ kind: 'text', text })
+  }
+
   fail(key: string, error: Error): void {
     const turn = this.pending.get(key)
     if (!turn) return
@@ -148,6 +152,7 @@ function normalizeResult(answer: FakeTurnAnswer): TurnResult {
   return {
     stopReason,
     output: answer.output ?? '',
+    ...(answer.progress ? { progress: answer.progress } : {}),
     error: answer.error ?? null,
     nativeSessionId: answer.nativeSessionId ?? null,
     ...(answer.context ? { context: answer.context } : {}),

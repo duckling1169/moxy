@@ -66,7 +66,7 @@ test('files can be picked, removed, and sent as an attachment-only message', asy
   await expect(activeTurn(page)).toHaveCount(0, { timeout: 15000 })
 })
 
-test('engine changes apply to the next turn and can switch and retry a limit failure', async ({ page }) => {
+test('engine changes apply to the next turn and switch engines on a limit failure', async ({ page }) => {
   await openIdle(page)
   await page.getByRole('button', { name: /^Orchestrator:/ }).click()
   const codex = page.getByRole('menuitemradio', { name: 'Codex', exact: true })
@@ -76,9 +76,7 @@ test('engine changes apply to the next turn and can switch and retry a limit fai
   await page.getByRole('button', { name: /^Orchestrator:/ }).click()
   await page.getByRole('menuitemradio', { name: 'Claude', exact: true }).click()
   await send(page, `Please fail for recovery ${Date.now()}`)
-  await expect(page.getByRole('button', { name: /Switch to Codex and retry/ })).toBeVisible({ timeout: 15000 })
-  await page.getByRole('button', { name: /Switch to Codex and retry/ }).click()
-  await expect(page.getByRole('button', { name: 'Orchestrator: Codex' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Orchestrator: Codex' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('moxy-message').filter({ hasText: 'This is the local preview' }).last()).toBeVisible({ timeout: 15000 })
   await expect(activeTurn(page)).toHaveCount(0, { timeout: 15000 })
   await page.screenshot({ path: `test-results/recovery-${isMobile(page) ? 'mobile' : 'desktop'}.png`, animations: 'disabled' })
@@ -171,7 +169,7 @@ test('Stop ends the running turn', async ({ page }) => {
 
 test('a failed turn can be retried from its message', async ({ page }) => {
   await openIdle(page)
-  const text = `Please fail ${Date.now()}`
+  const text = `Please break ${Date.now()}`
   await send(page, text)
   const line = page.getByTestId('failed-message').filter({ hasText: text })
   await expect(line.getByRole('button', { name: 'Failed. Retry' })).toBeVisible({ timeout: 15_000 })

@@ -67,6 +67,10 @@ After a restart, every turn and merge that was `in_progress` becomes `cancelled`
 
 Turn text, tasks and Learn live in SQLite. The orchestrator can call `image_attach` with an absolute local PNG, JPEG, WebP or GIF path and an optional display name. Moxy copies the image into uploads and stores its attachment metadata on the running turn. Chat thumbnails open the full image through the authenticated upload route. Diffs come from git when asked. Config and tokens stay in files.
 
+The orchestrator streams reply text into its turn while the turn runs. When a Codex turn ends with explicit `commentary` and `final_answer` message phases (`_meta.jetbrains.air.phase` on each ACP message chunk), Moxy stores the commentary in the turn's `progress` list and keeps only the final answer as `output`. A reply with no phases, a failed or cancelled turn, or a turn with no final answer keeps all its text in `output`. The web app folds `progress` into a closed disclosure above the answer.
+
+Limit readers that fail with an upstream outage (HTTP 408, 429 or 5xx, or a network error) mark the engine's reading `temporary`. The web app then shows "Usage temporarily unavailable" with the last readings marked stale, and keeps the raw error behind a disclosure. Sign-in and other errors stay visible as errors.
+
 `PRAGMA user_version` holds the schema version. `MOXY_SCHEMA` in `src/db/schema.ts` holds the current schema and a forward-only `upgrades` map, where `upgrades[n]` goes from version `n - 1` to `n`.
 
 To open an older database, Moxy first copies it to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
