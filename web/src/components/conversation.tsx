@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
 import { MessageAttachments } from '@/components/attachments'
 import { groupReplies } from '@/lib/reply-groups'
-import { EarlierUpdates, FoldableReply } from '@/components/foldable-reply'
+import { EarlierUpdates } from '@/components/foldable-reply'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
@@ -63,11 +63,10 @@ export function Conversation({
     entry => entry.role === 'user' || !(entry.turn.retried || (entry.turn.status === 'failed' && lastUserOfTurn.has(entry.turn.id))),
   )
   const rows = foldReplies ? groupReplies(visible) : visible
-  const renderTurn = (turn: OrchestratorTurn, fold: boolean | 'group') => (
+  const renderTurn = (turn: OrchestratorTurn) => (
     <MoxyTurn
       key={turn.id}
       turn={turn}
-      foldReplies={fold}
       offline={offline}
       onError={onError}
       onRetry={settings => void act(() => transport.retry(turn.id, settings))}
@@ -100,10 +99,10 @@ export function Conversation({
           if (entry.role === 'updates')
             return (
               <EarlierUpdates key={`updates-${entry.turns.at(-1)?.id}`} turns={entry.turns}>
-                {entry.turns.map(turn => renderTurn(turn, 'group'))}
+                {entry.turns.map(renderTurn)}
               </EarlierUpdates>
             )
-          if (entry.role === 'orchestrator') return renderTurn(entry.turn, foldReplies)
+          if (entry.role === 'orchestrator') return renderTurn(entry.turn)
           const turn = entry.orchestratorTurnId === null ? null : turns.get(entry.orchestratorTurnId)
           const failed = turn?.status === 'failed' && !turn.retried && lastUserOfTurn.get(turn.id) === entry.inboxId ? turn : null
           return (
@@ -203,14 +202,12 @@ function UserMessage({
 }
 
 function MoxyTurn({
-  foldReplies,
   turn,
   offline,
   onError,
   onRetry,
 }: {
   turn: OrchestratorTurn
-  foldReplies: boolean | 'group'
   offline: boolean
   onError: (message: string) => void
   onRetry: (settings?: ModelChoice) => void
@@ -236,16 +233,9 @@ function MoxyTurn({
       <Byline turn={turn} text={turn.output} onError={onError} />
     </>
   )
-  const foldable = foldReplies && (turn.collapsed || turn.summary || turn.output.length > 240 || turn.output.split('\n').length > 4)
   return (
     <div className={MOXY_MESSAGE} data-testid="moxy-message">
-      {foldable ? (
-        <FoldableReply grouped={foldReplies === 'group'} turn={turn} output={turn.output}>
-          {body}
-        </FoldableReply>
-      ) : (
-        body
-      )}
+      {body}
     </div>
   )
 }

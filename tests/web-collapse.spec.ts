@@ -50,16 +50,7 @@ test('folds progress and remembers manual choices at the current width', async (
   await expect(page.getByText('The worker is reviewing the code.')).toBeVisible()
   await page.getByRole('button', { name: 'Hide 3 earlier updates' }).click()
   await expect(page.getByTestId('moxy-message')).toHaveCount(1)
-  await report.getByRole('button', { name: 'Collapse message' }).click()
-  await page.reload()
   const heading = report.getByRole('heading', { name: 'Review findings' })
-  await expect(heading).toHaveCount(0)
-  const preview = report.getByRole('button', { name: /Review findings/ })
-  await expect(preview).toBeVisible()
-  expect(
-    await preview.evaluate(el => el.getBoundingClientRect().height < 48 && el.getBoundingClientRect().right <= window.innerWidth),
-  ).toBe(true)
-  await preview.click()
   await expect(heading).toBeVisible()
   await expect(group).toBeVisible()
 })
