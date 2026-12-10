@@ -233,8 +233,12 @@ const UPGRADE_V8_TO_V9 = [
   "ALTER TABLE orchestrator_turns ADD COLUMN progress_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(progress_json))",
 ]
 
+const UPGRADE_V9_TO_V10 = [
+  `ALTER TABLE worker_turns ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '{"stopReason":null,"toolStepCount":0,"toolSteps":[],"warnings":[]}' CHECK (json_valid(diagnostics_json))`,
+]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 9,
+  version: 10,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -255,6 +259,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V6_TO_V7,
     ...UPGRADE_V7_TO_V8,
     ...UPGRADE_V8_TO_V9,
+    ...UPGRADE_V9_TO_V10,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -264,5 +269,6 @@ export const MOXY_SCHEMA: Schema = {
     7: UPGRADE_V6_TO_V7,
     8: UPGRADE_V7_TO_V8,
     9: UPGRADE_V8_TO_V9,
+    10: UPGRADE_V9_TO_V10,
   },
 }

@@ -107,7 +107,13 @@ describe('AcpAdapter', () => {
     expect(session.id).toBe('fake-1')
     const reply = await session.prompt('Hello')
     await session.close()
-    expect(reply).toEqual({ stopReason: 'end_turn', output: 'All good.', error: null, nativeSessionId: 'fake-1' })
+    expect(reply).toEqual({
+      diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: [] },
+      stopReason: 'end_turn',
+      output: 'All good.',
+      error: null,
+      nativeSessionId: 'fake-1',
+    })
     expect(log.spawned).toEqual([{ command: 'engine', args: ['acp'], cwd: '/work' }])
     expect(log.prompts[0]?.text).toBe(`${SYSTEM_PROMPT}\n\nHello`)
     expect(log.newSessions[0]?.mcpServers[0]).toMatchObject({ name: 'moxy', env: [{ name: 'MOXY_AUTHORIZATION', value: 'Bearer secret' }] })
@@ -146,7 +152,13 @@ describe('AcpAdapter', () => {
     expect(session.loaded).toBe(true)
     const reply = await session.prompt('Hello')
     await session.close()
-    expect(reply).toEqual({ stopReason: 'end_turn', output: 'Again.', error: null, nativeSessionId: 'native-7' })
+    expect(reply).toEqual({
+      diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: [] },
+      stopReason: 'end_turn',
+      output: 'Again.',
+      error: null,
+      nativeSessionId: 'native-7',
+    })
     expect(log.loads).toMatchObject([{ sessionId: 'native-7', systemPrompt: `append: ${SYSTEM_PROMPT}` }])
     expect(log.loads[0]?.mcpServers[0]).toEqual({
       type: 'http',
@@ -233,6 +245,7 @@ describe('AcpAdapter', () => {
     const r1 = await s1.prompt('Hello')
     await s1.close()
     expect(r1).toEqual({
+      diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: [] },
       stopReason: 'end_turn',
       output: 'Done.',
       error: null,

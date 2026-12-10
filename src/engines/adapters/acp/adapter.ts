@@ -23,7 +23,7 @@ import type { Adapter, AdapterSession, McpEndpoint, SessionOptions, SessionUpdat
 import { ACP_COMMANDS, isAcpEngine, startAcpProcess } from './process.js'
 import type { AcpCommand, AcpProcess, AcpProcessOptions } from './process.js'
 import { splitReply } from './reply-phases.js'
-import { CODEX_CLIENT_CAPABILITIES, sessionFailureError } from './session-failure.js'
+import { CODEX_CLIENT_CAPABILITIES, sessionFailure, stopError } from './session-failure.js'
 import { handleSessionUpdate } from './updates.js'
 import type { ActivePrompt } from './updates.js'
 
@@ -171,8 +171,15 @@ class AcpSession implements AdapterSession {
     const active: ActivePrompt = {
       output: '',
       messages: [],
-      startsNewParagraph: false,
+      calls: new Map(),
       ...(onUpdate ? { onUpdate } : {}),
+    }
+    const process = this.state.childProcess
+    process.takeStderr()
+    function diagnostics(stopReason: StopReason | null, warnings: string[], failed: boolean) {
+      const stderr = process.takeStderr()
+      if (failed && stderr) warnings.push(stderr)
+      return { stopReason, toolSteps: [...active.calls.values()].slice(-50), toolStepCount: active.calls.size, warnings }
     }
     this.state.setActivePrompt(active)
     const message =
@@ -193,10 +200,13 @@ class AcpSession implements AdapterSession {
           throw new Error(`no reply within ${Math.round(this.state.options.timeoutMs / 60_000)} minutes`)
         },
       )
-      const error = stopError(response.stopReason) ?? sessionFailureError(response._meta)
+      const failure = sessionFailure(response._meta)
+      const error = stopError(response.stopReason) ?? (failure?.severity === 'error' ? failure.title : null)
+      const warnings = failure ? [failure.severity.slice(0, 40) + ': ' + failure.title.slice(0, 300)] : []
       const reply =
         this.state.options.structuredReply && !error ? splitReply(active.messages, active.output) : { output: active.output, progress: [] }
       return {
+        diagnostics: diagnostics(response.stopReason, warnings, error !== null),
         stopReason: response.stopReason,
         output: reply.output,
         ...(reply.progress.length ? { progress: reply.progress } : {}),
@@ -206,6 +216,7 @@ class AcpSession implements AdapterSession {
       }
     } catch (error) {
       return {
+        diagnostics: diagnostics(null, [], true),
         stopReason: 'cancelled',
         output: active.output,
         error: errorText(error),
@@ -314,15 +325,4 @@ async function configure(peer: ClientContext, opened: OpenedSession, request: Se
   }
   await choose('model', request.model)
   await choose('thought_level', request.effort)
-}
-
-function stopError(reason: StopReason): string | null {
-  const errors: Record<StopReason, string | null> = {
-    end_turn: null,
-    cancelled: 'stopped',
-    refusal: 'the model refused to continue',
-    max_tokens: 'the reply reached its token limit',
-    max_turn_requests: 'the turn reached its limit of model requests',
-  }
-  return errors[reason]
 }

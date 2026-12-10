@@ -35,6 +35,7 @@ export type AcpProcessOptions = { spawn?: SpawnPiped; exec?: Exec }
 export type AcpProcess = {
   stream: ReturnType<typeof ndJsonStream>
   failed: (during: string) => Promise<never>
+  takeStderr: () => string
   kill: () => void
 }
 
@@ -51,6 +52,11 @@ export function startAcpProcess(agent: AcpCommand, cwd: string, options: AcpProc
   spawnFailed.catch(() => undefined)
   return {
     stream: ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>),
+    takeStderr: () => {
+      const tail = Buffer.from(stderr).subarray(-2048).toString().trim()
+      stderr = ''
+      return tail
+    },
     failed: during =>
       Promise.race([
         spawnFailed,

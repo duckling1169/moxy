@@ -89,6 +89,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
       },
       {
         number: 2,
+        diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: ['warning: Retried the operation'] },
         input: 'Also sync theme-color meta tag.',
         sender: 'user',
         model: 'gpt-5.5',
@@ -132,6 +133,8 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
 
   const turn2 = details.getByTestId('worker-turn-2')
   await expect(turn2.getByText('You', { exact: true })).toBeVisible()
+  await expect(turn2.getByText('Stop reason: end_turn')).toBeVisible()
+  await expect(turn2.getByText('warning: Retried the operation')).toBeVisible()
   await expect(turn2.getByText('Response', { exact: true })).toBeVisible()
   await expect(turn2.getByRole('button', { name: 'Copy response' })).toBeVisible()
 
