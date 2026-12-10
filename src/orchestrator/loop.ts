@@ -4,6 +4,7 @@ import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
 import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions, TurnResult } from '../engines/adapters/adapter.js'
+import { FREE_LIMIT_ENGINES } from '../engines/limits/service.js'
 import { recoveryFor } from '../engines/recovery.js'
 import { now } from '../shared/clock.js'
 import { settlesWithin } from '../shared/deadline.js'
@@ -163,7 +164,7 @@ export class OrchestratorLoop {
         exclude: [...this.tried],
       })
     try {
-      const exhausted = recovery(null)
+      const exhausted = FREE_LIMIT_ENGINES.some(engine => engine === turn.engine) ? recovery(null) : null
       if (exhausted) {
         return {
           ending: { status: 'failed', output: null, error: exhausted.reason, recovery: exhausted, nativeSessionId: null },

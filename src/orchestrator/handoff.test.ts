@@ -152,10 +152,10 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
     mcp: { url: '', token: '' },
     timeoutMs: 1000,
     log: silentLog,
-    available: engine => engine === 'claude',
+    available: engine => engine === 'codex',
     limits: () => [
       {
-        engine: 'claude',
+        engine: 'codex',
         checkedAt: new Date().toISOString(),
         busy: false,
         error: null,
@@ -166,6 +166,7 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
     ],
     adapters: adapter,
   })
+  conversation.configure({ engine: 'codex', model: null, effort: null })
   conversation.receive(userMessage('Do this', 'one'))
   loop.wake()
   await loop.idle()
@@ -174,7 +175,7 @@ it('does not spend a model turn when fresh cached engine limits are exhausted', 
     { role: 'user', text: 'Do this' },
     {
       role: 'orchestrator',
-      turn: { status: 'failed', recovery: { engine: 'claude', resetsAt: '2099-01-01T00:00:00.000Z', suggested: null } },
+      turn: { status: 'failed', recovery: { engine: 'codex', resetsAt: '2099-01-01T00:00:00.000Z', suggested: null } },
     },
   ])
 })
