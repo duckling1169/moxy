@@ -21,6 +21,7 @@ export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 const DEFAULT_SESSION_POLICY = { maxTurns: 20, contextRatio: 0.8 }
 
 export type WorkerTurnEnded = {
+  warnings?: string[]
   workerId: string
   taskId: string | null
   title: string
@@ -47,7 +48,7 @@ export type OrchestratorTurnEnding = {
   context?: { used: number; limit: number }
 }
 
-export function workerTurnEnded(worker: Worker, turn: Turn): InboxItem {
+export function workerTurnEnded(worker: Worker, turn: Turn, warnings?: string[]): InboxItem {
   return {
     kind: 'worker_turn_ended',
     source: `worker:${worker.id}:${turn.number}`,
@@ -59,6 +60,7 @@ export function workerTurnEnded(worker: Worker, turn: Turn): InboxItem {
       status: turn.status,
       output: turn.output,
       error: turn.error,
+      ...(warnings?.length && { warnings }),
     },
   }
 }

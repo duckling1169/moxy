@@ -59,6 +59,14 @@ async function setup(onCompleted?: (task: Task) => void) {
 }
 
 describe('Tasks', () => {
+  it('keeps an empty worker available and reports no changes to merge', async () => {
+    const { repo, tasks, work } = await setup()
+    const task = await tasks.create({ title: 'Review', folder: repo })
+    const worker = await work(task.id, 'Review', {})
+    expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'failed', revision: null, error: 'no changes to merge' })
+    await expect(access(worker.cwd)).resolves.toBeUndefined()
+  })
+
   it('keeps the worker diff across a merge, checkout removal and restart', async () => {
     const { repo, tasks, work, workers, git, restart } = await setup()
     const task = await tasks.create({ title: 'Add a file', folder: repo })

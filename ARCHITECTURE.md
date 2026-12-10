@@ -63,6 +63,8 @@ flowchart LR
 
 After a restart, every turn and merge that was `in_progress` becomes `cancelled` and goes to the inbox like an ordinary ended turn.
 
+Every worker prompt starts with its workspace folder. For Git workers Moxy also supplies the branch and base commit and checks the checkout identity before running the turn and before committing a merge. Turn diagnostics record commits ahead of base and uncommitted paths at the end of the turn. An empty worktree or new uncommitted changes observed in the main checkout produce warnings. These observations do not identify who edited a file. An empty worker merge returns `no changes to merge` and keeps the worktree available for a follow-up.
+
 ## Database
 
 Turn text, tasks and Learn live in SQLite. The orchestrator can call `image_attach` with an absolute local PNG, JPEG, WebP or GIF path and an optional display name. Moxy copies the image into uploads and stores its attachment metadata on the running turn. Chat thumbnails open the full image through the authenticated upload route. Diffs come from git when asked. Config and tokens stay in files.

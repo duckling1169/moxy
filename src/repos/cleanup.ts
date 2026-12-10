@@ -3,12 +3,11 @@ import { join } from 'node:path'
 
 import { errorText, lastLine } from '../shared/errors.js'
 import type { Exec } from '../shared/exec.js'
-import { samePath } from './folders.js'
+import { registeredCheckout } from './checkout.js'
+import type { Checkout } from './checkout.js'
 import { git, gitOk } from './git.js'
-import { gitPaths } from './git-parse.js'
 import { recordedMerge, WORKER_BRANCH_PREFIX } from './merged-ref.js'
 
-type Checkout = { path: string; branch: string | undefined; locked: boolean }
 type CleanupTarget = { root: string; base: string; branch: string; worktree?: string }
 
 export async function mergedBranches(run: Exec, root: string, base: string): Promise<string[]> {
@@ -20,21 +19,6 @@ export async function mergedBranches(run: Exec, root: string, base: string): Pro
     .map(ref => ref.slice(prefix.length))
 }
 
-async function checkouts(run: Exec, root: string): Promise<Checkout[]> {
-  const output = await gitOk(run, root, ['worktree', 'list', '--porcelain', '-z'])
-  return output
-    .split('\0\0')
-    .filter(Boolean)
-    .map(checkout => {
-      const [path = '', ...fields] = gitPaths(checkout)
-      return {
-        path: path.slice('worktree '.length),
-        branch: fields.find(field => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length),
-        locked: fields.some(field => field === 'locked' || field.startsWith('locked ')),
-      }
-    })
-}
-
 async function verifyTip(run: Exec, { root, base, branch }: CleanupTarget, revision: string): Promise<void> {
   const [tip, secondParent] = await Promise.all([
     gitOk(run, root, ['rev-parse', '--verify', `refs/heads/${branch}`]),
@@ -44,19 +28,6 @@ async function verifyTip(run: Exec, { root, base, branch }: CleanupTarget, revis
   const ancestor = await git(run, root, ['merge-base', '--is-ancestor', tip, `refs/heads/${base}`])
   if (ancestor.code === 1) throw new Error(`branch is unmerged into ${base}`)
   if (ancestor.code !== 0) throw new Error(lastLine(ancestor.stderr) || `git exited with ${ancestor.code}`)
-}
-
-async function registeredCheckout(run: Exec, target: CleanupTarget): Promise<Checkout | undefined> {
-  const [main, ...linked] = await checkouts(run, target.root)
-  if (!main || !samePath(main.path, target.root)) throw new Error('repository path is not the main checkout')
-  if (main.branch === target.branch) throw new Error('branch is in the main checkout')
-  const matches = linked.filter(checkout => checkout.branch === target.branch)
-  const checkout = matches[0]
-  if (matches.length > 1) throw new Error('branch is checked out in multiple worktrees')
-  if (target.worktree && (!checkout || !samePath(checkout.path, target.worktree))) {
-    throw new Error('worker path no longer matches the Git worktree')
-  }
-  return checkout
 }
 
 async function checkClean(run: Exec, checkout: Checkout): Promise<void> {

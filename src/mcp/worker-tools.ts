@@ -89,7 +89,7 @@ export function registerWorkerReadTools(
                   diagnostics: {
                     ...turn.diagnostics,
                     toolSteps: turn.diagnostics.toolSteps.slice(-5),
-                    warnings: turn.diagnostics.warnings.map(w => w.slice(-400)),
+                    warnings: turn.diagnostics.warnings.map(w => (w.length > 400 ? `${w.slice(0, 200)}…${w.slice(-199)}` : w)),
                   },
                 }),
                 input: clipped(turn.input, 4000, retrieve),

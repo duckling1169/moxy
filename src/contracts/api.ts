@@ -76,7 +76,13 @@ export type TurnFields = {
 export type TurnSender = 'moxy' | 'user'
 
 export type ToolStep = { title: string; status: string }
-export type TurnDiagnostics = { stopReason: StopReason | null; toolStepCount: number; toolSteps: ToolStep[]; warnings: string[] }
+export type TurnDiagnostics = {
+  stopReason: StopReason | null
+  toolStepCount: number
+  toolSteps: ToolStep[]
+  warnings: string[]
+  delivery?: { commitsAhead: number; uncommittedFiles: string[] }
+}
 export type Turn = TurnFields & { diagnostics?: TurnDiagnostics; number: number; input: string; sender: TurnSender }
 
 export type FileChange = {

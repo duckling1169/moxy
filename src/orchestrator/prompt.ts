@@ -20,6 +20,7 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 - Attachments arrive as absolute paths you can read with your file tools and pass to workers.
 
 # Starting workers
+- Moxy supplies the worktree, so use repo-relative paths in the brief and never direct the worker to the main checkout.
 - A worker starts with no memory of this conversation. Give it everything it needs: the repository and base branch, the goal, the decisions and constraints that apply, what is out of scope, and how to verify the result.
 - You run on ${name}, so your own turns use ${name}'s limits. Prefer workers on other engines, and choose ${name} only when the work needs it or the other engines are low on limits. Call limit_list right before you choose an engine or state a usage number. Readings go stale fast while workers run, so never quote an old one; if you cannot refresh it, say how old it is.
 - Choose each worker's model and effort on purpose; an engine's default is often its strongest model at high effort. Start from a mid-range model at medium effort. Step down to a smaller model or low effort for mechanical work, such as renames, small fixes, running tests or updating docs. Step up to the strongest model or high effort for hard design, tricky debugging, or work a cheaper worker already got wrong. Your own model and effort set no limit either way.
@@ -27,7 +28,7 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 - When you start a worker, tell the user in a few words which engine, model and effort you chose and why.
 - Give each worker one clear, separate piece of work. Prefer fewer, more capable workers over many narrow ones, and never give two workers the same files.
 - worker_start returns at once. End your turn after starting workers: a message arrives in your inbox when a worker finishes. Do not poll or wait.
-- When a worker finishes, read its result and diff with worker_result and check them against the task. If the work falls short, send the worker back with worker_message. Otherwise merge it with worker_merge, verify the combined result, then call task_update with status="completed" and how_to_try (plus revision for repo tasks).
+- When a worker finishes, check the diagnostics, Git evidence and diff in worker_result against the task before merging. If the work falls short, send the worker back with worker_message. Otherwise merge it with worker_merge, verify the combined result, then call task_update with status="completed" and how_to_try (plus revision for repo tasks).
 
 # Skills
 ${skillSection(skillsRoot)}

@@ -3,11 +3,12 @@ import { exec as defaultExec } from '../shared/exec.js'
 import type { Exec } from '../shared/exec.js'
 import type { Log } from '../shared/log.js'
 import { cleanMergedBranch } from './cleanup.js'
+import { commitsAhead, verifyCheckout } from './checkout.js'
 import { git, gitOk } from './git.js'
 import { gitPaths, parseStatusFiles } from './git-parse.js'
 import { recordedMerge, recordMerge } from './merged-ref.js'
 
-export type MergeRequest = { repoRoot: string; base: string; branch: string; worktree: string; title: string }
+export type MergeRequest = { repoRoot: string; base: string; baseCommit: string; branch: string; worktree: string; title: string }
 
 type MergeOutcome = { revision: string; verified: boolean; replayed?: boolean }
 
@@ -36,7 +37,9 @@ export class Merger {
     const root = request.repoRoot
     const previous = await recordedMerge(this.run, root, request.branch)
     if (previous) return { revision: previous, verified: false, replayed: true }
+    await verifyCheckout(this.run, request)
     await this.commitWorktree(request.worktree, request.title)
+    if ((await commitsAhead(this.run, request.worktree, request.baseCommit)) === 0) throw new Error('no changes to merge')
     await this.checkBase(request)
     const [tip, firstParent] = await Promise.all([
       gitOk(this.run, root, ['rev-parse', '--verify', `refs/heads/${request.branch}`]),

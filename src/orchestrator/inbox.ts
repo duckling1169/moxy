@@ -41,6 +41,7 @@ function workerEvent(event: WorkerTurnEnded): string {
   const task = event.taskId ? ` (task ${event.taskId})` : ''
   const header = `[moxy] Worker ${event.workerId} "${event.title}"${task} ${event.status} turn ${event.turn}.`
   const lines = [header]
+  for (const warning of event.warnings ?? []) lines.push(warning.slice(0, 400))
   if (event.error) lines.push(`Error: ${event.error}`)
   if (event.output) {
     const excerpt = event.output.length > WORKER_OUTPUT_EXCERPT ? `${event.output.slice(0, WORKER_OUTPUT_EXCERPT)}…` : event.output
