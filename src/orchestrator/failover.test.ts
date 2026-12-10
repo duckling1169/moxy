@@ -51,7 +51,8 @@ async function setup(reply: (engine: Engine, text: string) => FakeTurnAnswer, li
 }
 
 it('fails over before the turn when the engine is exhausted, to the engine with the most headroom', async () => {
-  const { conversation, adapter, send, engines } = await setup(done, [reading('claude', 100), reading('codex', 80), reading('agy', 20)])
+  const { conversation, adapter, send, engines } = await setup(done, [reading('codex', 100), reading('claude', 80), reading('agy', 20)])
+  conversation.configure({ engine: 'codex', model: null, effort: null })
   await send('Hello', 'a')
   expect(engines()).toEqual(['agy'])
   expect(adapter.records[0]).toMatchObject({ loaded: false, resumeSessionId: null })
@@ -61,17 +62,35 @@ it('fails over before the turn when the engine is exhausted, to the engine with 
   expect(conversation.orchestrator()).toMatchObject({ engine: 'agy', model: null, effort: null })
   expect(conversation.conversation()).toMatchObject([
     { role: 'user', text: 'Hello' },
-    { role: 'orchestrator', turn: { engine: 'claude', status: 'cancelled', error: null } },
+    { role: 'orchestrator', turn: { engine: 'codex', status: 'cancelled', error: null } },
     { role: 'orchestrator', turn: { engine: 'agy', status: 'completed', output: 'Done' } },
   ])
   const note = conversation.conversation()[1]
-  expect(note?.role === 'orchestrator' ? note.turn.output : null).toMatch(/^Switched from Claude to Antigravity \(Claude limit resets /)
+  expect(note?.role === 'orchestrator' ? note.turn.output : null).toMatch(/^Switched from Codex to Antigravity \(Codex limit resets /)
 })
 
 it('breaks headroom ties in favor of codex, then claude, then agy', async () => {
-  const { engines, send } = await setup(done, [reading('claude', 100), reading('agy', 50), reading('codex', 50)])
+  const { conversation, engines, send } = await setup(done, [reading('agy', 100), reading('claude', 50), reading('codex', 50)])
+  conversation.configure({ engine: 'agy', model: null, effort: null })
   await send('Hello', 'a')
   expect(engines()).toEqual(['codex'])
+})
+
+it('runs the turn on claude despite a cached spent reading, since claude cannot be re-read for free', async () => {
+  const { conversation, send, engines } = await setup(done, [reading('claude', 100), reading('codex', 10)])
+  await send('Hello', 'a')
+  expect(engines()).toEqual(['claude'])
+  expect(conversation.orchestrator().engine).toBe('claude')
+  expect(conversation.conversation().at(-1)).toMatchObject({ turn: { engine: 'claude', status: 'completed', output: 'Done' } })
+})
+
+it('still fails over from claude when its turn returns a real limit error', async () => {
+  const { send, engines } = await setup(
+    engine => (engine === 'claude' ? limited() : done()),
+    [reading('claude', 100), reading('codex', 10)],
+  )
+  await send('Hello', 'a')
+  expect(engines()).toEqual(['claude', 'codex'])
 })
 
 it.each([
