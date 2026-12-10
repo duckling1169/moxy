@@ -22,6 +22,7 @@ import { errorText } from '../../../shared/errors.js'
 import type { Adapter, AdapterSession, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
 import { ACP_COMMANDS, isAcpEngine, startAcpProcess } from './process.js'
 import type { AcpCommand, AcpProcess, AcpProcessOptions } from './process.js'
+import { CODEX_CLIENT_CAPABILITIES, sessionFailureError } from './session-failure.js'
 import { handleSessionUpdate } from './updates.js'
 import type { ActivePrompt } from './updates.js'
 
@@ -121,7 +122,10 @@ export class AcpAdapter implements Adapter {
     nativeSessionId: string | null,
     options: SessionOptions,
   ): Promise<OpenedSession & { takesSystemPrompt: boolean }> {
-    const init = await peer.request('initialize', { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    const init = await peer.request('initialize', {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: options.engine === 'codex' ? CODEX_CLIENT_CAPABILITIES : {},
+    })
     const mcpServers = options.mcp ? [moxyServer(options.mcp, init.agentCapabilities?.mcpCapabilities?.http === true)] : []
     const takesSystemPrompt = Boolean(init.agentCapabilities?.sessionCapabilities?.systemPrompt)
     const opened = await openSession(peer, options, {
@@ -190,7 +194,7 @@ class AcpSession implements AdapterSession {
       return {
         stopReason: response.stopReason,
         output: active.output,
-        error: stopError(response.stopReason),
+        error: stopError(response.stopReason) ?? sessionFailureError(response._meta),
         nativeSessionId: this.id,
         ...(active.context ? { context: active.context } : {}),
       }

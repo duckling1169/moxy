@@ -34,7 +34,7 @@
     "check:workers": "tsx scripts/check-workers.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/codex-acp": "2.7.0",
+    "@agentclientprotocol/codex-acp": "2.13.0",
     "@agentclientprotocol/sdk": "2.7.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "class-variance-authority": "^0.7.1",
