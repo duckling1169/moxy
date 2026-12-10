@@ -1,6 +1,6 @@
 ---
 name: orchestrate-brainstorm
-description: Run a lean 6-part creative brainstorm: targeted brief, Frontier divergence, absolute-merit noise filter, user Stop/Adjust/Continue review, optional risk checks, and fast tiny prototypes.
+description: 'Run a lean 6-part creative brainstorm: targeted brief, Frontier divergence, absolute-merit noise filter, user Stop/Adjust/Continue review, optional risk checks, and fast tiny prototypes.'
 ---
 
 Keep the brainstorm fast, plain, and free of LLM scoring theater. User instructions override these defaults.

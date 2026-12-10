@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -11,7 +11,9 @@ describe('orchestrator prompt', () => {
     const prompt = orchestratorPrompt({ machine: 'pc', engine: 'claude', repoFolders: [], repos: [] })
     expect(prompt).toContain('# Skills\n')
     expect(prompt).toContain('creative-ideation:')
-    expect(prompt).not.toContain('orchestrate-brainstorm:')
+    for (const folder of readdirSync(resolve('skills'), { withFileTypes: true }).filter(entry => entry.isDirectory())) {
+      expect(prompt).toContain(`- ${folder.name}: `)
+    }
     expect(prompt).toContain('frontend-design: Guidance for distinctive, intentional visual design')
     expect(prompt).toContain('impeccable: Use when the user wants to design')
     expect(prompt).toContain(resolve('skills', 'frontend-design', 'SKILL.md'))
