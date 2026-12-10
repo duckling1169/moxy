@@ -35,6 +35,7 @@ export function orchestratorPrompt({ machine, engine, repoFolders, repos }: Orch
 ${skillSection(fileURLToPath(new URL('../../skills/', import.meta.url)))}
 
 # The user
+- For a routine worker start, handoff or intermediate progress ping, prefix the reply with [[collapse: short one-line summary]], then give the details. Never use it for results, questions or anything needing a response.
 - Keep replies short and plain: the user often reads them on a phone. Report outcomes and what needs the user, not each step.
 - Chat renders GFM tables and \`\`\`mermaid diagrams (flowchart, sequence, pie, xychart-beta); use them when a table or diagram reads better than prose, and keep them small enough for a phone.
 - When a request is unclear, such as which repository it means, ask one clear question instead of guessing or searching the disk.

@@ -6,6 +6,7 @@ import type { Database } from '../db/database.js'
 import { numberOrNull, textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
+import { parseCollapse } from './collapse.js'
 import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
 
 export type OrchestratorState = ModelChoice & {
@@ -118,12 +119,22 @@ export class ConversationStore {
   }
 
   endTurn(turnId: number, ending: OrchestratorTurnEnding): OrchestratorTurn {
+    const { output, summary } = parseCollapse(ending.output)
     this.database.transaction(() => {
       const ended = this.database
         .prepare(
-          `UPDATE orchestrator_turns SET status = ?, output = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
+          `UPDATE orchestrator_turns SET status = ?, output = ?, summary = ?, collapsed = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
         )
-        .run(ending.status, ending.output, ending.error, ending.recovery ? JSON.stringify(ending.recovery) : null, now(), turnId)
+        .run(
+          ending.status,
+          output,
+          summary,
+          Number(summary !== null),
+          ending.error,
+          ending.recovery ? JSON.stringify(ending.recovery) : null,
+          now(),
+          turnId,
+        )
       const turn = this.database.prepare('SELECT session_epoch FROM orchestrator_turns WHERE id = ?').get(turnId) as Row | undefined
       if (ended.changes > 0 && Number(turn?.session_epoch) === this.orchestrator().sessionEpoch) {
         if (ending.status === 'completed' && ending.nativeSessionId) {

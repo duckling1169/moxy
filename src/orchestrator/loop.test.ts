@@ -81,6 +81,22 @@ it.each(['stop', 'close'] as const)('does not launch an orchestrator turn after 
 })
 
 describe('ConversationStore', () => {
+  it('serializes a completed progress ping with its summary after reopening', async () => {
+    const { conversation, reopen } = await setup()
+    conversation.receive(userMessage('Start', 'start'))
+    const begun = conversation.beginTurn()
+    if (!begun) throw new Error('Missing turn')
+    conversation.endTurn(begun.turn.id, {
+      status: 'completed',
+      output: '[[collapse: Started]]\nWorker is running.',
+      error: null,
+      nativeSessionId: null,
+    })
+    expect(reopen().conversationPage().entries.at(-1)).toMatchObject({
+      role: 'orchestrator',
+      turn: { summary: 'Started', collapsed: true, output: 'Worker is running.' },
+    })
+  })
   it('drops a second item from the same source', async () => {
     const { conversation } = await setup()
     expect(conversation.receive(userMessage('hi', 'a'))).toBe(true)

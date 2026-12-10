@@ -220,8 +220,13 @@ const UPGRADE_V5_TO_V6: readonly string[] = [
   SEED_LEARN_AREAS,
 ]
 
+const UPGRADE_V6_TO_V7 = [
+  'ALTER TABLE orchestrator_turns ADD COLUMN summary TEXT',
+  'ALTER TABLE orchestrator_turns ADD COLUMN collapsed INTEGER NOT NULL DEFAULT 0',
+]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 6,
+  version: 7,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -239,11 +244,13 @@ export const MOXY_SCHEMA: Schema = {
     `INSERT INTO memory (id, updated_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
     CREATE_PROJECT_NOTES,
     ...UPGRADE_V5_TO_V6,
+    ...UPGRADE_V6_TO_V7,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
     4: UPGRADE_V3_TO_V4,
     5: UPGRADE_V4_TO_V5,
     6: UPGRADE_V5_TO_V6,
+    7: UPGRADE_V6_TO_V7,
   },
 }
