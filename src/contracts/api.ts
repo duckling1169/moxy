@@ -91,6 +91,7 @@ export type WorktreeDiff = { files: FileChange[]; patch: string; truncated: bool
 export type Recovery = { engine: Engine; resetsAt: string | null; suggested: ModelChoice | null; reason: string }
 
 export type OrchestratorTurn = TurnFields & {
+  attachments?: MessageAttachment[]
   id: number
   engine: Engine
   retried: boolean

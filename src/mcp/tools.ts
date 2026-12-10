@@ -13,6 +13,7 @@ import type { Memory } from '../memory/memory.js'
 import type { ProjectNotes } from '../memory/notes.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
+import type { Orchestrator } from '../orchestrator/service.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import { registerMemoryTools } from './memory-tools.js'
@@ -20,6 +21,7 @@ import { asToolResult, clipped } from './tool-result.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
 
 export type OrchestratorToolsDeps = {
+  orchestrator: Orchestrator
   workers: Workers
   tasks: Tasks
   models: Pick<ModelCatalog, 'get'>
@@ -39,10 +41,16 @@ function acknowledge(task: Task, changed: string[]) {
 }
 
 export function createOrchestratorMcpServer(
-  { workers, tasks, models, limits, followUps, memory, notes, history }: OrchestratorToolsDeps,
+  { orchestrator, workers, tasks, models, limits, followUps, memory, notes, history }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
+
+  server.registerTool(
+    'image_attach',
+    { description: 'Attach a local PNG, JPEG, WebP or GIF to this reply.', inputSchema: { path: z.string(), name: z.string().optional() } },
+    ({ path, name }) => asToolResult(() => orchestrator.attachImage(path, name)),
+  )
 
   registerMemoryTools(server, { memory, notes, history }, asToolResult)
   registerWorkerReadTools(server, workers, asToolResult)

@@ -217,7 +217,7 @@ describe('Database', () => {
     const upgraded = Database.open(v3Path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
     expect(existsSync(`${v3Path}.v3.bak`)).toBe(true)
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(7)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(MOXY_SCHEMA.version)
     expect(upgraded.prepare('SELECT id, status FROM tasks ORDER BY id').all()).toEqual([
       { id: 't1', status: 'in_progress' },
       { id: 't2', status: 'completed' },
@@ -288,7 +288,7 @@ describe('Database', () => {
     const upgraded = Database.open(v5Path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
     expect(existsSync(`${v5Path}.v5.bak`)).toBe(true)
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(7)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(MOXY_SCHEMA.version)
     expect(upgraded.prepare('SELECT id, title, status FROM tasks').all()).toEqual([{ id: 't1', title: 'Keep task', status: 'in_progress' }])
     expect(upgraded.prepare('SELECT worker_id, number, sender, status FROM worker_turns').all()).toEqual([
       { worker_id: 'w1', number: 1, sender: 'user', status: 'completed' },

@@ -55,6 +55,7 @@ Do not explore the file system to answer a greeting or a question about yourself
 - Project notes hold what lasts about each repository: what it is, decisions with their reason and source task, and open threads. Read a repository's notes with notes_read before you plan or start work in it, and put the decisions that apply in the worker's brief. When the user makes a lasting decision, or you complete a task, record it with notes_update. Keep notes short; do not copy code, file contents or task status into them.
 - history_search finds earlier messages by words and dates, and history_read shows the messages around one. Use them when notes and task records do not explain an earlier decision.
 - Use follow_up_create for anything that must happen later, such as checking a task when limits reset.
+- Use image_attach with an absolute file path to include generated images, screenshots or mockups in your reply.
 - Do not start subagents or background jobs: they stop when your turn ends and nobody sees them.`
 }
 

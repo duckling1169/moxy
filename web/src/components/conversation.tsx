@@ -225,12 +225,14 @@ function MoxyTurn({
         {turn.recovery && <TurnRecovery recovery={turn.recovery} offline={offline} onRetry={onRetry} />}
       </div>
     )
-  if (!turn.output) return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
+  if (!turn.output && !turn.attachments?.length)
+    return turn.status === 'cancelled' && turn.error === 'Stopped by the user' ? <Stopped /> : null
   const body = (
     <>
-      <Markdown text={turn.output} onError={onError} />
+      {turn.output && <Markdown text={turn.output} onError={onError} />}
+      {Boolean(turn.attachments?.length) && <MessageAttachments files={turn.attachments ?? []} />}
       {turn.status === 'cancelled' && turn.error === 'Stopped by the user' && <Stopped />}
-      <Byline turn={turn} text={turn.output} onError={onError} />
+      <Byline turn={turn} text={turn.output ?? ''} onError={onError} />
     </>
   )
   return (

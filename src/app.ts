@@ -41,6 +41,7 @@ import { Tasks } from './tasks/service.js'
 import { TaskStore } from './tasks/store.js'
 import { DEFAULT_WEB_PORT, startWebServer } from './web/server.js'
 import { DEFAULT_STATIC_DIR } from './web/static.js'
+import { Uploads } from './web/uploads.js'
 import { Workers } from './workers/service.js'
 import { WorkerStore } from './workers/store.js'
 
@@ -86,7 +87,8 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     settings.on('change', value => limits.startTimer(value.limitsRefreshMinutes * 60_000))
 
     const conversation = new ConversationStore(database)
-    const orchestrator = new Orchestrator(conversation)
+    const uploads = new Uploads(paths.uploads)
+    const orchestrator = new Orchestrator(conversation, (input, attach) => uploads.importImage(input, attach))
     let loop: OrchestratorLoop | null = null
     const memory = new Memory(database)
     const history = new ConversationHistory(database)
@@ -186,7 +188,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { workers, tasks, limits, models, followUps, memory, notes, history },
+      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -232,7 +234,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       port: options.webPort ?? DEFAULT_WEB_PORT,
       host: hostname(),
       staticDir: options.staticDir ?? DEFAULT_STATIC_DIR,
-      uploadsDir: paths.uploads,
+      uploads,
       limits,
       models,
       settings,
