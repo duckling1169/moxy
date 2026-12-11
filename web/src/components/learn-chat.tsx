@@ -75,7 +75,6 @@ export function TopicChat({
         <ObjectivesAndNextUp key={activeTopic.id} objectives={leafObjectives} nextUp={nextUp} onSelectTopic={onSelectTopic} />
       )}
       <Conversation
-        foldReplies={false}
         entries={entries}
         offline={offline}
         onError={onError}

@@ -1,22 +1,26 @@
 import { nextFence } from './progress.js'
 
-function findBlock(lines: string[]) {
+const SUGGEST_LINE = /^\[\[suggest:[^\]\r\n]*\]\]$/
+
+function markers(lines: string[]) {
   let fence = ''
-  let start = -1
-  let end = -1
+  const found: { index: number; line: string }[] = []
   for (const [index, line] of lines.entries()) {
     const marker = line.match(/^\s*(`{3,}|~{3,})/)
-    if (marker) {
-      fence = nextFence(fence, marker[1] ?? '')
-      continue
-    }
-    if (fence) continue
-    if (line !== '[[details]]' && line !== '[[/details]]') continue
-    if (line === '[[details]]' && start === -1) start = index
-    else if (line === '[[/details]]' && start >= 0 && end === -1) end = index
-    else return null
+    if (marker) fence = nextFence(fence, marker[1] ?? '')
+    else if (!fence && (line === '[[details]]' || line === '[[/details]]' || SUGGEST_LINE.test(line))) found.push({ index, line })
   }
-  return start < 0 || end < start ? null : { start, end }
+  return found
+}
+
+function findBlock(lines: string[]) {
+  const found = markers(lines)
+  const tags = found.filter(item => !SUGGEST_LINE.test(item.line))
+  const [open, close] = tags
+  if (open?.line !== '[[details]]' || tags.length > 2) return null
+  if (close) return close.line === '[[/details]]' ? { start: open.index, end: close.index } : null
+  const suggest = found.find(item => item.index > open.index)
+  return { start: open.index, end: suggest?.index ?? lines.length }
 }
 
 export function splitDetails(output: string) {

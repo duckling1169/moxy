@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { parseCollapse } from './collapse.js'
 import { parseSuggest } from './suggest.js'
 
 it('extracts a suggestion and strips its line', () => {
@@ -25,8 +24,6 @@ it('keeps fenced examples', () => {
   expect(parseSuggest(output)).toEqual({ output, suggestion: null })
 })
 
-it('works together with a collapse marker', () => {
-  const parsed = parseSuggest('[[collapse: Started]]\nWorker is running.\n[[suggest: check on it]]')
-  expect(parsed.suggestion).toBe('check on it')
-  expect(parseCollapse(parsed.output)).toEqual({ summary: 'Started', output: 'Worker is running.' })
+it('leaves a silent reply for the renderer to hide', () => {
+  expect(parseSuggest('[[silent]]\n[[suggest: check on it]]')).toEqual({ output: '[[silent]]', suggestion: 'check on it' })
 })

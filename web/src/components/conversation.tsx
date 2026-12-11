@@ -1,11 +1,10 @@
 import { cleanProgress } from '@contracts/progress'
+import { isSilent, mayBecomeSilent } from '@contracts/silent'
 import { CircleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
 import { MessageAttachments } from '@/components/attachments'
-import { groupReplies } from '@/lib/reply-groups'
-import { EarlierUpdates } from '@/components/foldable-reply'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
@@ -40,7 +39,6 @@ export function Conversation({
   children,
   emptyMessage = 'Hi! What would you like to do?',
   paging,
-  foldReplies = true,
 }: {
   entries: Message[]
   offline: boolean
@@ -49,7 +47,6 @@ export function Conversation({
   children?: ReactNode
   emptyMessage?: string | null
   paging?: ConversationPaging
-  foldReplies?: boolean
 }) {
   const { stream, onScroll } = useConversationScroll(entries, paging, offline)
   const turns = new Map(entries.flatMap(entry => (entry.role === 'orchestrator' ? [[entry.turn.id, entry.turn] as const] : [])))
@@ -61,20 +58,14 @@ export function Conversation({
   const act = reportingTo(onError)
   const sendNow = transport.sendNow
 
-  const visible = entries.filter(
+  const rows = entries.filter(
     entry =>
       entry.role === 'user' ||
-      !(entry.turn.retried || (entry.turn.status === 'failed' && !entry.turn.output && lastUserOfTurn.has(entry.turn.id))),
-  )
-  const rows = foldReplies ? groupReplies(visible) : visible
-  const renderTurn = (turn: OrchestratorTurn) => (
-    <MoxyTurn
-      key={turn.id}
-      turn={turn}
-      offline={offline}
-      onError={onError}
-      onRetry={settings => void act(() => transport.retry(turn.id, settings))}
-    />
+      !(
+        entry.turn.retried ||
+        (entry.turn.status === 'failed' && !entry.turn.output && lastUserOfTurn.has(entry.turn.id)) ||
+        (isSilent(entry.turn.output) && !lastUserOfTurn.has(entry.turn.id))
+      ),
   )
 
   return (
@@ -100,13 +91,16 @@ export function Conversation({
           </div>
         )}
         {rows.map(entry => {
-          if (entry.role === 'updates')
+          if (entry.role === 'orchestrator')
             return (
-              <EarlierUpdates key={`updates-${entry.turns.at(-1)?.id}`} turns={entry.turns}>
-                {entry.turns.map(renderTurn)}
-              </EarlierUpdates>
+              <MoxyTurn
+                key={entry.turn.id}
+                turn={entry.turn}
+                offline={offline}
+                onError={onError}
+                onRetry={settings => void act(() => transport.retry(entry.turn.id, settings))}
+              />
             )
-          if (entry.role === 'orchestrator') return renderTurn(entry.turn)
           const turn = entry.orchestratorTurnId === null ? null : turns.get(entry.orchestratorTurnId)
           const failed =
             turn?.status === 'failed' && !turn.output && !turn.retried && lastUserOfTurn.get(turn.id) === entry.inboxId ? turn : null
@@ -220,9 +214,15 @@ function MoxyTurn({
   if (turn.status === 'in_progress')
     return (
       <div className={MOXY_MESSAGE}>
-        {turn.output && <Markdown text={cleanProgress(turn.output)} onError={onError} />}
+        {turn.output && !mayBecomeSilent(turn.output) && <Markdown text={cleanProgress(turn.output)} onError={onError} />}
         <Working turn={turn} />
       </div>
+    )
+  if (isSilent(turn.output) && turn.status === 'completed')
+    return (
+      <Text as="div" size="xs" tone="faint" data-testid="moxy-message">
+        (no reply)
+      </Text>
     )
   if (turn.status === 'failed')
     return (

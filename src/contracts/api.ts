@@ -113,8 +113,6 @@ export type OrchestratorTurn = TurnFields & {
   engine: Engine
   retried: boolean
   recovery: Recovery | null
-  summary?: string | null
-  collapsed?: boolean
   suggestion?: string | null
 }
 

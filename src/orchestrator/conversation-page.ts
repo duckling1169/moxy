@@ -90,8 +90,6 @@ export function toOrchestratorTurn(row: Row): OrchestratorTurn {
     id: Number(row.id),
     engine: String(row.engine) as Engine,
     retried: row.retried_at !== null,
-    summary: typeof row.summary === 'string' ? row.summary : null,
-    collapsed: row.collapsed === 1,
     suggestion: typeof row.suggestion === 'string' ? row.suggestion : null,
     recovery: row.recovery === null || row.recovery === undefined ? null : (JSON.parse(String(row.recovery)) as Recovery),
   }
