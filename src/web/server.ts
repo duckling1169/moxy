@@ -39,7 +39,7 @@ type ChangeFeed = {
 export type WebServerOptions = {
   orchestrator: Orchestrator
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
-  tasks: Pick<Tasks, 'list' | 'listOpen' | 'countCompleted' | 'listCompletedPage' | 'get'>
+  tasks: Pick<Tasks, 'list' | 'listOpen' | 'count' | 'listPage' | 'get'>
   workers: Pick<
     Workers,
     'list' | 'listForTasks' | 'countStandalone' | 'listStandalonePage' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'
@@ -239,7 +239,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       case 'GET /api/tasks': {
         const { limit, before, searchParams } = parsePageParams(req)
         const status = searchParams.get('status')
-        if (status === 'completed') return tasks.listCompletedPage({ limit, before })
+        if (status === 'completed' || status === 'dropped') return tasks.listPage(status, { limit, before })
         if (status === null) return tasks.list()
         throw new HttpError(400, `unsupported task status filter: ${status}`)
       }

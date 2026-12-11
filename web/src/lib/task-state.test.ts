@@ -50,7 +50,9 @@ const task = (patch: Partial<Task> = {}): Task => ({
   status: 'in_progress',
   revision: null,
   howToTry: null,
-  supersededBy: null,
+  statusReason: null,
+  replacedBy: null,
+  waitingOn: null,
   createdAt: at(0),
   updatedAt: at(0),
   ...patch,
@@ -73,12 +75,12 @@ describe('taskBadges', () => {
   it('derives badges from the newest worker', () => {
     const failed = [worker('a', { endedAt: at(1) }), worker('b', { status: 'failed', endedAt: at(5) })]
     expect(taskBadges(task(), failed)).toEqual(['failed'])
-    expect(taskBadges(task({ needsYou: true }), failed)).toEqual(['needsYou', 'failed'])
+    expect(taskBadges(task({ waitingOn: 'Your OK' }), failed)).toEqual(['needsYou', 'failed'])
     expect(taskBadges(task(), [worker('c', { status: 'failed', limited: true, endedAt: at(5) })])).toEqual(['paused'])
     expect(taskBadges(task(), [worker('d', { status: 'in_progress' })])).toEqual(['working'])
   })
 
   it('shows no badges unless the task is active', () => {
-    expect(taskBadges(task({ status: 'dropped', needsYou: true }), [worker('a', { status: 'failed' })])).toEqual([])
+    expect(taskBadges(task({ status: 'dropped', waitingOn: 'Your OK' }), [worker('a', { status: 'failed' })])).toEqual([])
   })
 })

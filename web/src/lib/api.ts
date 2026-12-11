@@ -1,4 +1,5 @@
 import type {
+  ClosedTaskStatus,
   ConversationPage,
   EngineLimits,
   EngineModels,
@@ -66,8 +67,8 @@ export const api = {
   state: (signal?: AbortSignal) => request<Snapshot>('/api/state', { signal }),
   conversation: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
     request<ConversationPage>(pageUrl('/api/conversation', { limit: options.limit, before: options.before }), { signal }),
-  completedTasks: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
-    request<TaskPage>(pageUrl('/api/tasks', { status: 'completed', limit: options.limit, before: options.before }), { signal }),
+  closedTasks: (status: ClosedTaskStatus, options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
+    request<TaskPage>(pageUrl('/api/tasks', { status, limit: options.limit, before: options.before }), { signal }),
   standaloneWorkers: (options: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
     request<WorkerPage>(pageUrl('/api/workers', { standalone: 'true', limit: options.limit, before: options.before }), { signal }),
   pushInfo: (endpoint?: string) => request<PushStatus>(`/api/push${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),

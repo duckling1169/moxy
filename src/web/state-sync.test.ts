@@ -15,6 +15,8 @@ describe('web paging and SSE deltas', () => {
     }
 
     const openTask = await moxy.tasks.create({ title: 'Open task' })
+    const droppedTask = await moxy.tasks.create({ title: 'Dropped task' })
+    await moxy.tasks.update(droppedTask.id, { status: 'dropped', reason: 'Abandoned' })
     const completedIds: string[] = []
     for (let i = 1; i <= 5; i++) {
       const task = await moxy.tasks.create({ title: `Completed task ${i}` })
@@ -35,6 +37,9 @@ describe('web paging and SSE deltas', () => {
     expect(state.conversationCursor).not.toBeNull()
     expect(state.tasks.map(t => t.id)).toEqual([openTask.id])
     expect(state.completedTaskCount).toBe(5)
+    expect(state.droppedTaskCount).toBe(1)
+    expect(state.tasks.map(t => t.status)).not.toContain('dropped')
+    expect(await json<TaskPage>(call(moxy, '/api/tasks?status=dropped'))).toMatchObject({ tasks: [{ id: droppedTask.id }], cursor: null })
     expect(state.standaloneWorkerCount).toBe(INITIAL_STANDALONE_WORKER_LIMIT + 4)
     expect(state.workers.some(w => w.id === openWorker.id)).toBe(true)
     expect(state.workers.filter(w => w.taskId === null)).toHaveLength(INITIAL_STANDALONE_WORKER_LIMIT)

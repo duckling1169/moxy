@@ -110,6 +110,7 @@ export function applyStateDelta(snapshot: Snapshot, delta: StateDelta): DeltaRes
       conversation,
       tasks,
       completedTaskCount: delta.completedTaskCount ?? snapshot.completedTaskCount,
+      droppedTaskCount: delta.droppedTaskCount ?? snapshot.droppedTaskCount,
       workers,
       standaloneWorkerCount: delta.standaloneWorkerCount ?? snapshot.standaloneWorkerCount,
       learnTopics,

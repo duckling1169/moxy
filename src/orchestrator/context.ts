@@ -36,14 +36,20 @@ function preferencesContext(preferences: readonly Preference[]): string {
   return lines.join('\n') || '(none saved)'
 }
 
+function taskNotes(task: Task): string {
+  const reason = task.status === 'on_hold' && task.statusReason ? ` · on hold: ${clipEnd(task.statusReason, 160)}` : ''
+  const waiting = task.waitingOn ? ` · waiting on: ${clipEnd(task.waitingOn, 160)}` : ''
+  return reason + waiting
+}
+
 function taskContext(tasks: readonly Task[]): string {
-  const open = tasks.filter(task => task.status !== 'completed')
+  const open = tasks.filter(task => task.status === 'in_progress' || task.status === 'on_hold')
   if (!open.length) return '(no open tasks)'
   const lines = open
     .slice(0, 30)
     .map(
       task =>
-        `Task ${task.id} (${task.status}) · ${task.repoRoot?.split(/[\\/]/).findLast(Boolean) ?? '(no repo)'} · ${clipEnd(task.title, 160)}`,
+        `Task ${task.id} (${task.status}) · ${task.repoRoot?.split(/[\\/]/).findLast(Boolean) ?? '(no repo)'} · ${clipEnd(task.title, 160)}${taskNotes(task)}`,
     )
   const omitted = open.length - lines.length
   const notice = omitted ? `\n[${omitted} open tasks omitted. Use task_list for the full list.]` : ''

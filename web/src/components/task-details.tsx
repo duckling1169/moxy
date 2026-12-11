@@ -4,6 +4,7 @@ import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { TimelineRow, WorkerCard } from '@/components/task-timeline'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Clamped } from '@/components/ui/clamped'
 import { Disclosure } from '@/components/ui/disclosure'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -39,7 +40,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
         )}
       </DetailsHead>
       <div className={DETAILS_BODY}>
-        <StatusLine task={task} badges={taskBadges(task, workers, merges)} />
+        <StatusLine task={task} badges={taskBadges(task, workers, merges)} onOpenTask={id => props.onNavigate({ kind: 'task', id })} />
         {current && <WorkerCard entry={current} onOpen={() => open(current.worker)} />}
         {task.howToTry && <Delivery task={task} />}
         <Testing text={task.testing} />
@@ -64,8 +65,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
   )
 }
 
-function StatusLine({ task, badges }: { task: Task; badges: TaskBadge[] }) {
-  const waitingOn = badges.includes('needsYou') ? task.waitingOn?.trim() : ''
+function StatusLine({ task, badges, onOpenTask }: { task: Task; badges: TaskBadge[]; onOpenTask: (id: string) => void }) {
   return (
     <div className={stack} aria-label="Task state" role="group">
       <div className={cn(meta, 'gap-1.5')}>
@@ -78,9 +78,19 @@ function StatusLine({ task, badges }: { task: Task; badges: TaskBadge[] }) {
           </Badge>
         ))}
       </div>
-      {waitingOn && (
-        <Text as="div" size="xs" tone="muted" className="truncate" title={waitingOn}>
-          Waiting on: {waitingOn}
+      {task.statusReason && (
+        <Text as="div" size="xs" tone="muted">
+          {task.statusReason}
+        </Text>
+      )}
+      {task.replacedBy && (
+        <Button variant="link" size="sm" className="self-start" onClick={() => onOpenTask(task.replacedBy ?? '')}>
+          Replaced by task {task.replacedBy}
+        </Button>
+      )}
+      {task.waitingOn && (
+        <Text as="div" size="xs" tone="muted" className="truncate" title={task.waitingOn}>
+          Waiting on: {task.waitingOn}
         </Text>
       )}
     </div>
@@ -92,16 +102,11 @@ function Delivery({ task }: { task: Task }) {
     <div className={cn(stack, '-mx-2.5 rounded-md bg-background p-2.5 inset-ring inset-ring-border')}>
       <SectionTitle as="h3">How to try it</SectionTitle>
       <Markdown text={task.howToTry ?? ''} />
-      {(task.revision || task.supersededBy) && (
+      {task.revision && (
         <div className={meta}>
-          {task.revision && (
-            <Text size="xs" tone="muted" mono>
-              {task.revision.slice(0, 7)}
-            </Text>
-          )}
-          {task.supersededBy && (
-            <span title={`A later task changed the same repository at ${task.supersededBy}`}>Includes later changes</span>
-          )}
+          <Text size="xs" tone="muted" mono>
+            {task.revision.slice(0, 7)}
+          </Text>
         </div>
       )}
     </div>

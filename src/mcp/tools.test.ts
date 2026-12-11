@@ -259,3 +259,26 @@ it('lists, saves and deletes user skills over built-in ones, and refuses to dele
   expect((await client.callTool({ name: 'skill_delete', arguments: { name: 'audit' } })).isError).not.toBe(true)
   expect((await list()).map(item => item.source)).toEqual(['built-in', 'built-in'])
 })
+
+it('accepts the task states, reason, replacement and waiting_on through task_update', async () => {
+  const { call, client } = await setup()
+  const tool = (await client.listTools()).tools.find(entry => entry.name === 'task_update')
+  const properties = tool?.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>
+  expect(properties.status?.enum).toEqual(['in_progress', 'on_hold', 'completed', 'dropped'])
+  expect(properties.reason?.description).toBe('Why the task is on hold or dropped. Required for on_hold and dropped.')
+  expect(properties.replaced_by?.description).toBe('The task that replaces this one. Only with status="dropped".')
+  expect(properties.waiting_on).toBeDefined()
+
+  const first = await call('task_create', { title: 'First' })
+  const second = await call('task_create', { title: 'Second' })
+  const waiting = await call('task_update', { task_id: first.id, waiting_on: 'Your OK' })
+  expect(waiting.changed).toEqual(['waitingOn'])
+  const missing = await client.callTool({ name: 'task_update', arguments: { task_id: first.id, status: 'on_hold' } })
+  expect(missing.isError).toBe(true)
+  expect(JSON.stringify(missing.content)).toContain('on_hold needs a reason')
+  const held = await call('task_update', { task_id: first.id, status: 'on_hold', reason: 'Parked' })
+  expect(held.changed).toEqual(['status', 'statusReason'])
+  await call('task_update', { task_id: first.id, status: 'dropped', reason: 'Replaced', replaced_by: second.id })
+  const listed = (await call('task_list')).find(task => task.id === first.id)
+  expect(listed).toMatchObject({ status: 'dropped', statusReason: 'Replaced', replacedBy: second.id, waitingOn: null })
+})

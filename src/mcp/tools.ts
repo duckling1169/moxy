@@ -42,6 +42,8 @@ export type OrchestratorToolsDeps = {
 }
 
 const workerId = z.string().describe('A worker id from worker_start or worker_list')
+const TASK_FIELD_NAMES: Record<string, string> = { feedback: 'notes', reason: 'statusReason' }
+
 const taskId = z.string().describe('A task id from task_create or task_list')
 const readOnly = { annotations: { readOnlyHint: true } }
 
@@ -147,30 +149,40 @@ export function createOrchestratorMcpServer(
     'task_update',
     {
       title: 'Update a task',
-      description:
-        'Update task fields (title, plan, notes, testing) or transition status. Set status="completed" with how_to_try (and revision for repo tasks) to deliver and notify the user; set status="in_progress" with feedback to reopen.',
+      description: `Update task fields (title, plan, notes, testing) or transition status. Set status="completed" with how_to_try (and revision for repo tasks) to deliver and notify the user. Use on_hold when the user parks a task, dropped when it's abandoned or replaced, and in_progress with feedback to reopen.`,
       inputSchema: {
         task_id: taskId,
         title: z.string().optional(),
         plan: z.string().optional(),
         notes: z.string().optional(),
         testing: z.string().optional(),
-        status: z.enum(['in_progress', 'completed']).optional(),
+        status: z.enum(['in_progress', 'on_hold', 'completed', 'dropped']).optional(),
+        reason: z.string().optional().describe('Why the task is on hold or dropped. Required for on_hold and dropped.'),
+        replaced_by: z.string().optional().describe('The task that replaces this one. Only with status="dropped".'),
+        waiting_on: z
+          .string()
+          .optional()
+          .describe(
+            'One line on what you need from the user for this task. Set it when you ask them something about it; set "" once they answer.',
+          ),
         revision: z.string().optional().describe('The merged commit the user tries when completing a repo task'),
         how_to_try: z.string().optional().describe("What to open or run when completing, following the repo's usual testing workflow"),
         feedback: z.string().optional().describe("The user's feedback, appended to notes when reopening"),
       },
     },
-    ({ task_id, how_to_try, ...rest }) =>
+    ({ task_id, how_to_try, replaced_by, waiting_on, ...rest }) =>
       asToolResult(async () => {
         const updated = await tasks.update(task_id, {
           ...rest,
           ...(how_to_try !== undefined ? { howToTry: how_to_try } : {}),
+          ...(replaced_by !== undefined ? { replacedBy: replaced_by } : {}),
+          ...(waiting_on !== undefined ? { waitingOn: waiting_on } : {}),
         })
         const changed = [
-          ...Object.keys(rest).map(key => (key === 'feedback' ? 'notes' : key)),
+          ...Object.keys(rest).map(key => TASK_FIELD_NAMES[key] ?? key),
           ...(how_to_try !== undefined ? ['howToTry'] : []),
-          ...(rest.status === 'completed' ? ['supersededBy'] : []),
+          ...(replaced_by !== undefined ? ['replacedBy'] : []),
+          ...(waiting_on !== undefined ? ['waitingOn'] : []),
         ]
         return acknowledge(updated, [...new Set(changed)])
       }),
@@ -200,9 +212,16 @@ export function createOrchestratorMcpServer(
 
   server.registerTool('task_list', { title: 'List tasks', description: 'Every task, most recently changed first.', ...readOnly }, () =>
     asToolResult(() =>
-      tasks
-        .list()
-        .map(({ id, title, status, repoRoot, revision, supersededBy }) => ({ id, title, status, repoRoot, revision, supersededBy })),
+      tasks.list().map(({ id, title, status, repoRoot, revision, statusReason, replacedBy, waitingOn }) => ({
+        id,
+        title,
+        status,
+        repoRoot,
+        revision,
+        statusReason,
+        replacedBy,
+        waitingOn,
+      })),
     ),
   )
 

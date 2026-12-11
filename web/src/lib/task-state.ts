@@ -36,7 +36,7 @@ export function taskBadges(task: Task, workers: readonly Worker[], merges: reado
   const current = currentWorker(timeline(workers, merges))?.worker
   const badges: TaskBadge[] = []
   if (current?.status === 'in_progress') badges.push('working')
-  if (task.needsYou) badges.push('needsYou')
+  if (task.waitingOn) badges.push('needsYou')
   if (current && current.status !== 'in_progress' && current.limited) badges.push('paused')
   else if (current?.status === 'failed') badges.push('failed')
   return badges

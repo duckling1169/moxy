@@ -29,7 +29,7 @@ export function parsePageParams(req: IncomingMessage): { limit?: number; before?
 export type StateSyncDeps = {
   host: string
   orchestrator: Pick<Orchestrator, 'state' | 'conversation' | 'conversationPage'>
-  tasks: Pick<Tasks, 'list' | 'listOpen' | 'countCompleted'>
+  tasks: Pick<Tasks, 'list' | 'listOpen' | 'count'>
   workers: Pick<Workers, 'list' | 'listForTasks' | 'countStandalone' | 'listStandalonePage'>
   learn: Pick<LearnService, 'listTopics' | 'homeRunning'>
   limits: Pick<Limits, 'snapshot'>
@@ -46,6 +46,7 @@ type CapturedState = {
   limitsJson: string
   learnHomeRunning: boolean
   completedTaskCount: number
+  droppedTaskCount: number
   standaloneWorkerCount: number
   messages: Message[]
   tasks: Task[]
@@ -59,6 +60,7 @@ type TrackedMaps = {
   limitsJson: string
   learnHomeRunning: boolean
   completedTaskCount: number
+  droppedTaskCount: number
   standaloneWorkerCount: number
   messages: Map<string, string>
   tasks: Map<string, string>
@@ -99,6 +101,7 @@ function toTracked(state: CapturedState): TrackedMaps {
     limitsJson: state.limitsJson,
     learnHomeRunning: state.learnHomeRunning,
     completedTaskCount: state.completedTaskCount,
+    droppedTaskCount: state.droppedTaskCount,
     standaloneWorkerCount: state.standaloneWorkerCount,
     messages: indexItems(state.messages, messageKey),
     tasks: indexItems(state.tasks, task => task.id),
@@ -118,6 +121,7 @@ function buildDelta(
   if (prev.limitsJson !== next.limitsJson) delta.limits = next.limits
   if (prev.learnHomeRunning !== next.learnHomeRunning) delta.learnHomeRunning = next.learnHomeRunning
   if (prev.completedTaskCount !== next.completedTaskCount) delta.completedTaskCount = next.completedTaskCount
+  if (prev.droppedTaskCount !== next.droppedTaskCount) delta.droppedTaskCount = next.droppedTaskCount
   if (prev.standaloneWorkerCount !== next.standaloneWorkerCount) delta.standaloneWorkerCount = next.standaloneWorkerCount
 
   const messages = diffCollection(prev.messages, next.messages, messageKey)
@@ -144,6 +148,7 @@ function buildDelta(
       limitsJson: next.limitsJson,
       learnHomeRunning: next.learnHomeRunning,
       completedTaskCount: next.completedTaskCount,
+      droppedTaskCount: next.droppedTaskCount,
       standaloneWorkerCount: next.standaloneWorkerCount,
       messages: messages.next,
       tasks: tasks.next,
@@ -198,7 +203,8 @@ export class StateSync {
       conversation: conversation.entries,
       conversationCursor: conversation.cursor,
       tasks: openTasks,
-      completedTaskCount: this.deps.tasks.countCompleted(),
+      completedTaskCount: this.deps.tasks.count('completed'),
+      droppedTaskCount: this.deps.tasks.count('dropped'),
       workers: [...openWorkers, ...standalone].sort(compareWorkers),
       standaloneWorkerCount: this.deps.workers.countStandalone(),
       learnTopics: this.deps.learn.listTopics(),
@@ -222,6 +228,7 @@ export class StateSync {
       limitsJson: JSON.stringify(limits),
       learnHomeRunning: this.deps.learn.homeRunning(),
       completedTaskCount: tasks.filter(task => task.status === 'completed').length,
+      droppedTaskCount: tasks.filter(task => task.status === 'dropped').length,
       standaloneWorkerCount: workers.filter(worker => worker.taskId === null).length,
       messages: this.deps.orchestrator.conversation(),
       tasks,

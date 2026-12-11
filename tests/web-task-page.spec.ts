@@ -91,12 +91,15 @@ test('long Testing text is capped with Show more, and short Testing has no toggl
   await expect(short.getByRole('button', { name: /Show (more|less)/ })).toHaveCount(0)
 })
 
-test('Needs you shows what it waits on, only when there is text', async ({ page }) => {
+test('Needs you shows what it waits on, and only on tasks that have it', async ({ page }) => {
   const review = await open(page, 'sample-review')
   await expect(review.getByLabel('Task state')).toContainText('Waiting on: Your OK on the new onboarding copy')
   const failed = await open(page, 'sample-failed')
   await expect(failed.getByLabel('Task state')).toContainText('Needs you')
-  await expect(failed.getByText('Waiting on:')).toHaveCount(0)
+  await expect(failed.getByLabel('Task state')).toContainText('Waiting on: Which date format to show')
+  const paused = await open(page, 'sample-paused')
+  await expect(paused.getByLabel('Task state')).not.toContainText('Needs you')
+  await expect(paused.getByText('Waiting on:')).toHaveCount(0)
 })
 
 test('task page shows derived badges for each state', async ({ page }) => {

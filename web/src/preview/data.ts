@@ -40,6 +40,7 @@ export const initialSnapshot: Snapshot = {
   conversationCursor: null,
   tasks: sampleTasks,
   completedTaskCount: 0,
+  droppedTaskCount: 0,
   workers: sampleWorkers,
   standaloneWorkerCount: 0,
   learnTopics: initialLearnTopics,

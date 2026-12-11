@@ -8,6 +8,8 @@ export type StopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refu
 
 export type TaskStatus = 'in_progress' | 'on_hold' | 'completed' | 'dropped'
 
+export type ClosedTaskStatus = 'completed' | 'dropped'
+
 export type Task = {
   id: string
   title: string
@@ -16,11 +18,11 @@ export type Task = {
   notes: string
   testing: string
   status: TaskStatus
-  needsYou?: boolean
-  waitingOn?: string
   revision: string | null
   howToTry: string | null
-  supersededBy: string | null
+  statusReason: string | null
+  replacedBy: string | null
+  waitingOn: string | null
   createdAt: string
   updatedAt: string
 }
@@ -170,6 +172,7 @@ export type Snapshot = {
   conversationCursor: string | null
   tasks: Task[]
   completedTaskCount: number
+  droppedTaskCount: number
   workers: Worker[]
   standaloneWorkerCount: number
   learnTopics: LearnTopic[]
@@ -187,6 +190,7 @@ export type StateDelta = {
   tasks?: Task[]
   removedTasks?: string[]
   completedTaskCount?: number
+  droppedTaskCount?: number
   workers?: Worker[]
   removedWorkers?: string[]
   standaloneWorkerCount?: number

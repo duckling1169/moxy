@@ -157,11 +157,11 @@ describe('Database', () => {
     expect(() => Database.open(path, NOTES)).toThrow('newer')
   })
 
-  it('creates the v15 schema and seeds the orchestrator and learn areas', async () => {
+  it('creates the v16 schema and seeds the orchestrator and learn areas', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
     const fresh = Database.open(path, MOXY_SCHEMA)
     onTestFinished(() => fresh.close())
-    expect(fresh.prepare('PRAGMA user_version').get()?.user_version).toBe(15)
+    expect(fresh.prepare('PRAGMA user_version').get()?.user_version).toBe(16)
     expect(fresh.prepare('SELECT id, engine FROM orchestrator').all()).toEqual([{ id: 1, engine: 'claude' }])
     expect(fresh.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
       LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
@@ -174,7 +174,7 @@ describe('Database', () => {
     const older = { ...NOTES, version: 14 }
     Database.open(path, older).close()
 
-    expect(() => Database.open(path, MOXY_SCHEMA)).toThrow('cannot upgrade database schema from version 14 to 15')
+    expect(() => Database.open(path, MOXY_SCHEMA)).toThrow('cannot upgrade database schema from version 14 to 16')
     expect(existsSync(`${path}.v14.bak`)).toBe(false)
     const reopened = Database.open(path, older)
     onTestFinished(() => reopened.close())
@@ -196,5 +196,43 @@ describe('Database', () => {
     expect(() => Database.open(path, { version: 1, statements: ['CREATE TABLE broken'], upgrades: {} })).toThrow()
     Database.open(path, NOTES).close()
     await unlink(path)
+  })
+})
+
+describe('task states upgrade', () => {
+  it('keeps the status of superseded tasks and drops the superseded_by value', async () => {
+    const path = join(await temporaryHome(), 'moxy.db')
+    const fresh = Database.open(path, MOXY_SCHEMA)
+    fresh.close()
+    const raw = new DatabaseSync(path)
+    raw.exec('PRAGMA foreign_keys = OFF')
+    raw.exec('DROP TABLE tasks')
+    raw.exec(`CREATE TABLE tasks (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, repo_root TEXT, plan TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+      testing TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed')),
+      revision TEXT, how_to_try TEXT, superseded_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    ) STRICT`)
+    const insert = raw.prepare(
+      `INSERT INTO tasks (id, title, status, superseded_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'then', 'then')`,
+    )
+    insert.run('open', 'Open', 'in_progress', null)
+    insert.run('old', 'Old', 'completed', 'abc123')
+    raw.exec('PRAGMA user_version = 15')
+    raw.close()
+
+    const upgraded = Database.open(path, MOXY_SCHEMA)
+    onTestFinished(() => upgraded.close())
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(16)
+    expect(upgraded.prepare('SELECT id, status, status_reason, replaced_by, waiting_on FROM tasks ORDER BY id').all()).toEqual([
+      { id: 'old', status: 'completed', status_reason: null, replaced_by: null, waiting_on: null },
+      { id: 'open', status: 'in_progress', status_reason: null, replaced_by: null, waiting_on: null },
+    ])
+    expect(existsSync(`${path}.v15.bak`)).toBe(true)
+
+    const fresher = join(await temporaryHome(), 'moxy.db')
+    const created = Database.open(fresher, MOXY_SCHEMA)
+    onTestFinished(() => created.close())
+    const shape = (database: Database) => database.prepare(`SELECT sql FROM sqlite_master WHERE name = 'tasks'`).get()?.sql
+    expect(String(shape(upgraded)).replace(/\s+/g, ' ')).toBe(String(shape(created)).replace(/\s+/g, ' '))
   })
 })

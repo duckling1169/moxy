@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import type { Snapshot, TaskStatus } from '@contracts/api'
+import type { ClosedTaskStatus, Snapshot, TaskStatus } from '@contracts/api'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SidebarSection } from '@/components/ui/sidebar-section'
@@ -14,30 +14,33 @@ import { rowLabel, selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
 const TASK_STATUSES: TaskStatus[] = ['in_progress', 'on_hold', 'completed', 'dropped']
+const CLOSED_STATUSES: ClosedTaskStatus[] = ['completed', 'dropped']
 const OPTIONAL_STATUSES: TaskStatus[] = ['on_hold', 'dropped']
 
-type CompletedPaging = { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }
+type ClosedPaging = { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }
 type StandalonePaging = { hasMore: boolean; loading: boolean; loadMore: () => void }
 
 export function TaskList({
   snapshot,
-  completedTasks,
+  closedTasks,
   standaloneWorkers: standalonePaging,
   offline,
   route,
   onNavigate,
 }: {
-  snapshot: Pick<Snapshot, 'tasks' | 'completedTaskCount' | 'workers' | 'standaloneWorkerCount'>
-  completedTasks: CompletedPaging
+  snapshot: Pick<Snapshot, 'tasks' | 'completedTaskCount' | 'droppedTaskCount' | 'workers' | 'standaloneWorkerCount'>
+  closedTasks: Record<ClosedTaskStatus, ClosedPaging>
   standaloneWorkers: StandalonePaging
   offline: boolean
   route: Route
   onNavigate: (route: Route) => void
 }) {
-  const { tasks, completedTaskCount: completedCount, workers, standaloneWorkerCount: standaloneCount } = snapshot
+  const { tasks, workers, standaloneWorkerCount: standaloneCount } = snapshot
+  const { completedTaskCount, droppedTaskCount } = snapshot
+  const closedCounts = { completed: completedTaskCount, dropped: droppedTaskCount }
   const navRef = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
-  const [completedSectionOpen, setCompletedSectionOpen] = useState(false)
+  const [openClosed, setOpenClosed] = useState<Record<ClosedTaskStatus, boolean>>({ completed: false, dropped: false })
 
   useEffect(() => {
     const element = navRef.current
@@ -49,17 +52,33 @@ export function TaskList({
     return () => observer.disconnect()
   }, [])
 
-  const onCompletedOpen = useCallback(() => setCompletedSectionOpen(true), [])
+  const openers = useMemo(
+    () => ({
+      completed: () => setOpenClosed(current => ({ ...current, completed: true })),
+      dropped: () => setOpenClosed(current => ({ ...current, dropped: true })),
+    }),
+    [],
+  )
 
   useEffect(() => {
-    if (visible && completedSectionOpen && !completedTasks.loaded && completedCount > 0 && !completedTasks.loading && !offline) {
-      completedTasks.load()
+    for (const status of CLOSED_STATUSES) {
+      const paging = closedTasks[status]
+      if (
+        visible &&
+        openClosed[status] &&
+        !paging.loaded &&
+        (status === 'completed' ? completedTaskCount : droppedTaskCount) > 0 &&
+        !paging.loading &&
+        !offline
+      )
+        paging.load()
     }
-  }, [visible, completedSectionOpen, completedTasks, completedCount, offline])
+  }, [visible, openClosed, closedTasks, completedTaskCount, droppedTaskCount, offline])
 
   const byTask = workersByTask(workers)
   const standaloneWorkers = workers.filter(worker => !worker.taskId)
-  const totalTasks = tasks.length + (completedTasks.loaded ? 0 : completedCount)
+  const totalTasks =
+    tasks.length + CLOSED_STATUSES.reduce((sum, status) => sum + (closedTasks[status].loaded ? 0 : closedCounts[status]), 0)
   const totalStandalone = Math.max(standaloneCount, standaloneWorkers.length)
 
   if (totalTasks === 0 && totalStandalone === 0) {
@@ -73,7 +92,9 @@ export function TaskList({
     <nav ref={navRef} className="flex-1 space-y-2.5 overflow-auto p-2 max-md:px-2.5" aria-label="Tasks">
       {TASK_STATUSES.map(status => {
         const statusTasks = tasks.filter(task => task.status === status)
-        const count = status === 'completed' ? Math.max(completedCount, statusTasks.length) : statusTasks.length
+        const closed = status === 'completed' || status === 'dropped' ? status : null
+        const paging = closed ? closedTasks[closed] : null
+        const count = closed ? Math.max(closedCounts[closed], statusTasks.length) : statusTasks.length
         if (count === 0 && OPTIONAL_STATUSES.includes(status)) return null
         return (
           <SidebarSection
@@ -82,9 +103,9 @@ export function TaskList({
             defaultOpen={status !== 'dropped'}
             label={TASK_STATUS_LABELS[status]}
             count={count}
-            onOpen={status === 'completed' ? onCompletedOpen : undefined}
+            onOpen={closed ? openers[closed] : undefined}
           >
-            {status === 'completed' && !completedTasks.loaded && completedTasks.loading && statusTasks.length === 0 && (
+            {paging && !paging.loaded && paging.loading && statusTasks.length === 0 && (
               <Text as="div" size="xs" tone="faint" className="px-2 py-1">
                 Loading…
               </Text>
@@ -103,15 +124,9 @@ export function TaskList({
                 />
               )
             })}
-            {status === 'completed' && completedTasks.loaded && completedTasks.hasMore && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full"
-                disabled={offline || completedTasks.loading}
-                onClick={completedTasks.load}
-              >
-                {completedTasks.loading ? 'Loading…' : 'Load more'}
+            {paging?.loaded && paging.hasMore && (
+              <Button variant="ghost" size="sm" className="w-full" disabled={offline || paging.loading} onClick={paging.load}>
+                {paging.loading ? 'Loading…' : 'Load more'}
               </Button>
             )}
           </SidebarSection>

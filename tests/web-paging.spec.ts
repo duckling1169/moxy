@@ -30,6 +30,7 @@ function mockSnapshot(conversation: Message[], conversationCursor: string | null
     conversationCursor,
     tasks: [],
     completedTaskCount: 0,
+    droppedTaskCount: 0,
     workers: [],
     standaloneWorkerCount: 0,
     learnTopics: [],

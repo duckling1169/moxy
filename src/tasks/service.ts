@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 
-import type { Merge, Task, TaskDetail, TaskPage, TaskStatus, Worker } from '../contracts/api.js'
+import type { ClosedTaskStatus, Merge, Task, TaskDetail, TaskPage, TaskStatus, Worker } from '../contracts/api.js'
 import { samePath } from '../repos/folders.js'
 import type { MergeRequest, Merger } from '../repos/merge.js'
 import type { Worktrees } from '../repos/worktrees.js'
 import { errorText } from '../shared/errors.js'
 import type { StartWorkerInput, Workers } from '../workers/service.js'
 import type { TaskMutation, TaskNotes, TaskStore } from './store.js'
+import { planStatus } from './transitions.js'
 
 export type NewTask = { title: string; folder?: string; plan?: string; testing?: string }
 
@@ -15,6 +16,9 @@ export type TaskUpdate = TaskNotes & {
   revision?: string
   howToTry?: string
   feedback?: string
+  reason?: string
+  replacedBy?: string
+  waitingOn?: string
 }
 
 export type TaskWorkerInput = Omit<StartWorkerInput, 'taskId' | 'folder'> & { folder?: string }
@@ -59,12 +63,13 @@ export class Tasks {
       ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
       ...(patch.testing !== undefined ? { testing: patch.testing } : {}),
     }
-    if (patch.status === 'completed') return this.complete(id, baseNotes, { revision: patch.revision, howToTry: patch.howToTry ?? '' })
+    const change = planStatus(this.store.mustGet(id), patch, replacement => this.store.get(replacement) !== null)
+    if (patch.status === 'completed')
+      return this.complete(id, { ...baseNotes, ...change }, { revision: patch.revision, howToTry: patch.howToTry ?? '' })
     if (patch.revision !== undefined || patch.howToTry !== undefined) {
       throw new Error('revision and howToTry can only be set when completing a task with status "completed"')
     }
-    const mutation: TaskMutation = { ...baseNotes }
-    if (patch.status !== undefined) mutation.status = patch.status
+    const mutation: TaskMutation = { ...baseNotes, ...change }
     if (patch.feedback !== undefined) {
       const note = patch.feedback.trim()
       if (!note) throw new Error('feedback is required')
@@ -85,19 +90,19 @@ export class Tasks {
     return this.store.listOpen()
   }
 
-  countCompleted(): number {
-    return this.store.countCompleted()
+  count(status: ClosedTaskStatus): number {
+    return this.store.count(status)
   }
 
-  listCompletedPage(options?: { limit?: number; before?: string }): TaskPage {
-    const { tasks, cursor } = this.store.listCompletedPage(options)
+  listPage(status: ClosedTaskStatus, options?: { limit?: number; before?: string }): TaskPage {
+    const { tasks, cursor } = this.store.listPage(status, options)
     const workers = this.options.workers.listForTasks(tasks.map(task => task.id))
     return { tasks, workers, cursor }
   }
 
   async startWorker(taskId: string, input: TaskWorkerInput): Promise<Worker> {
     const task = this.store.mustGet(taskId)
-    if (task.status === 'completed') throw new Error(`task ${taskId} is completed; reopen it first`)
+    if (task.status !== 'in_progress') throw new Error(`task ${taskId} is ${task.status}; reopen it first`)
     const folder = input.folder ?? task.repoRoot
     if (!folder) throw new Error(`task ${taskId} has no repo, so the worker needs a folder`)
     if (task.repoRoot) {
@@ -135,7 +140,6 @@ export class Tasks {
       return this.store.endMerge(id, { status: 'failed', revision: null, error: errorText(error) })
     }
     const merged = this.store.endMerge(id, { status: 'completed', revision: result.revision, error: null })
-    if (!result.replayed) this.store.supersedeCompleted(request.repoRoot, result.revision)
     if (result.verified) await this.options.merger.cleanup(request)
     return merged
   }
@@ -144,7 +148,7 @@ export class Tasks {
     return this.store.interruptRunningMerges('Moxy restarted during this merge; check the checkout for an unfinished merge')
   }
 
-  private async complete(taskId: string, notes: TaskNotes, delivery: { revision?: string; howToTry: string }): Promise<Task> {
+  private async complete(taskId: string, notes: TaskMutation, delivery: { revision?: string; howToTry: string }): Promise<Task> {
     const task = this.store.mustGet(taskId)
     const howToTry = delivery.howToTry.trim()
     if (!howToTry) throw new Error('say how the user can try it')
@@ -164,9 +168,8 @@ export class Tasks {
       status: 'completed',
       revision,
       howToTry,
-      clearSuperseded: true,
     })
-    if (current.status !== 'completed' || current.revision !== revision || current.howToTry !== howToTry || current.supersededBy !== null) {
+    if (current.status !== 'completed' || current.revision !== revision || current.howToTry !== howToTry) {
       this.options.onCompleted?.(delivered)
     }
     return delivered
