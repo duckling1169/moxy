@@ -55,7 +55,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
     .getByRole('button', { name: /Add keyboard reordering/ })
     .first()
     .click()
-  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await page.getByRole('button', { name: 'Stop worker', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('unavailable in Preview')
   await expect(page.getByRole('tab', { name: 'Turns (4)' })).toHaveAttribute('aria-selected', 'true')
   expect(requests).toEqual([])

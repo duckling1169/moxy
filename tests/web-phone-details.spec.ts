@@ -141,7 +141,18 @@ test('phone worker and task details show the task breadcrumb, 44px touch targets
   await expect(details.getByText('In progress', { exact: true })).toBeVisible()
   await expectMinHeight(details.getByRole('button', { name: 'Open task: Departures board pagination', exact: true }))
   await expect(details.getByText('Now: Run the pager tests')).toBeVisible()
-  await expectMinHeight(details.getByRole('button', { name: 'Stop', exact: true }))
+  const stop = details.getByRole('button', { name: 'Stop worker', exact: true })
+  await expectMinHeight(stop)
+  const composer = details.getByRole('textbox', { name: 'Message this worker' })
+  await composer.fill('Next step')
+  await expect(stop).toBeVisible()
+  await expect(details.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+  const stopped = page.waitForRequest(
+    request => request.method() === 'POST' && request.url().endsWith('/api/workers/claude-pagination/stop'),
+  )
+  await page.route('**/api/workers/claude-pagination/stop', route => route.fulfill({ json: {} }))
+  await stop.click()
+  await stopped
 
   await page.goto('/#/workers/codex-dark-mode')
   const heading = details.getByRole('heading', { level: 2 })
