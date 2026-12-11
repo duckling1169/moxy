@@ -172,6 +172,39 @@ describe('ClawAdapter', () => {
     await session.close()
   })
 
+  it('warns when a full history buffer may have cut off the start of this turn', async () => {
+    const { state, adapter } = await mockClawServer()
+    const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-full' }))
+    state.nextSend = () => {
+      const time = new Date().toISOString()
+      state.events.set(
+        'moxy-w-full',
+        Array.from({ length: 100 }, () => claudeEvent(time, assistantBlocks({ type: 'text', text: 'Working.' }))),
+      )
+      return { output: 'Done.', sessionId: 'native-1' }
+    }
+    expect((await session.prompt('Hello')).diagnostics).toMatchObject({
+      toolStepCount: 0,
+      warnings: [expect.stringContaining('last 100 events') as unknown],
+    })
+    await session.close()
+  })
+
+  it('does not warn about history while the buffer is not full', async () => {
+    const { state, adapter } = await mockClawServer()
+    const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-short' }))
+    state.nextSend = () => {
+      const time = new Date().toISOString()
+      state.events.set(
+        'moxy-w-short',
+        Array.from({ length: 99 }, () => claudeEvent(time, assistantBlocks({ type: 'text', text: 'Working.' }))),
+      )
+      return { output: 'Done.', sessionId: 'native-1' }
+    }
+    expect((await session.prompt('Hello')).diagnostics?.warnings).toEqual([])
+    await session.close()
+  })
+
   it('keeps tool steps of a failed turn and warns when history cannot be read', async () => {
     const { state, adapter } = await mockClawServer()
     const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-crash' }))

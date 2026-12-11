@@ -10,8 +10,8 @@ import { errorText } from '../../../shared/errors.js'
 import { writeFileAtomic } from '../../../shared/files.js'
 import type { Adapter, AdapterSession, InterruptOptions, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
 import { latestStep, toolStepOpen, toolSteps } from './activity.js'
-import { replyText } from './client.js'
-import type { ClawEngine, ClawSessions } from './client.js'
+import { HISTORY_LIMIT, replyText } from './client.js'
+import type { ClawEngine, ClawEvent, ClawSessions } from './client.js'
 
 export const ORCHESTRATOR_SESSION_PREFIX = 'moxy-orchestrator-'
 export const LEARN_SESSION_PREFIX = 'moxy-learn-'
@@ -122,7 +122,7 @@ class ClawAdapterSession implements AdapterSession {
       stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
       toolSteps: steps.slice(-50),
       toolStepCount: steps.length,
-      warnings: events ? [] : ['Tool steps could not be read from the Claude session history'],
+      warnings: historyWarnings(events, since),
     }
   }
 
@@ -187,6 +187,13 @@ class ClawAdapterSession implements AdapterSession {
     this.closed = true
     await this.claw.stopSession(this.name).catch(() => undefined)
   }
+}
+
+function historyWarnings(events: ClawEvent[] | null, since: number): string[] {
+  if (!events) return ['Tool steps could not be read from the Claude session history']
+  const oldest = events[0]
+  const cut = events.length >= HISTORY_LIMIT && oldest !== undefined && Date.parse(oldest.time) >= since
+  return cut ? [`Claude session history holds only the last ${HISTORY_LIMIT} events; tool steps for this turn may be undercounted`] : []
 }
 
 function sessionNameFor(sessionKey?: string, isLearn = false): string {
