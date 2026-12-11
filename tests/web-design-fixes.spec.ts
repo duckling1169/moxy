@@ -91,7 +91,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
       {
         number: 2,
         diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: ['warning: Retried the operation'] },
-        input: 'Also sync theme-color meta tag.',
+        input: 'Also sync the `theme-color` meta tag and keep it **short**.',
         sender: 'user',
         model: 'gpt-5.5',
         effort: 'high',
@@ -134,6 +134,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
 
   const turn2 = details.getByTestId('worker-turn-2')
   await expect(turn2.getByText('You', { exact: true })).toBeVisible()
+  await expect(turn2.locator('strong', { hasText: 'short' })).toBeVisible()
   await expect(turn2.getByText('Stop reason: end_turn')).toBeVisible()
   await expect(turn2.getByText('warning: Retried the operation')).toBeVisible()
   await expect(turn2.getByText('Response', { exact: true })).toBeVisible()
@@ -206,4 +207,50 @@ test('desktop pane clamping protects minimums and mobile Tasks uses hash history
   await expect(page).toHaveURL(/#\/quota$/)
   await header.getByRole('button', { name: 'Limits', exact: true }).click()
   await expect(page).toHaveURL(/#\/tasks\/pagination$/)
+})
+
+test('an earlier failed turn shows its error, and the latest failed turn keeps it behind Error details', async ({ page }) => {
+  const at = '2026-11-21T18:00:00.000Z'
+  const turn = (number: number, status: 'failed' | 'completed', error: string | null) => ({
+    number,
+    input: `Try ${number}`,
+    sender: 'moxy' as const,
+    model: 'gpt-5.5',
+    effort: 'high',
+    status,
+    output: status === 'completed' ? 'Done.' : null,
+    error,
+    startedAt: at,
+    endedAt: at,
+  })
+  const detail: WorkerDetail = {
+    worker: {
+      id: 'failing',
+      taskId: null,
+      title: 'Failing worker',
+      why: 'Sample reason.',
+      engine: 'codex',
+      model: 'gpt-5.5',
+      effort: 'high',
+      folder: '/repo',
+      cwd: '/repo',
+      repo: null,
+      nativeSessionId: null,
+      createdAt: at,
+      status: 'failed',
+      turnCount: 2,
+      turnStartedAt: at,
+    },
+    turns: [turn(1, 'failed', 'Old failure: disk full'), turn(2, 'failed', 'Latest failure: timeout')],
+  }
+  await page.route('**/api/workers/failing', route => route.fulfill({ json: detail }))
+  await page.route('**/api/workers/failing/activity', route => route.fulfill({ json: { step: null, changedFiles: [], checkedAt: at } }))
+  await page.goto('/#/workers/failing')
+  const details = page.getByRole('complementary', { name: 'Details' })
+  await expect(details.getByText('Failed: Latest failure: timeout')).toBeVisible()
+  await expect(details.getByText('Latest failure: timeout', { exact: true })).toHaveCount(0)
+  await details.getByRole('button', { name: 'Error details' }).click()
+  await expect(details.getByText('Latest failure: timeout', { exact: true })).toBeVisible()
+  await details.getByRole('button', { name: /^Turn 1/ }).click()
+  await expect(details.getByText('Old failure: disk full', { exact: true })).toBeVisible()
 })

@@ -7,6 +7,7 @@ import { ModelLabel } from '@/components/model-label'
 import { Button } from '@/components/ui/button'
 import { Clamped } from '@/components/ui/clamped'
 import { CopyButton } from '@/components/ui/copy-button'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Elapsed } from '@/components/ui/elapsed'
 import { SectionTitle } from '@/components/ui/section-title'
 import { Text } from '@/components/ui/text'
@@ -42,7 +43,7 @@ export function WorkerTurns({ worker, turns, onError }: { worker: Worker; turns:
               open={open}
               onToggle={() => setToggled({ ...toggled, [turn.number]: !open })}
             />
-            {open && <TurnBody turn={turn} worker={worker} onError={onError} />}
+            {open && <TurnBody turn={turn} worker={worker} latest={turn.number === latest} onError={onError} />}
           </section>
         )
       })}
@@ -96,13 +97,9 @@ function Prompt({ turn, why }: { turn: Turn; why: string }) {
       <SectionTitle as="div" className="mb-1">
         {label}
       </SectionTitle>
-      {full && swaps ? (
-        <Markdown text={turn.input} />
-      ) : (
-        <Text as="div" tone="muted" className={cn('whitespace-pre-wrap wrap-anywhere', !full && 'line-clamp-3')}>
-          {full ? turn.input : summary}
-        </Text>
-      )}
+      <Text as="div" tone="muted" className={cn(!full && 'line-clamp-3')}>
+        <Markdown text={full ? turn.input : summary} />
+      </Text>
       {long && (
         <Button variant="link" size="sm" className={cn('-mx-2 mt-0.5', TOGGLE)} aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? 'Show less' : openLabel}
@@ -112,7 +109,7 @@ function Prompt({ turn, why }: { turn: Turn; why: string }) {
   )
 }
 
-function TurnBody({ turn, worker, onError }: { turn: Turn; worker: Worker; onError: (message: string) => void }) {
+function TurnBody({ turn, worker, latest, onError }: { turn: Turn; worker: Worker; latest: boolean; onError: (message: string) => void }) {
   const running = turn.status === 'in_progress'
   return (
     <div className={cn(stack, 'gap-3 pt-1 pb-3')}>
@@ -149,9 +146,11 @@ function TurnBody({ turn, worker, onError }: { turn: Turn; worker: Worker; onErr
         </Text>
       )}
       {turn.error && (
-        <Text as="div" tone={turn.status === 'failed' ? 'destructive' : 'faint'} className="whitespace-pre-wrap">
-          {engineError(worker.engine, turn.error)}
-        </Text>
+        <Disclosure label="Error details" defaultOpen={!latest}>
+          <Text as="div" tone={turn.status === 'failed' ? 'destructive' : 'faint'} className="whitespace-pre-wrap wrap-anywhere">
+            {engineError(worker.engine, turn.error)}
+          </Text>
+        </Disclosure>
       )}
       {!turn.output && !turn.error && !running && (
         <Text as="div" tone="faint">

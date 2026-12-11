@@ -13,10 +13,10 @@ test('URL routes restore tasks, workers, limits and settings across back, forwar
 
   await details.getByRole('button', { name: /Pagination URL state/ }).click()
   await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)
-  await expect(details.getByText('is not assignable to type').first()).toBeVisible()
+  await expect(details.getByText('is not assignable to type')).toBeVisible()
 
   await page.reload()
-  await expect(details.getByText('is not assignable to type').first()).toBeVisible()
+  await expect(details.getByText('is not assignable to type')).toBeVisible()
 
   await page.goBack()
   await expect(page).toHaveURL(/#\/tasks\/pagination$/)
@@ -24,7 +24,7 @@ test('URL routes restore tasks, workers, limits and settings across back, forwar
 
   await page.goForward()
   await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)
-  await expect(details.getByText('is not assignable to type').first()).toBeVisible()
+  await expect(details.getByText('is not assignable to type')).toBeVisible()
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings$/)
