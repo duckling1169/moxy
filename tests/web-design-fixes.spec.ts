@@ -53,7 +53,7 @@ test('main and worker composers share textarea parity and switch Stop to Send wh
   await expect(workerInput).toHaveValue('Line one\nLine two')
 })
 
-test('worker inspector collapses long prompts, labels Prompt/You/Response, and uses Segmented tabs with counts', async ({ page }) => {
+test('worker inspector collapses long prompts, labels Prompt/You/Response, and uses underline tabs with counts', async ({ page }) => {
   const longPrompt =
     'Please audit the entire rendering pipeline, review every component across desktop and mobile viewports, document all spacing inconsistencies, and provide a prioritized list of actionable fixes with concrete file and line references for each issue.'
   const at = '2026-11-21T18:00:00.000Z'
@@ -62,6 +62,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
       id: 'codex-dark-mode',
       taskId: 'dark-mode',
       title: 'Dark mode toggle',
+      why: 'Sample reason.',
       engine: 'codex',
       model: 'gpt-5.5',
       effort: 'high',
@@ -90,7 +91,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
       {
         number: 2,
         diagnostics: { stopReason: 'end_turn', toolSteps: [], toolStepCount: 0, warnings: ['warning: Retried the operation'] },
-        input: 'Also sync theme-color meta tag.',
+        input: 'Also sync the `theme-color` meta tag and keep it **short**.',
         sender: 'user',
         model: 'gpt-5.5',
         effort: 'high',
@@ -133,22 +134,28 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
 
   const turn2 = details.getByTestId('worker-turn-2')
   await expect(turn2.getByText('You', { exact: true })).toBeVisible()
+  await expect(turn2.locator('strong', { hasText: 'short' })).toBeVisible()
   await expect(turn2.getByText('Stop reason: end_turn')).toBeVisible()
   await expect(turn2.getByText('warning: Retried the operation')).toBeVisible()
   await expect(turn2.getByText('Response', { exact: true })).toBeVisible()
   await expect(turn2.getByRole('button', { name: 'Copy response' })).toBeVisible()
 
   const turn1 = details.getByTestId('worker-turn-1')
+  await expect(turn1.getByText('Prompt', { exact: true })).toHaveCount(0)
+  await turn1.getByRole('button', { name: /^Turn 1/ }).click()
   await expect(turn1.getByText('Prompt', { exact: true })).toBeVisible()
-  const expand = turn1.getByRole('button', { name: 'Show full prompt' })
+  await expect(turn1.getByText('Sample reason.')).toBeVisible()
+  const expand = turn1.getByRole('button', { name: 'Full brief' })
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
   await expand.click()
-  await expect(turn1.getByRole('button', { name: 'Hide prompt' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(turn1.getByText(longPrompt)).toBeVisible()
+  await expect(turn1.getByRole('button', { name: 'Show less' }).first()).toHaveAttribute('aria-expanded', 'true')
   await expect(turn1.getByRole('button', { name: 'Copy code' })).toBeVisible()
 
-  const switcher = details.getByRole('radiogroup', { name: 'Worker detail' })
-  await expect(switcher.getByRole('radio', { name: 'Turns (2)' })).toBeChecked()
-  await switcher.getByRole('radio', { name: 'Changes (1)' }).click()
+  const switcher = details.getByRole('tablist', { name: 'Worker detail' })
+  await expect(switcher.getByRole('tab', { name: 'Turns (2)' })).toHaveAttribute('aria-selected', 'true')
+  await switcher.getByRole('tab', { name: 'Files changed (1)' }).click()
+  await expect(details.getByText('moxy/codex-dark-mode-1234')).toBeVisible()
   await expect(details.getByText('theme.ts').first()).toBeVisible()
   await expect(details.getByRole('button', { name: 'Refresh' })).toBeVisible()
 })
@@ -200,4 +207,50 @@ test('desktop pane clamping protects minimums and mobile Tasks uses hash history
   await expect(page).toHaveURL(/#\/quota$/)
   await header.getByRole('button', { name: 'Limits', exact: true }).click()
   await expect(page).toHaveURL(/#\/tasks\/pagination$/)
+})
+
+test('an earlier failed turn shows its error, and the latest failed turn keeps it behind Error details', async ({ page }) => {
+  const at = '2026-11-21T18:00:00.000Z'
+  const turn = (number: number, status: 'failed' | 'completed', error: string | null) => ({
+    number,
+    input: `Try ${number}`,
+    sender: 'moxy' as const,
+    model: 'gpt-5.5',
+    effort: 'high',
+    status,
+    output: status === 'completed' ? 'Done.' : null,
+    error,
+    startedAt: at,
+    endedAt: at,
+  })
+  const detail: WorkerDetail = {
+    worker: {
+      id: 'failing',
+      taskId: null,
+      title: 'Failing worker',
+      why: 'Sample reason.',
+      engine: 'codex',
+      model: 'gpt-5.5',
+      effort: 'high',
+      folder: '/repo',
+      cwd: '/repo',
+      repo: null,
+      nativeSessionId: null,
+      createdAt: at,
+      status: 'failed',
+      turnCount: 2,
+      turnStartedAt: at,
+    },
+    turns: [turn(1, 'failed', 'Old failure: disk full'), turn(2, 'failed', 'Latest failure: timeout')],
+  }
+  await page.route('**/api/workers/failing', route => route.fulfill({ json: detail }))
+  await page.route('**/api/workers/failing/activity', route => route.fulfill({ json: { step: null, changedFiles: [], checkedAt: at } }))
+  await page.goto('/#/workers/failing')
+  const details = page.getByRole('complementary', { name: 'Details' })
+  await expect(details.getByText('Failed: Latest failure: timeout')).toBeVisible()
+  await expect(details.getByText('Latest failure: timeout', { exact: true })).toHaveCount(0)
+  await details.getByRole('button', { name: 'Error details' }).click()
+  await expect(details.getByText('Latest failure: timeout', { exact: true })).toBeVisible()
+  await details.getByRole('button', { name: /^Turn 1/ }).click()
+  await expect(details.getByText('Old failure: disk full', { exact: true })).toBeVisible()
 })

@@ -46,18 +46,19 @@ it('skips skills whose name does not match the folder', async () => {
   expect(new SkillLibrary(builtIn, user).list().map(item => item.name)).toEqual(['fine'])
 })
 
-it('attaches skills from both folders by name and reports available names for unknown ones', async () => {
+it('resolves skills from both folders by name and reports available names for unknown ones', async () => {
   const { builtIn, user } = await library()
   await skill(join(builtIn, 'audit'), 'audit', 'Built-in audit')
   await skill(join(builtIn, 'plan'), 'plan', 'Built-in plan')
   await skill(join(user, 'audit'), 'audit', 'User audit')
   const skills = new SkillLibrary(builtIn, user)
-  const prompt = skills.attach('Review', ['audit', 'plan', 'audit'])
-  expect(prompt).toContain(`- audit: User audit — ${join(user, 'audit', 'SKILL.md')}`)
-  expect(prompt).toContain(`- plan: Built-in plan — ${join(builtIn, 'plan', 'SKILL.md')}`)
-  expect(prompt).not.toContain('Built-in audit')
-  expect(skills.attach('Review')).toBe('Review')
-  expect(() => skills.attach('Review', ['missing'])).toThrow(/Unknown skill "missing".*audit, plan/)
+  const attached = skills.resolve(['audit', 'plan', 'audit'])
+  expect(attached.map(item => [item.name, item.description, item.path])).toEqual([
+    ['audit', 'User audit', join(user, 'audit', 'SKILL.md')],
+    ['plan', 'Built-in plan', join(builtIn, 'plan', 'SKILL.md')],
+  ])
+  expect(skills.resolve()).toEqual([])
+  expect(() => skills.resolve(['missing'])).toThrow(/Unknown skill "missing".*audit, plan/)
 })
 
 it('validates saved skills and refuses to delete built-in or missing ones', async () => {

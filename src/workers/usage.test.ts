@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest'
 
 import { UsageStore } from '../usage/store.js'
-import { temporaryHome } from '../testing/harness.js'
+import { brief, temporaryHome } from '../testing/harness.js'
 import { sessionName } from './service.js'
 import { setup } from './service-fixture.js'
 
 it('records the usage an engine reports for a worker turn and leaves the rest null', async () => {
   const { adapter, workers, database } = await setup({ recordUsage: true })
   const folder = await temporaryHome()
-  const worker = await workers.start({ folder, engine: 'agy', prompt: 'Do it', model: 'gem', effort: 'high' })
+  const worker = await workers.start({ folder, engine: 'agy', ...brief('Do it'), model: 'gem', effort: 'high' })
   await adapter.turnStarted(sessionName(worker.id))
   adapter.answer(sessionName(worker.id), {
     output: 'Done',
@@ -33,7 +33,7 @@ it('records the usage an engine reports for a worker turn and leaves the rest nu
 
 it('keeps a worker turn working and adds a warning when no session log can be read', async () => {
   const { adapter, workers } = await setup({ recordUsage: true })
-  const worker = await workers.start({ folder: await temporaryHome(), engine: 'codex', prompt: 'Do it' })
+  const worker = await workers.start({ folder: await temporaryHome(), engine: 'codex', ...brief('Do it') })
   await adapter.turnStarted(sessionName(worker.id))
   adapter.answer(sessionName(worker.id), { output: 'Done', nativeSessionId: 'missing' })
   await workers.settled(worker.id)

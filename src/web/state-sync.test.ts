@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ConversationPage, Snapshot, StateDelta, TaskPage, WorkerPage } from '../contracts/api.js'
 import { userMessage } from '../orchestrator/store.js'
-import { temporaryHome } from '../testing/harness.js'
+import { brief, temporaryHome } from '../testing/harness.js'
 import { startTestMoxy, webCall as call, webJson as json } from '../testing/test-moxy.js'
 import { INITIAL_CONVERSATION_LIMIT, INITIAL_STANDALONE_WORKER_LIMIT } from './state-sync.js'
 
@@ -26,10 +26,10 @@ describe('web paging and SSE deltas', () => {
 
     const folder = await temporaryHome()
     for (let i = 1; i <= INITIAL_STANDALONE_WORKER_LIMIT + 4; i++) {
-      const worker = await moxy.workers.start({ folder, engine: 'claude', prompt: `Standalone ${i}`, title: `Standalone ${i}` })
+      const worker = await moxy.workers.start({ folder, engine: 'claude', ...brief(`Standalone ${i}`), title: `Standalone ${i}` })
       await moxy.workers.settled(worker.id)
     }
-    const openWorker = await moxy.tasks.startWorker(openTask.id, { folder, engine: 'claude', prompt: 'Open work', title: 'Open worker' })
+    const openWorker = await moxy.tasks.startWorker(openTask.id, { folder, engine: 'claude', ...brief('Open work'), title: 'Open worker' })
     await moxy.workers.settled(openWorker.id)
 
     const state = await json<Snapshot>(call(moxy, '/api/state'))

@@ -4,12 +4,11 @@ import { useComposerDraft } from '@/hooks/use-composer-draft'
 import type { Turn, Worker } from '@contracts/api'
 import { ModelLabel } from '@/components/model-label'
 import { Button } from '@/components/ui/button'
-import { ComposerBox, StopIcon } from '@/components/ui/composer-box'
+import { ComposerBox } from '@/components/ui/composer-box'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
 import { errorMessage, reportingTo } from '@/lib/errors'
-import { cn } from '@/lib/utils'
 
 const ACTIONS = 'border-t px-4 py-2.5'
 
@@ -28,25 +27,10 @@ export function WorkerActions({
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const act = reportingTo(onError)
-  if (worker.status === 'in_progress') {
-    return (
-      <div className={cn(ACTIONS, 'flex items-center justify-end max-md:py-2')}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="bg-muted text-foreground hover:bg-border max-md:min-h-11 max-md:px-3.5 [&_svg]:size-3.5"
-          disabled={offline}
-          onClick={() => void act(() => api.stopWorker(worker.id))}
-        >
-          <StopIcon />
-          Stop
-        </Button>
-      </div>
-    )
-  }
+  const running = worker.status === 'in_progress'
   const send = async () => {
     const message = text.trim()
-    if (!message || offline || sending) return
+    if (!message || offline || sending || running) return
     setSending(true)
     setSendError(null)
     try {
@@ -84,11 +68,14 @@ export function WorkerActions({
           setSendError(null)
         }}
         onSend={() => void send()}
-        canSend={text.trim() !== ''}
+        canSend={text.trim() !== '' && !running}
+        running={running}
+        stopLabel="Stop worker"
+        onStop={() => void act(() => api.stopWorker(worker.id))}
         sending={sending}
         disabled={offline}
         label="Message this worker"
-        placeholder="Message this worker"
+        placeholder={running ? 'Message this worker when it finishes' : 'Message this worker'}
         sendLabel="Send"
         footer={
           <Text as="div" size="2xs" tone="faint" className="mt-1 px-1 text-right">

@@ -48,6 +48,7 @@ async function mockPhoneRoutes(page: Page) {
       id: 'claude-pagination',
       taskId: 'pagination',
       title: 'Implement departures board URL pagination state with keyboard focus preservation across reloads',
+      why: 'Sample reason.',
       engine: 'claude',
       model: 'preview-opus',
       effort: 'high',
@@ -81,6 +82,7 @@ async function mockPhoneRoutes(page: Page) {
       id: 'codex-dark-mode',
       taskId: 'dark-mode',
       title: 'Build dark mode appearance toggle in settings and sync document root theme class across tabs',
+      why: 'Sample reason.',
       engine: 'codex',
       model: 'gpt-5.5',
       effort: 'high',
@@ -116,13 +118,17 @@ async function mockPhoneRoutes(page: Page) {
   }
 
   await page.route('**/api/tasks/dark-mode', route => route.fulfill({ json: completedTask }))
+  await page.route('**/api/tasks/pagination', route =>
+    route.fulfill({ json: { ...completedTask, task: { ...completedTask.task, id: 'pagination', title: 'Departures board pagination' } } }),
+  )
+  await page.route('**/api/workers/codex-dark-mode/changes', route => route.fulfill({ json: { diff: null, fetchedAt: completedEnd } }))
   await page.route('**/api/workers/claude-pagination', route => route.fulfill({ json: runningWorker }))
   await page.route('**/api/workers/claude-pagination/activity', route => route.fulfill({ json: activity }))
   await page.route('**/api/workers/codex-dark-mode', route => route.fulfill({ json: completedWorker }))
   await page.route('**/api/workers/codex-dark-mode/activity', route => route.fulfill({ json: activity }))
 }
 
-test('phone worker and task details show Open task, 44px touch targets, branch tail, and aligned delivery card', async ({
+test('phone worker and task details show the task breadcrumb, 44px touch targets, branch tail, and aligned delivery card', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile')
@@ -133,8 +139,20 @@ test('phone worker and task details show Open task, 44px touch targets, branch t
   await page.goto('/#/workers/claude-pagination')
   const details = page.getByRole('complementary', { name: 'Details' })
   await expect(details.getByText('In progress', { exact: true })).toBeVisible()
-  await expect(details.getByRole('button', { name: 'Open task', exact: true })).toBeVisible()
-  await expectMinHeight(details.getByRole('button', { name: 'Stop', exact: true }))
+  await expectMinHeight(details.getByRole('button', { name: 'Open task: Departures board pagination', exact: true }))
+  await expect(details.getByText('Now: Run the pager tests')).toBeVisible()
+  const stop = details.getByRole('button', { name: 'Stop worker', exact: true })
+  await expectMinHeight(stop)
+  const composer = details.getByRole('textbox', { name: 'Message this worker' })
+  await composer.fill('Next step')
+  await expect(stop).toBeVisible()
+  await expect(details.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+  const stopped = page.waitForRequest(
+    request => request.method() === 'POST' && request.url().endsWith('/api/workers/claude-pagination/stop'),
+  )
+  await page.route('**/api/workers/claude-pagination/stop', route => route.fulfill({ json: {} }))
+  await stop.click()
+  await stopped
 
   await page.goto('/#/workers/codex-dark-mode')
   const heading = details.getByRole('heading', { level: 2 })
@@ -148,11 +166,11 @@ test('phone worker and task details show Open task, 44px touch targets, branch t
   await expect(details.getByText('Completed', { exact: true })).toBeVisible()
   await expect(details.getByText('6 min', { exact: true })).toBeVisible()
 
-  const openTask = details.getByRole('button', { name: 'Open task', exact: true })
-  await expect(openTask).toBeVisible()
-  const openTaskBox = await openTask.boundingBox()
-  if (!openTaskBox) throw new Error('Expected Open task bounding box')
+  const openTask = details.getByRole('button', { name: /^Open task: Add system, light and dark/ })
+  await expectMinHeight(openTask)
+  await expect(details.getByText('Not merged', { exact: true })).toBeVisible()
 
+  await details.getByRole('tab', { name: 'Files changed (2)' }).click()
   const branch = details.locator(`[title="${COMPLETED_BRANCH}"]`)
   await expect(branch).toBeVisible()
   const tail = branch.getByText('-75e9cabd', { exact: true })
@@ -160,14 +178,16 @@ test('phone worker and task details show Open task, 44px touch targets, branch t
   const tailBox = await tail.boundingBox()
   if (!tailBox) throw new Error('Expected branch tail bounding box')
   expect(tailBox.x).toBeGreaterThanOrEqual(0)
-  expect(tailBox.x + tailBox.width).toBeLessThanOrEqual(openTaskBox.x)
+  expect(tailBox.x + tailBox.width).toBeLessThanOrEqual(390)
+  await details.getByRole('tab', { name: 'Turns (1)' }).click()
 
   await expectMinHeight(details.getByRole('button', { name: 'Back', exact: true }))
-  const switcher = details.getByRole('radiogroup', { name: 'Worker detail' })
-  await expectMinHeight(switcher.getByRole('radio', { name: 'Turns (1)' }))
-  await expectMinHeight(switcher.getByRole('radio', { name: 'Changes (2)' }))
+  const switcher = details.getByRole('tablist', { name: 'Worker detail' })
+  await expectMinHeight(switcher.getByRole('tab', { name: 'Turns (1)' }))
+  await expectMinHeight(switcher.getByRole('tab', { name: 'Files changed (2)' }))
+  await expectMinHeight(details.getByRole('button', { name: /^Turn 1/ }))
   await expectMinHeight(details.getByRole('button', { name: 'Copy response', exact: true }))
-  await expectMinHeight(details.getByRole('button', { name: 'Show full prompt', exact: true }))
+  await expectMinHeight(details.getByRole('button', { name: 'Full brief', exact: true }))
   await expectMinHeight(details.getByTestId('worker-message-box').getByRole('button', { name: 'Send', exact: true }))
 
   await openTask.click()

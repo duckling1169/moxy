@@ -7,7 +7,7 @@ import { ENGINES } from '../contracts/engines.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { Worktrees } from '../repos/worktrees.js'
-import { temporaryHome, temporaryRepo } from '../testing/harness.js'
+import { brief, temporaryHome, temporaryRepo } from '../testing/harness.js'
 import { sessionName } from './service.js'
 import { WORKER_SESSION_OPTIONS } from './prompt.js'
 import { setup } from './service-fixture.js'
@@ -17,9 +17,9 @@ describe('Workers', () => {
   it('starts a worker in a git repo with its own worktree and records the completed turn', async () => {
     const { adapter, workers } = await setup()
     const repo = await temporaryRepo()
-    const worker = await workers.start({ folder: repo, engine: 'claude', prompt: '# Add a feature\nDetails follow.', model: 'opus' })
+    const worker = await workers.start({ folder: repo, engine: 'claude', ...brief('Add a feature'), model: 'opus' })
 
-    expect(worker).toMatchObject({ title: 'Add a feature', status: 'in_progress', turnCount: 1 })
+    expect(worker).toMatchObject({ title: 'Add a feature', why: 'Why: Add a feature', status: 'in_progress', turnCount: 1 })
     expect(worker.repo?.branch).toMatch(/^moxy\/claude-add-a-feature-[0-9a-f]{8}$/)
     expect(worker.cwd.startsWith(`${repo}-worktrees`)).toBe(true)
 
@@ -39,7 +39,7 @@ describe('Workers', () => {
     const result = await workers.result(worker.id, { diff: true })
     expect(result.worker).toMatchObject({ status: 'completed', nativeSessionId: 'native-1' })
     expect(result.turns).toMatchObject([
-      { number: 1, model: 'opus', input: '# Add a feature\nDetails follow.', output: 'Added the feature.' },
+      { number: 1, model: 'opus', input: expect.stringContaining('## Task\nDo: Add a feature') as unknown, output: 'Added the feature.' },
     ])
     expect(result.facts?.changedFiles).toEqual(['feature.txt'])
     expect(result.turns[0]?.diagnostics?.delivery).toEqual({ commitsAhead: 0, uncommittedFiles: ['feature.txt'] })
@@ -54,7 +54,7 @@ describe('Workers', () => {
     }
     const { workers, conversation } = await setup({ worktrees })
     const folder = await temporaryRepo()
-    await expect(workers.start({ folder, engine: 'claude', prompt: 'Change' })).rejects.toThrow('test checkout failed')
+    await expect(workers.start({ folder, engine: 'claude', ...brief('Change') })).rejects.toThrow('test checkout failed')
     const [worker] = workers.list()
     if (!worker) throw new Error('Expected worker record')
     expect(await workers.result(worker.id, { diff: true })).toMatchObject({
@@ -69,7 +69,7 @@ describe('Workers', () => {
 
   it('keeps the completion in the inbox even without a notification callback writing it', async () => {
     const { adapter, workers, home, conversation, restart } = await setup()
-    const worker = await workers.start({ folder: home, engine: 'claude', prompt: 'Change' })
+    const worker = await workers.start({ folder: home, engine: 'claude', ...brief('Change') })
     await adapter.turnStarted(sessionName(worker.id))
     adapter.answer(sessionName(worker.id), { output: 'Done' })
     await workers.settled(worker.id)
@@ -89,7 +89,18 @@ describe('Workers', () => {
     })
     const folder = await temporaryHome()
     store.create(
-      { id: 'atomic', taskId: null, title: 'Change', engine: 'claude', model: null, effort: null, folder, cwd: folder, repo: null },
+      {
+        id: 'atomic',
+        taskId: null,
+        title: 'Change',
+        why: 'Why',
+        engine: 'claude',
+        model: null,
+        effort: null,
+        folder,
+        cwd: folder,
+        repo: null,
+      },
       'Change',
     )
     const ref = { workerId: 'atomic', number: 1 }
@@ -99,11 +110,11 @@ describe('Workers', () => {
 
   it.each(ENGINES)('gives a %s worker the same rules and tool limits', async engine => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine, prompt: 'Do the task' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine, ...brief('Do the task') })
     await adapter.turnStarted(sessionName(worker.id))
     expect(adapter.records[0]?.options).toMatchObject({ engine, ...WORKER_SESSION_OPTIONS })
     expect(adapter.records[0]?.options.systemPrompt).toContain('Run commands in the foreground and wait')
-    expect(adapter.records[0]?.prompts[0]).toContain('\n\nDo the task')
+    expect(adapter.records[0]?.prompts[0]).toContain('## Task\nDo: Do the task')
     adapter.answer(sessionName(worker.id), { output: 'Done' })
     await workers.settled(worker.id)
   })
@@ -111,27 +122,42 @@ describe('Workers', () => {
   it('starts and resumes agy with a standard worktree branch', async () => {
     const { adapter, workers } = await setup()
     const repo = await temporaryRepo()
-    const worker = await workers.start({ folder: repo, engine: 'agy', prompt: 'Read and update the checkout' })
+    const worker = await workers.start({ folder: repo, engine: 'agy', ...brief('Read and update the checkout') })
     const name = sessionName(worker.id)
     await adapter.turnStarted(name)
     expect(adapter.records[0]?.options).toMatchObject({ cwd: worker.cwd, engine: 'agy' })
     if (!worker.repo) throw new Error('Expected worker worktree')
-    const header = `Workspace: ${worker.cwd}\nBranch: ${worker.repo.branch}\nBase commit: ${worker.repo.baseCommit}\nWork only in this folder and treat other checkouts of this repository as off limits, even if the brief names them.`
-    expect(adapter.records[0]?.prompts[0]).toBe(`${header}\n\nRead and update the checkout`)
+    expect(adapter.records[0]?.prompts[0]).toBe(
+      [
+        `Folder: ${worker.cwd}`,
+        `Branch: ${worker.repo.branch}`,
+        `Base commit: ${worker.repo.baseCommit}`,
+        'Work only in this folder (reading attached skills is fine). Treat other checkouts of this repository as off limits, even if the brief names them.',
+        '',
+        '## Why',
+        'Why: Read and update the checkout',
+        '',
+        '## Task',
+        'Do: Read and update the checkout',
+        '',
+        '## How to check',
+        'Check: Read and update the checkout',
+      ].join('\n'),
+    )
     expect(worker.repo.branch).toBe(`moxy/agy-read-and-update-the-checkout-${worker.id}`)
     adapter.answer(name, { output: 'Done', nativeSessionId: 'agy-native' })
     await workers.settled(worker.id)
 
     await workers.message(worker.id, 'Continue')
     await adapter.turnStarted(name)
-    expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'agy-native', prompts: [`${header}\n\nContinue`] })
+    expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'agy-native', prompts: [`Folder: ${worker.cwd}\n\nContinue`] })
     adapter.answer(name, { output: 'Done' })
     await workers.settled(worker.id)
   })
 
   it('reports the current step while running and the changed files', async () => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Edit the notes' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Edit the notes') })
     await adapter.turnStarted(sessionName(worker.id))
     adapter.steps.set(sessionName(worker.id), { text: 'Editing notes.md', at: '2026-11-19T10:00:00.000Z' })
     await writeFile(join(worker.cwd, 'notes.md'), 'notes\n')
@@ -150,18 +176,18 @@ describe('Workers', () => {
     const { adapter, workers, home } = await setup()
     const folder = join(home, 'notes')
     await mkdir(folder)
-    const worker = await workers.start({ folder, engine: 'codex', prompt: 'Tidy the notes' })
+    const worker = await workers.start({ folder, engine: 'codex', ...brief('Tidy the notes') })
 
     await adapter.turnStarted(sessionName(worker.id))
     expect(worker.repo).toBeNull()
-    expect(adapter.records[0]?.prompts[0]).toBe(`Workspace: ${worker.cwd}\n\nTidy the notes`)
+    expect(adapter.records[0]?.prompts[0]).not.toContain('Branch:')
     expect(adapter.records[0]?.options).toMatchObject({ engine: 'codex', cwd: worker.cwd })
     expect((await workers.result(worker.id)).facts).toBeNull()
   })
 
   it('resumes the native conversation for a follow-up and refuses one while working', async () => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Start' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Start') })
     await adapter.turnStarted(sessionName(worker.id))
     await expect(workers.message(worker.id, 'Too soon')).rejects.toThrow('still finishing')
 
@@ -177,7 +203,7 @@ describe('Workers', () => {
 
   it('stops a running turn and keeps it cancelled', async () => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Long work' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Long work') })
     await adapter.turnStarted(sessionName(worker.id))
 
     expect(await workers.stop(worker.id)).toMatchObject({ status: 'cancelled' })
@@ -190,7 +216,7 @@ describe('Workers', () => {
 
   it('records a failed turn with its error', async () => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Work' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Work') })
     await adapter.turnStarted(sessionName(worker.id))
     adapter.fail(sessionName(worker.id), new Error('usage limit reached'))
     await workers.settled(worker.id)
@@ -198,16 +224,16 @@ describe('Workers', () => {
     expect((await workers.result(worker.id)).turns[0]).toMatchObject({ status: 'failed', error: 'usage limit reached' })
   })
 
-  it('refuses protected folders, missing folders, empty prompts and engines that are not installed', async () => {
+  it('refuses protected folders, missing folders, empty brief fields and engines that are not installed', async () => {
     const { workers, protectedFolder, home } = await setup()
     await mkdir(join(protectedFolder, 'inside'), { recursive: true })
-    await expect(workers.start({ folder: join(protectedFolder, 'inside'), engine: 'claude', prompt: 'x' })).rejects.toThrow('protected')
-    await expect(workers.start({ folder: join(home, 'missing'), engine: 'claude', prompt: 'x' })).rejects.toThrow('folder not found')
-    await expect(workers.start({ folder: home, engine: 'claude', prompt: '  ' })).rejects.toThrow('prompt is required')
+    await expect(workers.start({ folder: join(protectedFolder, 'inside'), engine: 'claude', ...brief('x') })).rejects.toThrow('protected')
+    await expect(workers.start({ folder: join(home, 'missing'), engine: 'claude', ...brief('x') })).rejects.toThrow('folder not found')
+    await expect(workers.start({ folder: home, engine: 'claude', ...brief('x'), why: '  ' })).rejects.toThrow('why is required')
 
     const isInstalled = vi.fn(() => false)
     const { workers: withoutEngines, adapter } = await setup({ isInstalled })
-    await expect(withoutEngines.start({ folder: home, engine: 'agy', prompt: 'x' })).rejects.toThrow('Antigravity is not installed')
+    await expect(withoutEngines.start({ folder: home, engine: 'agy', ...brief('x') })).rejects.toThrow('Antigravity is not installed')
     expect(isInstalled).toHaveBeenCalledExactlyOnceWith('agy')
     expect(adapter.records).toEqual([])
   })
@@ -237,7 +263,18 @@ describe('Workers.reconcile after a restart', () => {
   it('cancels a turn recorded before its worktree or session existed', async () => {
     const { store, restart, ended } = await setup()
     store().create(
-      { id: 'intent01', taskId: null, title: 'Planned', engine: 'claude', model: null, effort: null, folder: '/x', cwd: '/x', repo: null },
+      {
+        id: 'intent01',
+        taskId: null,
+        title: 'Planned',
+        why: 'Why',
+        engine: 'claude',
+        model: null,
+        effort: null,
+        folder: '/x',
+        cwd: '/x',
+        repo: null,
+      },
       'Do it',
     )
 
@@ -249,7 +286,7 @@ describe('Workers.reconcile after a restart', () => {
 
   it('cancels a turn that was running in an adapter and stops its session', async () => {
     const { adapter, workers, restart } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Work' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Work') })
     await adapter.turnStarted(sessionName(worker.id))
 
     const restarted = restart()
@@ -260,7 +297,7 @@ describe('Workers.reconcile after a restart', () => {
 
   it('leaves completed turns alone and reports sessions no worker owns', async () => {
     const { adapter, workers, restart } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Work' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Work') })
     await adapter.turnStarted(sessionName(worker.id))
     adapter.answer(sessionName(worker.id), { output: 'Done.' })
     await workers.settled(worker.id)
@@ -273,7 +310,7 @@ describe('Workers.reconcile after a restart', () => {
 
   it('marks running turns cancelled when Moxy stops', async () => {
     const { adapter, workers } = await setup()
-    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', prompt: 'Work' })
+    const worker = await workers.start({ folder: await temporaryRepo(), engine: 'claude', ...brief('Work') })
     await adapter.turnStarted(sessionName(worker.id))
 
     expect(workers.interruptAll()).toEqual([{ workerId: worker.id, number: 1 }])

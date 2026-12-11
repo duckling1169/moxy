@@ -205,7 +205,18 @@ describe('startMoxy', () => {
     })
     const task = JSON.parse((created.content as { text: string }[])[0]?.text ?? '{}') as { id: string }
     expect(
-      await mcp.callTool({ name: 'worker_start', arguments: { task_id: task.id, engine: 'claude', prompt: 'Add notes', model: 'opus' } }),
+      await mcp.callTool({
+        name: 'worker_start',
+        arguments: {
+          task_id: task.id,
+          engine: 'claude',
+          title: 'Add notes',
+          why: 'Notes',
+          task: 'Add notes',
+          check: 'Read them',
+          model: 'opus',
+        },
+      }),
     ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('choose an effort for Claude opus') as unknown }] })
     expect(
       await mcp.callTool({ name: 'task_update', arguments: { task_id: task.id, status: 'completed', how_to_try: 'Read them' } }),
@@ -215,7 +226,15 @@ describe('startMoxy', () => {
     expect(
       await mcp.callTool({
         name: 'worker_start',
-        arguments: { task_id: task.id, engine: 'claude', prompt: 'More notes', model: 'haiku' },
+        arguments: {
+          task_id: task.id,
+          engine: 'claude',
+          title: 'More notes',
+          why: 'Notes',
+          task: 'More notes',
+          check: 'Read them',
+          model: 'haiku',
+        },
       }),
     ).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('is completed; reopen it first') as unknown }] })
     expect(await mcp.callTool({ name: 'worker_list', arguments: {} })).toMatchObject({
@@ -239,6 +258,7 @@ describe('startMoxy', () => {
         id,
         taskId: null,
         title: 'Inspect changes',
+        why: 'Why',
         engine: 'claude',
         folder: root,
         cwd: root,

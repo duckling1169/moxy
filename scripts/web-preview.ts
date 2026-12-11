@@ -225,7 +225,10 @@ seedPreviewLearn(moxy.database)
 const repoRoot = join(home, 'airport-sim')
 
 function worker(id: string, fields: Partial<NewWorker> & Pick<NewWorker, 'title' | 'engine'>, input: string) {
-  return workers.create({ id, taskId: null, model: null, effort: null, folder: repoRoot, cwd: repoRoot, repo: null, ...fields }, input)
+  return workers.create(
+    { id, taskId: null, why: input, model: null, effort: null, folder: repoRoot, cwd: repoRoot, repo: null, ...fields },
+    input,
+  )
 }
 
 function finish(id: string, status: 'completed' | 'failed' | 'cancelled', ending: { output?: string | null; error?: string | null }) {

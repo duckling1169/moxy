@@ -81,8 +81,10 @@ async function check(engine: Engine, workers: Workers, models: ModelCatalog): Pr
     const worker = await workers.start({
       folder: repo,
       engine,
-      prompt: PROMPT,
       title: `check ${engine}`,
+      why: 'Moxy checks that this engine can edit files and run commands.',
+      task: PROMPT,
+      check: 'Confirm the Permission check commit exists on the branch.',
       ...(option ? { model: option.id } : {}),
       ...(effort ? { effort } : {}),
     })

@@ -31,15 +31,15 @@ Unit tests sit next to the code as `*.test.ts`. `tests/` holds the Playwright jo
 
 ## Web map
 
-| Path                     | What it holds                                                                                |
-| ------------------------ | -------------------------------------------------------------------------------------------- |
-| `web/src/App.tsx`        | App shell and routing between the conversation, tasks, limits, settings and Learn.           |
-| `web/src/components/ui/` | Primitives: shadcn's `dropdown-menu`, and Moxy's own `Button`, `Text`, `Segmented` and more. |
-| `web/src/components/`    | One file or a small group per screen.                                                        |
-| `web/src/hooks/`         | Live state (snapshot plus SSE), routing, fetching and stored preferences.                    |
-| `web/src/lib/`           | API client, formatters, theme, diff parsing and Mermaid.                                     |
-| `web/src/preview/`       | Sample data for the fake-backed preview.                                                     |
-| `web/public/`            | Web manifest and the service worker for push.                                                |
+| Path                     | What it holds                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `web/src/App.tsx`        | App shell and routing between the conversation, tasks, limits, settings and Learn.                   |
+| `web/src/components/ui/` | Primitives: shadcn's `dropdown-menu`, and Moxy's own `Button`, `Text`, `Segmented`, `Tabs` and more. |
+| `web/src/components/`    | One file or a small group per screen.                                                                |
+| `web/src/hooks/`         | Live state (snapshot plus SSE), routing, fetching and stored preferences.                            |
+| `web/src/lib/`           | API client, formatters, theme, diff parsing and Mermaid.                                             |
+| `web/src/preview/`       | Sample data for the fake-backed preview.                                                             |
+| `web/public/`            | Web manifest and the service worker for push.                                                        |
 
 ## Request flow
 
@@ -57,14 +57,14 @@ flowchart LR
 
 1. Everything the orchestrator reacts to goes into the inbox: user messages, ended worker turns and due follow-ups. Each item has a unique source id, so Moxy ignores a repeat.
 2. One orchestrator turn runs at a time and gets every pending item. If a stop or a crash cuts a turn off, its items come back with a note.
-3. The orchestrator calls tools over MCP. `worker_start` records the worker, creates the worktree and opens a session, and then the orchestrator turn ends. Long work never runs inside an orchestrator turn.
+3. The orchestrator calls tools over MCP. `worker_start` takes four brief fields (`title`, `why`, `task` and `check`), records the worker, creates the worktree and opens a session, and then the orchestrator turn ends. Long work never runs inside an orchestrator turn.
 4. When a worker turn ends, an inbox item wakes the orchestrator. It reads the result with `worker_result`. Each worker turn records its stop reason when available. ACP turns retain the last 50 tool titles and statuses, a total count, session warnings, and up to 2 KB of stderr on early or failed turns. The default result shows the last five steps and abbreviated warnings. Each orchestrator and worker turn also writes one `turn_usage` row: the model call count, fresh input, cache read, cache write and output tokens, and the context at turn end. The adapter reports what the engine sends with the prompt response (Codex and Antigravity). Moxy fills the rest from the engine's own session log, read-only, keyed by the native session id: `~/.claude/projects/` for Claude and `~/.codex/sessions/` for Codex. Anything no source reports stays null. `worker_result` shows a `usage:` line per turn, and `usage_list` totals the rows by engine and role.
 5. `worker_merge` commits what is left and merges the branch with `--no-ff`. It refuses a dirty checkout, the wrong branch, a detached HEAD or a conflict. Moxy saves the merge under `refs/moxy/merged/`, so the worker's diff stays readable, and then removes the worktree and its branch. If Moxy cannot verify the merge, it keeps the worktree.
 6. `task_update` with `status="completed"` needs a revision on the delivery branch and steps to try it. It sends the notification.
 
 After a restart, every turn and merge that was `in_progress` becomes `cancelled` and goes to the inbox like an ordinary ended turn.
 
-Every worker prompt starts with its workspace folder. For Git workers Moxy also supplies the branch and base commit and checks the checkout identity before running the turn and before committing a merge. Turn diagnostics record commits ahead of base and uncommitted paths at the end of the turn. An empty worktree or new uncommitted changes observed in the main checkout produce warnings. These observations do not identify who edited a file. An empty worker merge returns `no changes to merge` and keeps the worktree available for a follow-up.
+Moxy builds every worker brief in `src/workers/prompt.ts` from the four fields. The first message starts with the folder, then (for Git workers) the branch and base commit, then the `## Why`, `## Task` and `## How to check` sections and the attached skills. The worker keeps `why` as its summary, and the first turn stores the rendered message. A later message starts with the folder alone. For Git workers Moxy checks the checkout identity before running the turn and before committing a merge. Turn diagnostics record commits ahead of base and uncommitted paths at the end of the turn. An empty worktree or new uncommitted changes observed in the main checkout produce warnings. These observations do not identify who edited a file. An empty worker merge returns `no changes to merge` and keeps the worktree available for a follow-up.
 
 ## Database
 
@@ -76,7 +76,7 @@ Limit readers that fail with an upstream outage (HTTP 408, 429 or 5xx, or a netw
 
 `PRAGMA user_version` holds the schema version. `MOXY_SCHEMA` in `src/db/schema.ts` holds the current schema and a forward-only `upgrades` map, where `upgrades[n]` goes from version `n - 1` to `n`.
 
-Version 15 is the baseline for existing databases. For a supported upgrade, Moxy first copies the database to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
+Version 15 is the baseline for existing databases. Version 17 adds `workers.why`. For a supported upgrade, Moxy first copies the database to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
 
 ## Adapters
 

@@ -7,6 +7,7 @@ import { temporaryHome } from '../testing/harness.js'
 import { connectMcp } from '../testing/mcp-client.js'
 import { startTestMoxy, webCall, webJson } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
+import type { NewWorker } from '../workers/store.js'
 
 type Acknowledgement = Pick<Task, 'id' | 'title' | 'status' | 'revision'> & { changed: string[] }
 type ToolReplies = {
@@ -37,6 +38,19 @@ async function setup() {
   }
   return { ...moxy, call, client, builtInSkillsRoot, store: new WorkerStore(moxy.database) }
 }
+
+const newWorker = (id: string): NewWorker => ({
+  id,
+  taskId: null,
+  title: 'Worker',
+  why: 'Why',
+  engine: 'codex',
+  model: null,
+  effort: null,
+  folder: '/work',
+  cwd: '/work',
+  repo: null,
+})
 
 it('attaches a local image only to a running reply and serves it after restart', async () => {
   const moxy = await setup()
@@ -97,10 +111,7 @@ it('acknowledges task mutations without echoing notes and preserves full task fi
 
 it('caps worker_result text and diff, marks omitted turns and supports full and selected turn retrieval', async () => {
   const { call, workers, store } = await setup()
-  const worker = store.create(
-    { id: 'worker', taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
-    'i'.repeat(10000),
-  )
+  const worker = store.create(newWorker('worker'), 'i'.repeat(10000))
   store.endTurn({ workerId: worker.id, number: 1 }, { status: 'completed', output: 'o'.repeat(10000), error: null })
   store.startTurn(worker.id, 'j'.repeat(10000))
   store.endTurn(
@@ -142,10 +153,7 @@ it('caps worker_result text and diff, marks omitted turns and supports full and 
 it('pages recent workers with an explicit continuation and an active filter', async () => {
   const { call, store } = await setup()
   for (let n = 0; n < 25; n++) {
-    store.create(
-      { id: `w${n}`, taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
-      'Work',
-    )
+    store.create(newWorker(`w${n}`), 'Work')
     if (n !== 24) store.endTurn({ workerId: `w${n}`, number: 1 }, { status: 'completed', output: 'Done', error: null })
   }
   const first = await call('worker_list')
@@ -160,10 +168,7 @@ it('pages recent workers with an explicit continuation and an active filter', as
 
 it('reports a usage line per worker turn and totals usage by engine and role', async () => {
   const { call, store, usage } = await setup()
-  const worker = store.create(
-    { id: 'used', taskId: null, title: 'Worker', engine: 'codex', model: null, effort: null, folder: '/work', cwd: '/work', repo: null },
-    'Go',
-  )
+  const worker = store.create(newWorker('used'), 'Go')
   store.endTurn({ workerId: worker.id, number: 1 }, { status: 'completed', output: 'Done', error: null })
   const turn = {
     role: 'worker',

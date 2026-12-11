@@ -164,7 +164,7 @@ export function ComposerBox({
   )
 }
 
-export function StopIcon() {
+function StopIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor" />
