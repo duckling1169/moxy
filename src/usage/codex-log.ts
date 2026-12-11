@@ -5,7 +5,7 @@ import { sum } from './sum.js'
 import type { LogUsage } from './sum.js'
 
 type Counts = { input: number; cached: number; cacheWrite: number; output: number }
-type Call = { last: Counts; contextSize: number | null }
+type Call = { at: string; last: Counts; contextSize: number | null }
 
 const COUNT_KEYS = ['input_tokens', 'cached_input_tokens', 'cache_write_input_tokens', 'output_tokens'] as const
 
@@ -33,10 +33,12 @@ export function codexLogUsage(text: string, window: TurnWindow): LogUsage {
     const last = counts(info['last_token_usage'])
     if (repeated || !last || at < window.from || at > window.to) continue
     const size = info['model_context_window']
-    calls.push({ last, contextSize: typeof size === 'number' ? size : null })
+    calls.push({ at, last, contextSize: typeof size === 'number' ? size : null })
   }
+  calls.sort((a, b) => a.at.localeCompare(b.at))
+  const first = calls[0]
   const final = calls.at(-1)
-  if (!final) throw new Error('the Codex session log has no model calls in this turn')
+  if (!first || !final) throw new Error('the Codex session log has no model calls in this turn')
   return {
     tokens: {
       calls: calls.length,
@@ -47,5 +49,6 @@ export function codexLogUsage(text: string, window: TurnWindow): LogUsage {
     },
     contextUsed: final.last.input,
     contextSize: final.contextSize,
+    firstContext: first.last.input,
   }
 }

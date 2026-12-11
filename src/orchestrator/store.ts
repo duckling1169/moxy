@@ -21,8 +21,11 @@ export type OrchestratorState = ModelChoice & {
 }
 export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 
-const DEFAULT_SESSION_POLICY = { maxTurns: 20, contextRatio: 0.8 }
-const CLAUDE_SESSION_POLICY = { baselineMultiple: 4, contextRatio: 0.5 }
+const DEFAULT_SESSION_POLICY = { maxTurns: 20 }
+const BASELINE_SESSION_POLICY = { baselineMultiple: 4, contextRatio: 0.5 }
+const UNBASED_SESSION_POLICY = { baselineMultiple: null, contextRatio: 0.5 }
+
+const sessionPolicy = (engine: Engine) => (engine === 'agy' ? UNBASED_SESSION_POLICY : BASELINE_SESSION_POLICY)
 
 export type WorkerTurnEnded = {
   warnings?: string[]
@@ -288,12 +291,10 @@ export class ConversationStore {
   private sessionFull(state: OrchestratorState): boolean {
     const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
     const { contextUsed, contextLimit, baselineTokens, contextTokens } = state
-    const claude = state.engine === 'claude'
-    const ratio = claude ? CLAUDE_SESSION_POLICY.contextRatio : policy.contextRatio
-    if (contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= ratio) return true
-    if (!claude) return state.sessionTurns >= policy.maxTurns
-    if (baselineTokens === null || contextTokens === null) return state.sessionTurns >= policy.maxTurns
-    return contextTokens >= baselineTokens * CLAUDE_SESSION_POLICY.baselineMultiple
+    const { baselineMultiple, contextRatio } = sessionPolicy(state.engine)
+    if (contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= contextRatio) return true
+    if (baselineMultiple === null || baselineTokens === null || contextTokens === null) return state.sessionTurns >= policy.maxTurns
+    return contextTokens >= baselineTokens * baselineMultiple
   }
 
   private resetNative(): void {
