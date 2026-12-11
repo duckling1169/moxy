@@ -31,7 +31,8 @@
     "web:preview": "npm run web:build && npm run preview:build && tsx scripts/web-preview.ts",
     "preview:build": "tsx scripts/preview-build.ts",
     "preview:publish": "tsx scripts/preview-publish.ts",
-    "check:workers": "tsx scripts/check-workers.ts"
+    "check:workers": "tsx scripts/check-workers.ts",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@agentclientprotocol/codex-acp": "2.13.0",
