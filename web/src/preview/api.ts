@@ -53,7 +53,7 @@ window.addEventListener('pagehide', (event: PageTransitionEvent) => {
 export const api = {
   state: async () => snapshot,
   conversation: async () => ({ entries: [], cursor: null }),
-  completedTasks: async () => ({ tasks: [], workers: [], cursor: null }),
+  closedTasks: async () => ({ tasks: [], workers: [], cursor: null }),
   standaloneWorkers: async () => ({ workers: [], cursor: null }),
   models: async engine => ({
     engine,

@@ -157,10 +157,9 @@ const UPGRADE_TASK_STATES = [
   CREATE_TASKS,
   `INSERT INTO tasks (id, title, repo_root, plan, notes, testing, status, revision, how_to_try, status_reason, replaced_by, waiting_on, created_at, updated_at)
    SELECT id, title, repo_root, plan, notes, testing,
-     CASE WHEN superseded_by IS NULL THEN status ELSE 'dropped' END,
+     status,
      revision, how_to_try,
-     CASE WHEN superseded_by IS NULL THEN NULL ELSE 'Replaced by a later change' END,
-     superseded_by, NULL, created_at, updated_at
+     NULL, NULL, NULL, created_at, updated_at
    FROM tasks_v15`,
   'DROP TABLE tasks_v15',
 ]

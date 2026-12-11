@@ -200,7 +200,7 @@ describe('Database', () => {
 })
 
 describe('task states upgrade', () => {
-  it('turns superseded tasks into dropped tasks with replaced_by and keeps the rest', async () => {
+  it('keeps the status of superseded tasks and drops the superseded_by value', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
     const fresh = Database.open(path, MOXY_SCHEMA)
     fresh.close()
@@ -224,7 +224,7 @@ describe('task states upgrade', () => {
     onTestFinished(() => upgraded.close())
     expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(16)
     expect(upgraded.prepare('SELECT id, status, status_reason, replaced_by, waiting_on FROM tasks ORDER BY id').all()).toEqual([
-      { id: 'old', status: 'dropped', status_reason: 'Replaced by a later change', replaced_by: 'abc123', waiting_on: null },
+      { id: 'old', status: 'completed', status_reason: null, replaced_by: null, waiting_on: null },
       { id: 'open', status: 'in_progress', status_reason: null, replaced_by: null, waiting_on: null },
     ])
     expect(existsSync(`${path}.v15.bak`)).toBe(true)

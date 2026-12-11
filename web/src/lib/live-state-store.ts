@@ -1,6 +1,8 @@
-import type { ConversationPage, Snapshot, StateDelta, TaskPage, WorkerPage } from '../../../src/contracts/api'
+import type { ClosedTaskStatus, ConversationPage, Snapshot, StateDelta, TaskPage, WorkerPage } from '../../../src/contracts/api'
 import { applyStateDelta, mergeConversation, mergeTasks, mergeWorkers } from '../../../src/contracts/state-delta'
 import { api, RequestError } from './api'
+import { closedView, freshClosed } from './closed-tasks'
+import type { ClosedPaging } from './closed-tasks'
 import { reloadChangedBuild } from './web-build'
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
@@ -11,14 +13,14 @@ export type LiveState = {
   denial: string | null
   reconnect: () => void
   conversation: { hasOlder: boolean; loading: boolean; loadOlder: () => void }
-  completedTasks: { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }
+  closedTasks: Record<ClosedTaskStatus, { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }>
   standaloneWorkers: { hasMore: boolean; loading: boolean; loadMore: () => void }
 }
 
 export type LiveTransport = {
   state: (signal?: AbortSignal) => Promise<Snapshot>
   conversation: (options?: { limit?: number; before?: string }, signal?: AbortSignal) => Promise<ConversationPage>
-  completedTasks: (options?: { limit?: number; before?: string }, signal?: AbortSignal) => Promise<TaskPage>
+  closedTasks: (status: ClosedTaskStatus, options?: { limit?: number; before?: string }, signal?: AbortSignal) => Promise<TaskPage>
   standaloneWorkers: (options?: { limit?: number; before?: string }, signal?: AbortSignal) => Promise<WorkerPage>
 }
 
@@ -45,7 +47,7 @@ export class LiveStateStore {
   private connection: Connection = 'connecting'
   private denial: string | null = null
   private loadingOlder = false
-  private completed = { loaded: false, cursor: null as string | null, loading: false }
+  private closed = freshClosed()
   private standalone = { cursor: null as string | null, exhausted: false, loading: false }
   private events: EventStreamLike | null = null
   private offlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -140,13 +142,14 @@ export class LiveStateStore {
       })
   }
 
-  loadCompletedTasks = (): void => {
-    if (this.completed.loading || (this.completed.loaded && !this.completed.cursor)) return
-    this.completed = { ...this.completed, loading: true }
+  loadClosedTasks = (status: ClosedTaskStatus): void => {
+    const paging = this.closed[status]
+    if (paging.loading || (paging.loaded && !paging.cursor)) return
+    this.setClosed(status, { ...paging, loading: true })
     this.emit()
-    const before = this.completed.loaded ? (this.completed.cursor ?? undefined) : undefined
+    const before = paging.loaded ? (paging.cursor ?? undefined) : undefined
     void this.transport
-      .completedTasks(before ? { before } : {})
+      .closedTasks(status, before ? { before } : {})
       .then(page => {
         if (this.snapshot) {
           this.snapshot = {
@@ -155,12 +158,16 @@ export class LiveStateStore {
             workers: mergeWorkers(this.snapshot.workers, page.workers),
           }
         }
-        this.completed = { loaded: true, cursor: page.cursor, loading: false }
+        this.setClosed(status, { loaded: true, cursor: page.cursor, loading: false })
       })
       .catch(() => {
-        this.completed = { ...this.completed, loading: false }
+        this.setClosed(status, { ...this.closed[status], loading: false })
       })
       .finally(() => this.emit())
+  }
+
+  private setClosed(status: ClosedTaskStatus, paging: ClosedPaging): void {
+    this.closed = { ...this.closed, [status]: paging }
   }
 
   loadMoreStandaloneWorkers = (): void => {
@@ -268,7 +275,7 @@ export class LiveStateStore {
 
   private applyFreshSnapshot(next: Snapshot): void {
     this.snapshot = next
-    this.completed = { loaded: false, cursor: null, loading: false }
+    this.closed = freshClosed()
     this.standalone = { cursor: null, exhausted: false, loading: false }
     this.emit()
   }
@@ -300,11 +307,9 @@ export class LiveStateStore {
         loading: this.loadingOlder,
         loadOlder: this.loadOlderConversation,
       },
-      completedTasks: {
-        loaded: this.completed.loaded,
-        hasMore: this.completed.loaded ? this.completed.cursor !== null : (this.snapshot?.completedTaskCount ?? 0) > 0,
-        loading: this.completed.loading,
-        load: this.loadCompletedTasks,
+      closedTasks: {
+        completed: closedView(this.closed.completed, this.snapshot?.completedTaskCount ?? 0, () => this.loadClosedTasks('completed')),
+        dropped: closedView(this.closed.dropped, this.snapshot?.droppedTaskCount ?? 0, () => this.loadClosedTasks('dropped')),
       },
       standaloneWorkers: {
         hasMore: !this.standalone.exhausted && this.snapshot !== null && loadedStandalone < this.snapshot.standaloneWorkerCount,

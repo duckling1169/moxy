@@ -41,6 +41,7 @@ function makeSnapshot(revision: number, overrides: Partial<Snapshot> = {}): Snap
     conversationCursor: `${AT2}|user|2`,
     tasks: [],
     completedTaskCount: 2,
+    droppedTaskCount: 0,
     workers: [
       {
         id: 'w2',
@@ -73,7 +74,7 @@ describe('LiveStateStore', () => {
     const transport: LiveTransport = {
       state: vi.fn(async () => resynced),
       conversation: vi.fn(async () => ({ entries: [], cursor: null })),
-      completedTasks: vi.fn(async () => ({ tasks: [], workers: [], cursor: null })),
+      closedTasks: vi.fn(async () => ({ tasks: [], workers: [], cursor: null })),
       standaloneWorkers: vi.fn(async () => ({ workers: [], cursor: null })),
     }
 
@@ -111,7 +112,7 @@ describe('LiveStateStore', () => {
         entries: [{ role: 'user' as const, inboxId: 1, source: 'user:1', text: 'older', at: AT1, orchestratorTurnId: null }],
         cursor: null,
       })),
-      completedTasks: vi.fn(async () => ({
+      closedTasks: vi.fn(async () => ({
         tasks: [
           {
             id: 'done-1',
@@ -165,10 +166,12 @@ describe('LiveStateStore', () => {
     expect(store.getState().snapshot?.conversation[0]).toMatchObject({ role: 'user', text: 'older' })
     expect(store.getState().conversation.hasOlder).toBe(false)
 
-    store.loadCompletedTasks()
-    await vi.waitFor(() => expect(store.getState().completedTasks.loaded).toBe(true))
+    store.loadClosedTasks('completed')
+    await vi.waitFor(() => expect(store.getState().closedTasks.completed.loaded).toBe(true))
     expect(store.getState().snapshot?.tasks.map(t => t.id)).toEqual(['done-1'])
-    expect(store.getState().completedTasks.hasMore).toBe(false)
+    expect(store.getState().closedTasks.completed.hasMore).toBe(false)
+    expect(store.getState().closedTasks.dropped.loaded).toBe(false)
+    expect(transport.closedTasks).toHaveBeenCalledWith('completed', {})
 
     store.loadMoreStandaloneWorkers()
     await vi.waitFor(() => expect(store.getState().snapshot?.workers).toHaveLength(2))

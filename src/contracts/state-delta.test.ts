@@ -101,6 +101,7 @@ function baseSnapshot(): Snapshot {
     conversationCursor: `${AT1}|user|10`,
     tasks: [makeTask('t1', { updatedAt: AT1 })],
     completedTaskCount: 3,
+    droppedTaskCount: 0,
     workers: [makeWorker('w1', { createdAt: AT1 })],
     standaloneWorkerCount: 2,
     learnTopics: [makeTopic('science', 'Science')],

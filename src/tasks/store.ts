@@ -1,4 +1,4 @@
-import type { Merge, MergeStatus, Task, TaskStatus } from '../contracts/api.js'
+import type { ClosedTaskStatus, Merge, MergeStatus, Task, TaskStatus } from '../contracts/api.js'
 import type { Database } from '../db/database.js'
 import { textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
@@ -70,27 +70,27 @@ export class TaskStore {
   }
 
   listOpen(): Task[] {
-    return (this.database.prepare(`SELECT * FROM tasks WHERE status != 'completed' ORDER BY updated_at DESC, id DESC`).all() as Row[]).map(
-      toTask,
-    )
+    return (
+      this.database
+        .prepare(`SELECT * FROM tasks WHERE status IN ('in_progress', 'on_hold') ORDER BY updated_at DESC, id DESC`)
+        .all() as Row[]
+    ).map(toTask)
   }
 
-  countCompleted(): number {
-    return Number(this.database.prepare(`SELECT COUNT(*) AS total FROM tasks WHERE status = 'completed'`).get()?.total ?? 0)
+  count(status: ClosedTaskStatus): number {
+    return Number(this.database.prepare('SELECT COUNT(*) AS total FROM tasks WHERE status = ?').get(status)?.total ?? 0)
   }
 
-  listCompletedPage(options: { limit?: number; before?: string } = {}): { tasks: Task[]; cursor: string | null } {
+  listPage(status: ClosedTaskStatus, options: { limit?: number; before?: string } = {}): { tasks: Task[]; cursor: string | null } {
     const limit = Math.max(1, Math.min(options.limit ?? 20, 100))
     const parsed = options.before ? parseKeyCursor(options.before) : null
     if (options.before && !parsed) throw new Error('invalid task cursor')
     const rows = (
       parsed
         ? this.database
-            .prepare(
-              `SELECT * FROM tasks WHERE status = 'completed' AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?`,
-            )
-            .all(parsed.at, parsed.id, limit + 1)
-        : this.database.prepare(`SELECT * FROM tasks WHERE status = 'completed' ORDER BY updated_at DESC, id DESC LIMIT ?`).all(limit + 1)
+            .prepare('SELECT * FROM tasks WHERE status = ? AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?')
+            .all(status, parsed.at, parsed.id, limit + 1)
+        : this.database.prepare('SELECT * FROM tasks WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT ?').all(status, limit + 1)
     ) as Row[]
     const hasMore = rows.length > limit
     const selected = (hasMore ? rows.slice(0, limit) : rows).map(toTask)

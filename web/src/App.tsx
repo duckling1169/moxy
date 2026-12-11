@@ -176,7 +176,7 @@ export function App() {
             ) : (
               <TaskList
                 snapshot={snapshot}
-                completedTasks={live.completedTasks}
+                closedTasks={live.closedTasks}
                 standaloneWorkers={live.standaloneWorkers}
                 offline={offline}
                 route={route}

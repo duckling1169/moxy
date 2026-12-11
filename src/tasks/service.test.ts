@@ -294,12 +294,18 @@ describe('task states', () => {
     expect(done).toMatchObject({ status: 'completed', waitingOn: null })
   })
 
-  it('lists on-hold tasks as open and leaves completed out', async () => {
+  it('lists on-hold tasks as open, and pages dropped and completed tasks separately', async () => {
     const { tasks } = await setup()
     const held = await tasks.create({ title: 'Held' })
     await tasks.update(held.id, { status: 'on_hold', reason: 'Later' })
     expect(tasks.listOpen().map(task => task.id)).toEqual([held.id])
     await tasks.update(held.id, { status: 'completed', howToTry: 'Look' })
     expect(tasks.listOpen()).toEqual([])
+    const gone = await tasks.create({ title: 'Gone' })
+    await tasks.update(gone.id, { status: 'dropped', reason: 'Abandoned' })
+    expect(tasks.listOpen()).toEqual([])
+    expect(tasks.count('dropped')).toBe(1)
+    expect(tasks.listPage('dropped').tasks.map(task => task.id)).toEqual([gone.id])
+    expect(tasks.listPage('completed').tasks.map(task => task.id)).toEqual([held.id])
   })
 })
