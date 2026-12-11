@@ -1,0 +1,3 @@
+#!/bin/sh
+npm run check || exit 1
+npx tsx scripts/pre-push.ts
