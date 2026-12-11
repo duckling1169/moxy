@@ -11,6 +11,10 @@ class FakeEventStream implements EventStreamLike {
   private readonly handlers = new Map<string, ((event: MessageEvent<string>) => void)[]>()
   closed = false
 
+  get readyState(): number {
+    return this.closed ? 2 : 0
+  }
+
   addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void {
     this.handlers.set(type, [...(this.handlers.get(type) ?? []), listener])
   }

@@ -23,12 +23,15 @@ export type LiveTransport = {
 }
 
 export type EventStreamLike = {
+  readonly readyState: number
   addEventListener: (type: string, listener: (event: MessageEvent<string>) => void) => void
   close: () => void
 }
 
 const OFFLINE_AFTER_MS = 15_000
 const ACCESS_CHECK_MS = 5_000
+const RETRY_AFTER_MS = 2_000
+const EVENT_STREAM_CLOSED = 2
 
 function oldestStandaloneCursor(snapshot: Snapshot | null): string | undefined {
   if (!snapshot) return undefined
@@ -46,6 +49,7 @@ export class LiveStateStore {
   private standalone = { cursor: null as string | null, exhausted: false, loading: false }
   private events: EventStreamLike | null = null
   private offlineTimer: ReturnType<typeof setTimeout> | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
   private probe: AbortController | null = null
   private resyncing: AbortController | null = null
   private readonly pendingDeltas: string[] = []
@@ -68,7 +72,7 @@ export class LiveStateStore {
   getState = (): LiveState => this.cached
 
   connect(): void {
-    this.disconnect()
+    this.closeStream()
     const events = this.openEvents('/api/events')
     this.events = events
     events.addEventListener('open', () => {
@@ -79,15 +83,25 @@ export class LiveStateStore {
       void reloadChangedBuild(this.buildCheck.signal).catch(() => {})
       this.resync()
     })
-    this.offlineTimer = setTimeout(() => this.setConnection('offline'), OFFLINE_AFTER_MS)
+    this.offlineTimer ??= setTimeout(() => this.setConnection('offline'), OFFLINE_AFTER_MS)
     events.addEventListener('state', event => this.onState(event.data))
     events.addEventListener('delta', event => this.onDelta(event.data))
     events.addEventListener('error', () => this.onError(events))
   }
 
   disconnect(): void {
-    this.buildCheck?.abort()
     this.clearOffline()
+    this.closeStream()
+  }
+
+  resume = (): void => {
+    if (this.events && !this.denial) this.connect()
+  }
+
+  private closeStream(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.buildCheck?.abort()
     this.probe?.abort()
     this.probe = null
     this.resyncing?.abort()
@@ -99,6 +113,7 @@ export class LiveStateStore {
   reconnect = (): void => {
     this.denial = null
     this.connection = 'connecting'
+    this.clearOffline()
     this.emit()
     this.connect()
   }
@@ -201,6 +216,7 @@ export class LiveStateStore {
   }
 
   private onError(events: EventStreamLike): void {
+    if (this.events !== events) return
     this.resyncing?.abort()
     this.resyncing = null
     if (this.connection !== 'offline') this.connection = 'reconnecting'
@@ -221,6 +237,9 @@ export class LiveStateStore {
       })
       .finally(() => {
         if (this.probe === controller) this.probe = null
+        if (this.events === events && events.readyState === EVENT_STREAM_CLOSED && !this.denial) {
+          this.retryTimer ??= setTimeout(() => this.connect(), RETRY_AFTER_MS)
+        }
       })
   }
 
