@@ -10,7 +10,7 @@ import { now } from '../shared/clock.js'
 import { settlesWithin } from '../shared/deadline.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
-import type { UsageRecorder } from '../usage/recorder.js'
+import type { MeasuredContext, UsageRecorder } from '../usage/recorder.js'
 import { failoverNote, interruptedHandoff, limitText } from './failover.js'
 import { renderInbox, withContext } from './inbox.js'
 import type { ConversationStore, OrchestratorTurnEnding, ReceivedItem } from './store.js'
@@ -130,8 +130,8 @@ export class OrchestratorLoop {
     return true
   }
 
-  private async recordUsage(turn: OrchestratorTurn, reply: TurnResult): Promise<void> {
-    const warnings = await this.options.usage?.record(
+  private async recordUsage(turn: OrchestratorTurn, reply: TurnResult): Promise<MeasuredContext | undefined> {
+    const recorded = await this.options.usage?.record(
       {
         role: 'orchestrator',
         workerId: null,
@@ -145,7 +145,8 @@ export class OrchestratorLoop {
       },
       reply,
     )
-    for (const warning of warnings ?? []) this.options.log(`orchestrator turn ${turn.id}: ${warning}`)
+    for (const warning of recorded?.warnings ?? []) this.options.log(`orchestrator turn ${turn.id}: ${warning}`)
+    return recorded?.measured
   }
 
   private async attempt(
@@ -199,7 +200,7 @@ export class OrchestratorLoop {
       const reply = await session.prompt(withContext(prefix, renderInbox(items)), update => {
         if (update.kind === 'text') this.options.conversation.appendOutput(turn.id, update.text)
       })
-      await this.recordUsage(turn, reply)
+      const measured = await this.recordUsage(turn, reply)
       const limited = reply.error ? limitText(reply.error, reply.output) : null
       return {
         ending: {
@@ -210,6 +211,7 @@ export class OrchestratorLoop {
           nativeSessionId: reply.nativeSessionId,
           recovery: limited ? recovery(limited) : null,
           context: reply.context,
+          measured,
         },
         prompted,
       }

@@ -12,7 +12,7 @@ const schemaOf = (database: Database) =>
 it('upgrades v10 to v11, keeps turns, backs up v10 and matches a fresh v11 schema', async () => {
   const home = await temporaryHome()
   const path = join(home, 'moxy.db')
-  const old = Database.open(path, { version: 10, statements: MOXY_SCHEMA.statements.slice(0, -3), upgrades: {} })
+  const old = Database.open(path, { version: 10, statements: MOXY_SCHEMA.statements.slice(0, -5), upgrades: {} })
   old.prepare("INSERT INTO orchestrator_turns(engine,status,started_at,output) VALUES ('claude','completed','2026-01-01','Hello')").run()
   old.close()
 

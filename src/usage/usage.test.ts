@@ -59,13 +59,14 @@ it('records reported usage and returns a warning instead of failing when the log
   const recorder = new UsageRecorder(store, home)
   const reported = { calls: null, input: 4, cacheRead: null, cacheWrite: null, output: 2 }
   expect(
-    await recorder.record({ ...turn, engine: 'codex' }, { nativeSessionId: 'gone', usage: reported, context: { used: 8, limit: 80 } }),
+    (await recorder.record({ ...turn, engine: 'codex' }, { nativeSessionId: 'gone', usage: reported, context: { used: 8, limit: 80 } }))
+      .warnings,
   ).toEqual(['token usage unavailable: no Codex session log was found for this session'])
   expect(store.forWorker('w1').get(1)).toEqual({ ...reported, contextUsed: 8, contextSize: 80 })
 })
 
 it('never stores zero for figures nobody reported', async () => {
   const { store } = await open()
-  expect(await new UsageRecorder(store).record(turn, { nativeSessionId: null })).toEqual([])
+  expect((await new UsageRecorder(store).record(turn, { nativeSessionId: null })).warnings).toEqual([])
   expect(store.forWorker('w1').get(1)).toEqual(NONE)
 })
