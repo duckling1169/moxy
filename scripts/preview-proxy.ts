@@ -34,6 +34,7 @@ export function createPreviewProxy(login: string) {
         },
         response => {
           outgoing.writeHead(response.statusCode ?? 502, response.headers)
+          response.on('aborted', () => outgoing.destroy())
           response.pipe(outgoing)
         },
       )
@@ -42,6 +43,7 @@ export function createPreviewProxy(login: string) {
         if (!outgoing.headersSent) outgoing.writeHead(502)
         outgoing.end('Preview server unavailable')
       })
+      outgoing.on('close', () => upstream.destroy())
       incoming.pipe(upstream)
     })
   return { lookup, server }
