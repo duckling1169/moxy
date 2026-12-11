@@ -100,4 +100,11 @@ it('measures Codex first and final context from the rollout and drops readings b
   expect((await recorder.record(codex, { nativeSessionId: 'good' })).measured).toEqual({ first: 20_000, last: 31_000 })
   expect((await recorder.record(codex, { nativeSessionId: 'over' })).measured).toEqual({ first: null, last: null })
   expect((await recorder.record({ ...turn, engine: 'agy' }, { nativeSessionId: 'any' })).measured).toEqual({ first: null, last: null })
+  expect(
+    (await recorder.record({ ...turn, engine: 'agy' }, { nativeSessionId: 'any', context: { used: 120_000, limit: 1_000_000 } })).measured,
+  ).toEqual({ first: 120_000, last: 120_000 })
+  expect((await recorder.record(codex, { nativeSessionId: 'good', context: { used: 5_000, limit: 258_000 } })).measured).toEqual({
+    first: 20_000,
+    last: 31_000,
+  })
 })

@@ -34,7 +34,11 @@ const UNMEASURED: MeasuredContext = { first: null, last: null }
 const withinWindow = (value: number | null | undefined, size: number | null): number | null =>
   typeof value === 'number' && value > 0 && (size === null || value <= size) ? value : null
 
-function measuredContext(usage: LogUsage | null | undefined): MeasuredContext {
+function measuredContext(engine: Engine, usage: LogUsage | null | undefined, reported: UsedReply['context']): MeasuredContext {
+  if (engine === 'agy') {
+    const occupied = withinWindow(reported?.used, reported?.limit ?? null)
+    return { first: occupied, last: occupied }
+  }
   if (!usage) return UNMEASURED
   return { first: withinWindow(usage.firstContext, usage.contextSize), last: withinWindow(usage.contextUsed, usage.contextSize) }
 }
@@ -65,7 +69,7 @@ export class UsageRecorder {
       this.store.record({ ...turn, ...usage })
       return {
         warnings: log.warning ? [log.warning] : [],
-        measured: measuredContext(log.usage),
+        measured: measuredContext(turn.engine, log.usage, reply.context),
       }
     } catch (error) {
       return { warnings: [`token usage was not recorded: ${errorText(error)}`], measured: UNMEASURED }
