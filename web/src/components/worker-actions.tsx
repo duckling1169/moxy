@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useComposerDraft } from '@/hooks/use-composer-draft'
 
 import type { Turn, Worker } from '@contracts/api'
 import { ModelLabel } from '@/components/model-label'
@@ -23,7 +24,7 @@ export function WorkerActions({
   offline: boolean
   onError: (message: string) => void
 }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useComposerDraft(`worker:${worker.id}`)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const act = reportingTo(onError)

@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useComposerDraft } from '@/hooks/use-composer-draft'
 
 import type { ModelChoice } from '@contracts/api'
 import type { LearnObjective, LearnObjectiveState, LearnTopic } from '@contracts/learn'
@@ -49,7 +50,7 @@ export function TopicChat({
   onSelectTopic: (id: string) => void
   onError: (message: string) => void
 }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useComposerDraft(`learn:${scope}`)
   const chat = useFetched(signal => api.learnChat(scope, signal), [scope, revision])
   const transport: ChatTransport = useMemo(
     () => ({
@@ -97,6 +98,7 @@ export function TopicChat({
         </Text>
       )}
       <Composer
+        scope={`learn:${scope}`}
         orchestrator={orchestrator}
         running={isRunning}
         offline={offline}

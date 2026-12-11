@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { ComposerBox } from '@/components/ui/composer-box'
 import { EmptyState } from '@/components/ui/empty-state'
 import { api } from '@/lib/api'
+import { useComposerDraft } from '@/hooks/use-composer-draft'
+import { useDraftFiles } from '@/hooks/use-draft-files'
 import type { ChatTransport } from '@/lib/api'
 import { errorMessage, reportingTo } from '@/lib/errors'
 import { composerGutter, readingColumn } from '@/lib/styles'
@@ -26,9 +28,12 @@ const FALLBACK_HINTS = [
 ]
 
 export function MoxyComposer({ snapshot, offline, onError }: { snapshot: Snapshot; offline: boolean; onError: (message: string) => void }) {
+  const [value, onChange] = useComposerDraft('orchestrator')
   const running = snapshot.conversation.some(entry => entry.role === 'orchestrator' && entry.turn.status === 'in_progress')
   return (
     <Composer
+      value={value}
+      onChange={onChange}
       orchestrator={snapshot.orchestrator}
       running={running}
       offline={offline}
@@ -48,6 +53,7 @@ export function Composer({
   placeholder,
   conversation,
   value,
+  scope = 'orchestrator',
   onChange,
 }: {
   orchestrator: ModelChoice
@@ -58,21 +64,20 @@ export function Composer({
   label?: string
   placeholder?: string
   conversation?: Message[]
-  value?: string
-  onChange?: (value: string) => void
+  value: string
+  scope?: string
+  onChange: (value: string) => void
 }) {
-  const [internalText, setInternalText] = useState('')
   const [sendError, setSendError] = useState<string | null>(null)
-  const text = value ?? internalText
+  const text = value
   const setText = (next: string) => {
-    setInternalText(next)
     setSendError(null)
-    onChange?.(next)
+    onChange(next)
   }
-  const [files, setFiles] = useState<{ id: number; file: File }[]>([])
+  const [files, setFiles] = useDraftFiles(scope)
   const [sending, setSending] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
-  const nextFileId = useRef(0)
+  const nextFileId = useRef((files.at(-1)?.id ?? -1) + 1)
   const uploaded = useRef(new WeakMap<File, string>())
   const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
   const empty = text.trim() === '' && files.length === 0
