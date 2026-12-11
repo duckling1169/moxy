@@ -3,7 +3,6 @@ import { join } from 'node:path'
 
 import { expect, it, onTestFinished } from 'vitest'
 
-import type { Engine } from '../contracts/engines.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
 import { FakeAdapter } from '../testing/fake-adapter.js'
@@ -138,22 +137,73 @@ it('resets the baseline on failure, interruption, engine change and model change
   reset(() => conversation.configure({ engine: 'codex', model: null, effort: null }))
 })
 
-it('keeps non-Claude engines on the 20-turn cap and 80% occupancy with no baseline logic', async () => {
-  for (const engine of ['codex', 'agy'] as Engine[]) {
-    const { conversation } = await open()
-    conversation.configure({ engine, model: null, effort: null })
-    turn(conversation, 'one', { ...measured(1_000, 1_000_000), context: { used: 79, limit: 100 } })
-    expect(begin(conversation, 'two').nativeSessionId).toBe('native')
-    conversation.endTurn(conversation.runningTurn()?.id ?? 0, {
-      status: 'completed',
-      output: 'Done',
-      error: null,
-      nativeSessionId: 'native',
-      ...measured(null, 9_000_000),
-      context: { used: 80, limit: 100 },
-    })
-    expect(begin(conversation, 'three').nativeSessionId).toBeNull()
+function endMeasured(conversation: ConversationStore, ending: Partial<OrchestratorTurnEnding>) {
+  conversation.endTurn(conversation.runningTurn()?.id ?? 0, {
+    status: 'completed',
+    output: 'Done',
+    error: null,
+    nativeSessionId: 'native',
+    ...ending,
+  })
+}
+
+it('applies the four-times baseline, 50% window and past-twenty-turn rules to Codex', async () => {
+  const { conversation } = await open()
+  conversation.configure({ engine: 'codex', model: null, effort: null })
+  turn(conversation, 'one', measured(20_000, 25_000))
+  for (let count = 2; count <= 30; count++) {
+    expect(begin(conversation, `c-${count}`).nativeSessionId).toBe('native')
+    endMeasured(conversation, measured(null, 25_000 + count * 100))
   }
+  expect(begin(conversation, 'near').nativeSessionId).toBe('native')
+  endMeasured(conversation, measured(null, 79_999))
+  expect(begin(conversation, 'edge').nativeSessionId).toBe('native')
+  endMeasured(conversation, measured(null, 80_000))
+  expect(begin(conversation, 'rotated').nativeSessionId).toBeNull()
+
+  const safety = await open()
+  safety.conversation.configure({ engine: 'codex', model: null, effort: null })
+  turn(safety.conversation, 'one', { ...measured(300_000, 300_000), context: { used: 500, limit: 1000 } })
+  expect(begin(safety.conversation, 'two').nativeSessionId).toBeNull()
+})
+
+it('keeps the 20-turn fallback for Codex without a valid baseline or reading', async () => {
+  for (const readings of [{}, measured(null, 50_000), measured(20_000, null)]) {
+    const { conversation } = await open()
+    conversation.configure({ engine: 'codex', model: null, effort: null })
+    for (let count = 1; count <= 20; count++) {
+      expect(begin(conversation, `t-${count}`).nativeSessionId).toBe(count === 1 ? null : 'native')
+      endMeasured(conversation, count === 1 ? readings : {})
+    }
+    expect(begin(conversation, 'after').nativeSessionId).toBeNull()
+  }
+})
+
+it('rotates agy at 50% of the reported window or after twenty turns, never by baseline', async () => {
+  const { conversation } = await open()
+  conversation.configure({ engine: 'agy', model: null, effort: null })
+  turn(conversation, 'one', { ...measured(1_000, 1_000_000), context: { used: 499, limit: 1000 } })
+  expect(conversation.orchestrator().baselineTokens).toBe(1_000)
+  expect(begin(conversation, 'two').nativeSessionId).toBe('native')
+  endMeasured(conversation, { ...measured(null, 9_000_000), context: { used: 500, limit: 1000 } })
+  expect(begin(conversation, 'three').nativeSessionId).toBeNull()
+
+  const capped = await open()
+  capped.conversation.configure({ engine: 'agy', model: null, effort: null })
+  for (let count = 1; count <= 20; count++) {
+    expect(begin(capped.conversation, `a-${count}`).nativeSessionId).toBe(count === 1 ? null : 'native')
+    endMeasured(capped.conversation, { ...measured(count === 1 ? 1_000 : null, 1_001), context: { used: 10, limit: 1000 } })
+  }
+  expect(begin(capped.conversation, 'after').nativeSessionId).toBeNull()
+})
+
+it('never carries a baseline between engines', async () => {
+  const { conversation } = await open()
+  turn(conversation, 'claude', measured(20_000, 25_000))
+  conversation.configure({ engine: 'codex', model: null, effort: null })
+  expect(conversation.orchestrator()).toMatchObject({ baselineTokens: null, contextTokens: null })
+  turn(conversation, 'codex', measured(30_000, 35_000))
+  expect(conversation.orchestrator().baselineTokens).toBe(30_000)
 })
 
 it('preserves the baseline across a restart and does not invent one for an upgraded session', async () => {

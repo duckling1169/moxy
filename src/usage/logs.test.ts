@@ -96,7 +96,14 @@ it('sums Codex last-call usage inside the turn and skips repeated token counts',
     tokens: { calls: 2, input: 800, cacheRead: 2100, cacheWrite: 100, output: 80 },
     contextUsed: 2000,
     contextSize: 475_000,
+    firstContext: 1000,
   })
+})
+
+it('orders Codex calls by time when reading first and final context', () => {
+  const late = tokenCount('2026-12-01T10:00:30.000Z', { input_tokens: 5000 }, { input_tokens: 4000, output_tokens: 1 })
+  const early = tokenCount('2026-12-01T10:00:05.000Z', { input_tokens: 1000 }, { input_tokens: 900, output_tokens: 1 })
+  expect(codexLogUsage(lines(late, early), window)).toMatchObject({ firstContext: 900, contextUsed: 4000 })
 })
 
 it('finds session logs under the home folder and fails soft', async () => {

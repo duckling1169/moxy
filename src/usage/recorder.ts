@@ -3,6 +3,7 @@ import type { TokenUsage, UsageRole } from '../contracts/usage.js'
 import { errorText } from '../shared/errors.js'
 import { mergeUsage } from './merge.js'
 import { sessionLogUsage } from './session-log.js'
+import type { LogUsage } from './sum.js'
 import type { UsageStore } from './store.js'
 
 export type UsedTurn = {
@@ -30,6 +31,14 @@ export type RecordedUsage = { warnings: string[]; measured: MeasuredContext }
 const LOG_SETTLE_MS = 2000
 const UNMEASURED: MeasuredContext = { first: null, last: null }
 
+const withinWindow = (value: number | null | undefined, size: number | null): number | null =>
+  typeof value === 'number' && value > 0 && (size === null || value <= size) ? value : null
+
+function measuredContext(usage: LogUsage | null | undefined): MeasuredContext {
+  if (!usage) return UNMEASURED
+  return { first: withinWindow(usage.firstContext, usage.contextSize), last: withinWindow(usage.contextUsed, usage.contextSize) }
+}
+
 export class UsageRecorder {
   constructor(
     private readonly store: UsageStore,
@@ -56,7 +65,7 @@ export class UsageRecorder {
       this.store.record({ ...turn, ...usage })
       return {
         warnings: log.warning ? [log.warning] : [],
-        measured: { first: log.usage?.firstContext ?? null, last: log.usage?.contextUsed ?? null },
+        measured: measuredContext(log.usage),
       }
     } catch (error) {
       return { warnings: [`token usage was not recorded: ${errorText(error)}`], measured: UNMEASURED }

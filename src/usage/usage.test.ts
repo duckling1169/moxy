@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 
@@ -69,4 +70,34 @@ it('never stores zero for figures nobody reported', async () => {
   const { store } = await open()
   expect((await new UsageRecorder(store).record(turn, { nativeSessionId: null })).warnings).toEqual([])
   expect(store.forWorker('w1').get(1)).toEqual(NONE)
+})
+
+it('measures Codex first and final context from the rollout and drops readings beyond the window', async () => {
+  const home = await temporaryHome()
+  const day = join(home, '.codex', 'sessions', '2026', '12', '01')
+  await mkdir(day, { recursive: true })
+  const event = (at: string, input: number, size: number) =>
+    JSON.stringify({
+      type: 'event_msg',
+      timestamp: at,
+      payload: {
+        type: 'token_count',
+        info: {
+          total_token_usage: { input_tokens: input },
+          last_token_usage: { input_tokens: input, output_tokens: 1 },
+          model_context_window: size,
+        },
+      },
+    })
+  await writeFile(
+    join(day, 'rollout-2026-12-01T10-00-00-good.jsonl'),
+    [event('2026-12-01T10:00:10.000Z', 20_000, 258_000), event('2026-12-01T10:00:40.000Z', 31_000, 258_000)].join('\n'),
+  )
+  await writeFile(join(day, 'rollout-2026-12-01T10-00-00-over.jsonl'), event('2026-12-01T10:00:10.000Z', 300_000, 258_000))
+  const { store } = await open()
+  const recorder = new UsageRecorder(store, home)
+  const codex = { ...turn, engine: 'codex' as const }
+  expect((await recorder.record(codex, { nativeSessionId: 'good' })).measured).toEqual({ first: 20_000, last: 31_000 })
+  expect((await recorder.record(codex, { nativeSessionId: 'over' })).measured).toEqual({ first: null, last: null })
+  expect((await recorder.record({ ...turn, engine: 'agy' }, { nativeSessionId: 'any' })).measured).toEqual({ first: null, last: null })
 })
