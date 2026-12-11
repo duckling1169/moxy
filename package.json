@@ -32,7 +32,7 @@
     "preview:build": "tsx scripts/preview-build.ts",
     "preview:publish": "tsx scripts/preview-publish.ts",
     "check:workers": "tsx scripts/check-workers.ts",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git config core.hooksPath .githooks || exit 0"
   },
   "dependencies": {
     "@agentclientprotocol/codex-acp": "2.13.0",

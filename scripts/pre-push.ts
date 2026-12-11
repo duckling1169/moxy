@@ -30,10 +30,10 @@ if (!diff.trim()) {
     console.error('Warning: push diff truncated to 200000 characters.')
     diff = diff.slice(0, 200_000)
   }
-  const result = spawnSync('claude', ['-p', '--model', 'haiku'], {
+  const result = spawnSync('claude -p --model haiku', {
     encoding: 'utf8',
     input: `${prompt}\n\n${diff}`,
-    shell: process.platform === 'win32',
+    shell: true,
   })
   if (result.error || result.status !== 0) console.error('Warning: Claude review unavailable; allowing push.')
   else if (result.stdout.trim() !== 'OK') {
