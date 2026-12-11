@@ -1,9 +1,9 @@
-import type { MemoryAction } from '../contracts/api.js'
+import type { EventAction } from '../contracts/api.js'
 import type { NoteLinks, NoteMeta, NoteRead, NoteReference, NoteSummary, RecallPage } from '../contracts/recall.js'
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
-import { recordMemoryEvent } from './events.js'
+import { runningTurnId } from './running-turn.js'
 import { hasLink, linksFor, NOTE_PROJECT, NOTE_REPO, NOTE_TASK, replaceLinks } from './links.js'
 import { pageBounds, pageOf } from './page.js'
 import type { PageInput } from './page.js'
@@ -88,7 +88,7 @@ export class Notes {
     const result = this.database
       .prepare('INSERT INTO notes (title, body, revision, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
       .run(title, input.body, at, at)
-    return this.snapshot(Number(result.lastInsertRowid), { action: 'created', links: input, taskId })
+    return this.snapshot(Number(result.lastInsertRowid), { action: 'added', links: input, taskId })
   }
 
   update(input: NoteUpdate): NoteMeta {
@@ -164,7 +164,7 @@ export class Notes {
 
   private write(
     id: number,
-    input: { action: MemoryAction; title: string; body: string; deletedAt: string | null; links?: Partial<NoteLinks> },
+    input: { action: EventAction; title: string; body: string; deletedAt: string | null; links?: Partial<NoteLinks> },
   ): NoteMeta {
     this.database
       .prepare('UPDATE notes SET title = ?, body = ?, updated_at = ?, deleted_at = ?, revision = revision + 1 WHERE id = ?')
@@ -172,7 +172,7 @@ export class Notes {
     return this.snapshot(id, { action: input.action, links: input.links })
   }
 
-  private snapshot(id: number, change: { action: MemoryAction; links?: Partial<NoteLinks>; taskId?: string }): NoteMeta {
+  private snapshot(id: number, change: { action: EventAction; links?: Partial<NoteLinks>; taskId?: string }): NoteMeta {
     const links = change.links ?? {}
     if (links.taskIds !== undefined) replaceLinks(this.database, NOTE_TASK, { id, values: links.taskIds })
     if (links.projectIds !== undefined) replaceLinks(this.database, NOTE_PROJECT, { id, values: links.projectIds })
@@ -182,14 +182,12 @@ export class Notes {
       .prepare('INSERT INTO note_versions SELECT id, revision, title, body, updated_at, deleted_at, ? FROM notes WHERE id = ?')
       .run(JSON.stringify(currentLinks), id)
     const meta = metadata(this.current(id), currentLinks)
-    recordMemoryEvent(this.database, {
-      kind: 'note',
-      action: change.action,
-      itemId: id,
-      name: meta.title,
-      revision: meta.revision,
-      taskId: change.taskId,
-    })
+    this.database
+      .prepare(
+        `INSERT INTO note_events (action, note_id, name, revision, at, task_id, orchestrator_turn_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(change.action, id, meta.title, meta.revision, now(), change.taskId ?? null, runningTurnId(this.database))
     return meta
   }
 }

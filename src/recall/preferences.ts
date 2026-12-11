@@ -1,8 +1,8 @@
-import type { MemoryAction } from '../contracts/api.js'
+import type { EventAction } from '../contracts/api.js'
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
-import { recordMemoryEvent } from './events.js'
+import { runningTurnId } from './running-turn.js'
 import { pageBounds, pageOf } from './page.js'
 import type { PageInput } from './page.js'
 
@@ -106,7 +106,7 @@ export class Preferences {
     this.database
       .prepare('INSERT INTO preferences (id, title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, title, body, Number(change.loadOnStartup ?? false), at, at)
-    return this.record(this.get(id), 'created')
+    return this.record(this.get(id), 'added')
   }
 
   private lastRevision(id: number): number {
@@ -123,7 +123,7 @@ export class Preferences {
     return row
   }
 
-  private record(entry: Preference, action: MemoryAction): Preference {
+  private record(entry: Preference, action: EventAction): Preference {
     const revision = this.lastRevision(entry.id) + 1
     this.database
       .prepare(
@@ -140,7 +140,12 @@ export class Preferences {
         entry.updatedAt,
         Number(action === 'deleted'),
       )
-    recordMemoryEvent(this.database, { kind: 'preference', action, itemId: entry.id, name: entry.title, revision })
+    this.database
+      .prepare(
+        `INSERT INTO preference_events (action, preference_id, name, revision, at, orchestrator_turn_id)
+        VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(action, entry.id, entry.title, revision, now(), runningTurnId(this.database))
     return entry
   }
 }

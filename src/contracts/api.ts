@@ -117,13 +117,12 @@ export type OrchestratorTurn = TurnFields & {
   suggestion?: string | null
 }
 
-export type MemoryKind = 'preference' | 'note'
-export type MemoryAction = 'created' | 'updated' | 'deleted' | 'restored'
+export type EventAction = 'added' | 'updated' | 'deleted' | 'restored'
 
 export type PreferenceEvent = {
   role: 'event'
   id: number
-  action: MemoryAction
+  action: EventAction
   preferenceId: number
   name: string
   revision: number
