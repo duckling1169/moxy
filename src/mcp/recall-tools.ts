@@ -2,23 +2,23 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
-import type { ConversationHistory } from '../memory/history.js'
-import { PROJECT_NOTE_LIMIT } from '../memory/notes.js'
-import type { ProjectNotes } from '../memory/notes.js'
-import { PREFERENCE_LIMITS } from '../memory/preferences.js'
-import type { Preferences } from '../memory/preferences.js'
+import type { ConversationHistory } from '../recall/history.js'
+import { PROJECT_NOTE_LIMIT } from '../recall/notes.js'
+import type { ProjectNotes } from '../recall/notes.js'
+import { PREFERENCE_LIMITS } from '../recall/preferences.js'
+import type { Preferences } from '../recall/preferences.js'
 
 const readOnly = { annotations: { readOnlyHint: true } }
 
-type MemoryToolsDeps = {
+type RecallToolsDeps = {
   preferences: Preferences
   notes: ProjectNotes
   history: ConversationHistory
 }
 
-export function registerMemoryTools(
+export function registerRecallTools(
   server: McpServer,
-  { preferences, notes, history }: MemoryToolsDeps,
+  { preferences, notes, history }: RecallToolsDeps,
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
   server.registerTool(
@@ -29,6 +29,16 @@ export function registerMemoryTools(
       ...readOnly,
     },
     () => asToolResult(() => preferences.list()),
+  )
+  server.registerTool(
+    'preference_get',
+    {
+      title: 'Get a preference',
+      description: 'Read the full saved preference by id from preference_list or preference_search.',
+      inputSchema: { id: z.number().int() },
+      ...readOnly,
+    },
+    ({ id }) => asToolResult(() => preferences.get(id)),
   )
   server.registerTool(
     'preference_search',

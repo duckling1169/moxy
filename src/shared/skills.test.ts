@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { expect, it } from 'vitest'
 
-import { SkillLibrary } from './skills.js'
+import { SkillLibrary, skillsRoot } from './skills.js'
 
 async function skill(folder: string, name: string, description: string) {
   await mkdir(folder, { recursive: true })
@@ -15,6 +15,13 @@ async function library() {
   const root = await mkdtemp(join(tmpdir(), 'moxy-skills-'))
   return { root, builtIn: join(root, 'built-in'), user: join(root, 'user') }
 }
+
+it('discovers preference-review in the bundled skills', async () => {
+  const { user } = await library()
+  expect(new SkillLibrary(skillsRoot, user).list()).toContainEqual(
+    expect.objectContaining({ name: 'preference-review', source: 'built-in' }),
+  )
+})
 
 it('lets a user skill replace a built-in skill of the same name, reading both folders on each call', async () => {
   const { builtIn, user } = await library()

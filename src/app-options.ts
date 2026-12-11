@@ -20,6 +20,7 @@ export type MoxyOptions = {
   tailscaleOwner?: () => Promise<string | null>
   testOrPreviewTailscalePeerLookup?: TailscalePeerLookup
   staticDir?: string
+  builtInSkillsRoot?: string
   log?: Log
   limitReaders?: LimitReaders
   models?: Pick<ModelCatalog, 'get'>

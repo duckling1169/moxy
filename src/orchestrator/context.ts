@@ -1,6 +1,6 @@
 import type { Message, Task } from '../contracts/api.js'
-import type { ProjectNoteSummary } from '../memory/notes.js'
-import type { Preference } from '../memory/preferences.js'
+import type { ProjectNoteSummary } from '../recall/notes.js'
+import type { Preference } from '../recall/preferences.js'
 import { renderUserMessage } from './inbox.js'
 
 type HandoffInput = {

@@ -93,7 +93,7 @@ export default defineConfig(
       'src/orchestrator/**/*.ts',
       'src/workers/**/*.ts',
       'src/tasks/**/*.ts',
-      'src/memory/**/*.ts',
+      'src/recall/**/*.ts',
       'src/engines/**/*.ts',
       'src/repos/**/*.ts',
       'src/learn/**/*.ts',

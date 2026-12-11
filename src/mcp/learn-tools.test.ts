@@ -1,11 +1,11 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { describe, expect, it } from 'vitest'
 
 import { readFile } from 'node:fs/promises'
 
 import type { LearnObjective, LearnObjectiveEvent, LearnTopic } from '../contracts/learn.js'
 import { FakeAdapter } from '../testing/fake-adapter.js'
+import { connectMcp } from '../testing/mcp-client.js'
 import { startTestMoxy } from '../testing/test-moxy.js'
 
 const OBJECTIVES = [
@@ -13,17 +13,6 @@ const OBJECTIVES = [
   { label: 'Test linear independence', passBar: 'Determines whether a set of vectors is independent without hints.' },
   { label: 'Compute basis and dimension', passBar: 'Finds a basis and dimension for a subspace on an unseen problem.' },
 ]
-
-async function connectMcp(url: string, token: string): Promise<Client> {
-  const client = new Client({ name: 'learn-test', version: '1' })
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(url), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    }),
-  )
-  onTestFinished(() => client.close())
-  return client
-}
 
 async function callJson<T>(client: Client, name: string, args: Record<string, unknown> = {}): Promise<T> {
   const reply = await client.callTool({ name, arguments: args })

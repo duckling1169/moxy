@@ -8,18 +8,18 @@ import { MOXY_MCP_NAME } from '../contracts/mcp.js'
 import type { Limits } from '../engines/limits/service.js'
 import { checkModelChoice } from '../engines/models.js'
 import type { ModelCatalog } from '../engines/models.js'
-import type { ConversationHistory } from '../memory/history.js'
-import type { ProjectNotes } from '../memory/notes.js'
-import type { Preferences } from '../memory/preferences.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
 import type { Orchestrator } from '../orchestrator/service.js'
+import type { ConversationHistory } from '../recall/history.js'
+import type { ProjectNotes } from '../recall/notes.js'
+import type { Preferences } from '../recall/preferences.js'
 import type { SkillLibrary } from '../shared/skills.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { UsageStore } from '../usage/store.js'
 import type { Restarter } from '../platform/restart.js'
-import { registerMemoryTools } from './memory-tools.js'
+import { registerRecallTools } from './recall-tools.js'
 import { registerSkillTools } from './skill-tools.js'
 import { asToolResult, clipped } from './tool-result.js'
 import { registerRestartTool } from './restart-tool.js'
@@ -61,7 +61,7 @@ export function createOrchestratorMcpServer(
     ({ path, name }) => asToolResult(() => orchestrator.attachImage(path, name)),
   )
 
-  registerMemoryTools(server, { preferences, notes, history }, asToolResult)
+  registerRecallTools(server, { preferences, notes, history }, asToolResult)
   registerSkillTools(server, skills, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)

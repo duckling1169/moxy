@@ -78,7 +78,7 @@ Existing installs must keep their data. In `src/db/schema.ts`:
 
 1. Change `MOXY_SCHEMA.statements` so that a fresh install gets the new shape.
 2. Raise `MOXY_SCHEMA.version` by one.
-3. Add `upgrades[<new version>]` to take the previous version to the new shape. `UPGRADE_V4_TO_V5` shows the pattern: rename the old table, create the new one, copy the rows, drop the old one and recreate its indexes.
+3. Add `upgrades[<new version>]` to take the previous version to the new shape.
 4. In `src/db/database.test.ts`, build a database at the previous version and open it with the new schema. Check that the rows are kept, the backup exists and the result matches a fresh database.
 5. Run `npm run check`.
 

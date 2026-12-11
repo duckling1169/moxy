@@ -14,9 +14,6 @@ import { isEngineInstalled } from './engines/specs.js'
 import { LearnService } from './learn/service.js'
 import { LearnStore } from './learn/store.js'
 import { DEFAULT_MCP_PORT, startMcpServer } from './mcp/server.js'
-import { ConversationHistory } from './memory/history.js'
-import { ProjectNotes } from './memory/notes.js'
-import { Preferences } from './memory/preferences.js'
 import { handoffContext } from './orchestrator/context.js'
 import { FollowUps } from './orchestrator/follow-ups.js'
 import { OrchestratorLoop } from './orchestrator/loop.js'
@@ -29,6 +26,9 @@ import { createRestarter } from './platform/restart.js'
 import { openRestartRecord } from './platform/restart-record.js'
 import type { Restarter } from './platform/restart.js'
 import { tailscaleOwner } from './platform/tailscale.js'
+import { ConversationHistory } from './recall/history.js'
+import { ProjectNotes } from './recall/notes.js'
+import { Preferences } from './recall/preferences.js'
 import { protectedFolders } from './repos/folders.js'
 import { Merger } from './repos/merge.js'
 import { Worktrees } from './repos/worktrees.js'
@@ -96,7 +96,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     const uploads = new Uploads(paths.uploads)
     const orchestrator = new Orchestrator(conversation, (input, attach) => uploads.importImage(input, attach))
     let loop: OrchestratorLoop | null = null
-    const skills = new SkillLibrary(skillsRoot, paths.skills)
+    const skills = new SkillLibrary(options.builtInSkillsRoot ?? skillsRoot, paths.skills)
     const preferences = new Preferences(database)
     const history = new ConversationHistory(database)
     const followUps = new FollowUps(database, { wake: () => loop?.wake(), onError: error => log(`follow-up failed: ${errorText(error)}`) })
