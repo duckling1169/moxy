@@ -46,4 +46,25 @@ describe('Preferences', () => {
     expect(preferences.search('commits')[0]?.body).toBe('Ask before you PUSH to main')
     expect(() => preferences.search('  ')).toThrow('query')
   })
+
+  it('reads and restores earlier preference revisions after removal without reusing the id', async () => {
+    const preferences = await open()
+    const { id } = preferences.update({ title: 'Standing rule', body: 'First', loadOnStartup: true })
+    preferences.update({ id, body: 'Second', loadOnStartup: false })
+    preferences.update({ id, remove: true })
+    expect(preferences.all()).toEqual([])
+    expect(preferences.update({ title: 'New', body: 'Unrelated' }).id).toBeGreaterThan(id)
+    expect(preferences.history({ id, limit: 2 })).toMatchObject({
+      nextOffset: 2,
+      omittedCount: 1,
+      items: [
+        { revision: 3, removed: true },
+        { revision: 2, removed: false, loadOnStartup: false },
+      ],
+    })
+    expect(preferences.get(id, 1)).toMatchObject({ body: 'First', loadOnStartup: true })
+    expect(preferences.restore({ id, revision: 1 })).toMatchObject({ body: 'First', loadOnStartup: true })
+    expect(preferences.history({ id }).items.map(version => version.revision)).toEqual([4, 3, 2, 1])
+    expect(preferences.get(id).body).toBe('First')
+  })
 })

@@ -1,7 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
-import type { Task } from '../contracts/api.js'
 import { ENGINES } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_NAME } from '../contracts/mcp.js'
@@ -12,17 +11,21 @@ import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
 import type { Orchestrator } from '../orchestrator/service.js'
 import type { ConversationHistory } from '../recall/history.js'
-import type { ProjectNotes } from '../recall/notes.js'
+import type { Notes } from '../recall/notes.js'
 import type { Preferences } from '../recall/preferences.js'
+import type { Projects } from '../recall/projects.js'
 import type { SkillLibrary } from '../shared/skills.js'
 import { messageText } from '../workers/prompt.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { UsageStore } from '../usage/store.js'
 import type { Restarter } from '../platform/restart.js'
+import { registerTaskTools, taskId } from './task-tools.js'
 import { registerRecallTools } from './recall-tools.js'
+import { registerNoteTools } from './note-tools.js'
+import { registerProjectTools } from './project-tools.js'
 import { registerSkillTools } from './skill-tools.js'
-import { asToolResult, clipped } from './tool-result.js'
+import { asToolResult } from './tool-result.js'
 import { registerRestartTool } from './restart-tool.js'
 import { registerUsageTools } from './usage-tools.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
@@ -36,24 +39,32 @@ export type OrchestratorToolsDeps = {
   followUps: FollowUps
   skills: SkillLibrary
   preferences: Preferences
-  notes: ProjectNotes
+  notes: Notes
+  projects: Projects
   history: ConversationHistory
   usage: UsageStore
   restart: Pick<Restarter, 'request'>
 }
 
 const workerId = z.string().describe('A worker id from worker_start or worker_list')
-const TASK_FIELD_NAMES: Record<string, string> = { feedback: 'notes', reason: 'statusReason' }
-
-const taskId = z.string().describe('A task id from task_create or task_list')
 const readOnly = { annotations: { readOnlyHint: true } }
 
-function acknowledge(task: Task, changed: string[]) {
-  return { id: task.id, title: task.title, status: task.status, changed, revision: task.revision }
-}
-
 export function createOrchestratorMcpServer(
-  { orchestrator, workers, tasks, models, limits, followUps, skills, preferences, notes, history, usage, restart }: OrchestratorToolsDeps,
+  {
+    orchestrator,
+    workers,
+    tasks,
+    models,
+    limits,
+    followUps,
+    skills,
+    preferences,
+    notes,
+    projects,
+    history,
+    usage,
+    restart,
+  }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
@@ -64,7 +75,9 @@ export function createOrchestratorMcpServer(
     ({ path, name }) => asToolResult(() => orchestrator.attachImage(path, name)),
   )
 
-  registerRecallTools(server, { preferences, notes, history }, asToolResult)
+  registerRecallTools(server, { preferences, history }, asToolResult)
+  registerNoteTools(server, notes)
+  registerProjectTools(server, projects)
   registerSkillTools(server, skills, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)
@@ -125,106 +138,7 @@ export function createOrchestratorMcpServer(
     () => asToolResult(() => limits.snapshot()),
   )
 
-  server.registerTool(
-    'task_create',
-    {
-      title: 'Create a task',
-      description: 'Record a piece of work the user asked for, with its repo, agreed plan and how it is tested. Tasks start in_progress.',
-      inputSchema: {
-        title: z.string(),
-        folder: z.string().optional().describe('A folder in the repo the task changes; omit for work outside any repo'),
-        plan: z.string().optional(),
-        testing: z.string().optional().describe("How this repo's changes are tried, such as the URL to refresh"),
-      },
-    },
-    args =>
-      asToolResult(async () =>
-        acknowledge(
-          await tasks.create(args),
-          Object.keys(args).map(key => (key === 'folder' ? 'repoRoot' : key)),
-        ),
-      ),
-  )
-
-  server.registerTool(
-    'task_update',
-    {
-      title: 'Update a task',
-      description: `Update task fields (title, plan, notes, testing) or transition status. Set status="completed" with how_to_try (and revision for repo tasks) to deliver and notify the user. Use on_hold when the user parks a task, dropped when it's abandoned or replaced, and in_progress with feedback to reopen.`,
-      inputSchema: {
-        task_id: taskId,
-        title: z.string().optional(),
-        plan: z.string().optional(),
-        notes: z.string().optional(),
-        testing: z.string().optional(),
-        status: z.enum(['in_progress', 'on_hold', 'completed', 'dropped']).optional(),
-        reason: z.string().optional().describe('Why the task is on hold or dropped. Required for on_hold and dropped.'),
-        replaced_by: z.string().optional().describe('The task that replaces this one. Only with status="dropped".'),
-        waiting_on: z
-          .string()
-          .optional()
-          .describe(
-            'One line on what you need from the user for this task. Set it when you ask them something about it; set "" once they answer.',
-          ),
-        revision: z.string().optional().describe('The merged commit the user tries when completing a repo task'),
-        how_to_try: z.string().optional().describe("What to open or run when completing, following the repo's usual testing workflow"),
-        feedback: z.string().optional().describe("The user's feedback, appended to notes when reopening"),
-      },
-    },
-    ({ task_id, how_to_try, replaced_by, waiting_on, ...rest }) =>
-      asToolResult(async () => {
-        const updated = await tasks.update(task_id, {
-          ...rest,
-          ...(how_to_try !== undefined ? { howToTry: how_to_try } : {}),
-          ...(replaced_by !== undefined ? { replacedBy: replaced_by } : {}),
-          ...(waiting_on !== undefined ? { waitingOn: waiting_on } : {}),
-        })
-        const changed = [
-          ...Object.keys(rest).map(key => TASK_FIELD_NAMES[key] ?? key),
-          ...(how_to_try !== undefined ? ['howToTry'] : []),
-          ...(replaced_by !== undefined ? ['replacedBy'] : []),
-          ...(waiting_on !== undefined ? ['waitingOn'] : []),
-        ]
-        return acknowledge(updated, [...new Set(changed)])
-      }),
-  )
-
-  server.registerTool(
-    'task_get',
-    {
-      title: 'Read a task',
-      description: "A task's notes, workers and merges. Long text is capped at 2,000 characters per field; full=true reads all text.",
-      inputSchema: { task_id: taskId, full: z.boolean().optional() },
-      ...readOnly,
-    },
-    args =>
-      asToolResult(() => {
-        const detail = tasks.get(args.task_id)
-        const task = { ...detail.task }
-        if (!args.full) {
-          for (const field of ['plan', 'notes', 'testing', 'howToTry'] as const) {
-            const text = task[field]
-            if (text !== null) task[field] = clipped(text, 2000, `task_get(task_id="${task.id}", full=true)`) ?? ''
-          }
-        }
-        return { ...detail, task, workers: detail.workers.map(summarizeWorker) }
-      }),
-  )
-
-  server.registerTool('task_list', { title: 'List tasks', description: 'Every task, most recently changed first.', ...readOnly }, () =>
-    asToolResult(() =>
-      tasks.list().map(({ id, title, status, repoRoot, revision, statusReason, replacedBy, waitingOn }) => ({
-        id,
-        title,
-        status,
-        repoRoot,
-        revision,
-        statusReason,
-        replacedBy,
-        waitingOn,
-      })),
-    ),
-  )
+  registerTaskTools(server, tasks)
 
   server.registerTool(
     'worker_start',

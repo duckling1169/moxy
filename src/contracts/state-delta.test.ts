@@ -14,7 +14,6 @@ function makeTask(id: string, overrides: Partial<Task> = {}): Task {
     title: `Task ${id}`,
     repoRoot: null,
     plan: '',
-    notes: '',
     testing: '',
     status: 'in_progress',
     revision: null,

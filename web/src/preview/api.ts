@@ -8,6 +8,7 @@ export type { ChatTransport } from '../lib/api'
 import { initialSnapshot } from './data'
 import { sampleHistory, sampleObjectives, sampleReply, topicRequest } from './learn'
 import { sampleMerges, sampleSteps } from './tasks'
+import { NOTES } from './task-text'
 import { sampleTurns } from './worker-turns'
 
 let snapshot: Snapshot = structuredClone(initialSnapshot)
@@ -149,7 +150,28 @@ export const api = {
   task: async id => {
     const task = snapshot.tasks.find(item => item.id === id)
     if (!task) throw new Error('Sample task not found.')
-    return { task, workers: snapshot.workers.filter(item => item.taskId === id), merges: sampleMerges.filter(item => item.taskId === id) }
+    return {
+      task,
+      workers: snapshot.workers.filter(item => item.taskId === id),
+      merges: sampleMerges.filter(item => item.taskId === id),
+      noteRefs: id === 'sample-task' ? [sampleNote] : [],
+      noteRefsNextOffset: null,
+      projects: [],
+      repoRoots: task.repoRoot ? [task.repoRoot] : [],
+    }
+  },
+  taskNotes: async () => ({ items: [], nextOffset: null, omittedCount: 0 }),
+  taskNote: async (_taskId, noteId, options) => {
+    if (noteId !== sampleNote.id || (options?.revision !== undefined && options.revision !== sampleNote.revision))
+      throw new Error('Sample note not found.')
+    const offset = options?.offset ?? 0
+    const body = NOTES.slice(offset, offset + 600)
+    return {
+      ...sampleNote,
+      body,
+      returnedCharacters: body.length,
+      nextOffset: offset + body.length < NOTES.length ? offset + body.length : null,
+    }
   },
   worker: async id => ({
     worker: worker(id),
@@ -177,3 +199,19 @@ export const api = {
   messageWorker: unavailable,
   stopWorker: unavailable,
 } satisfies typeof liveApi
+
+const sampleNote = {
+  id: 1,
+  title: 'Reordering decisions',
+  revision: 1,
+  createdAt: '2026-11-20T12:00:00.000Z',
+  updatedAt: '2026-11-20T12:00:00.000Z',
+  deletedAt: null,
+  source: null,
+  taskIds: ['sample-task'],
+  projectIds: [],
+  repos: [],
+  bodyLength: NOTES.length,
+  excerpt: NOTES.slice(0, 120),
+  excerptCharacters: 120,
+}

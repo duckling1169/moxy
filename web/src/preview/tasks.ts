@@ -1,6 +1,6 @@
 import type { Merge, Task, TaskStatus, TurnStatus, Worker } from '@contracts/api'
 
-import { NOTES, PLAN, TESTING } from './task-text'
+import { PLAN, TESTING } from './task-text'
 
 const WORKSPACE = 'Preview workspace'
 const NOW = Date.now()
@@ -52,7 +52,6 @@ type TaskSeed = {
   replacedBy?: string
   updated: number
   plan?: string
-  notes?: string
   testing?: string
   howToTry?: string
   revision?: string
@@ -64,7 +63,6 @@ function task(seed: TaskSeed): Task {
     title: seed.title,
     repoRoot: WORKSPACE,
     plan: seed.plan ?? 'Short sample plan.',
-    notes: seed.notes ?? 'Short sample notes.',
     testing: seed.testing ?? 'Run the unit tests.',
     status: seed.status,
     statusReason: seed.statusReason ?? null,
@@ -84,7 +82,6 @@ export const sampleTasks: Task[] = [
     status: 'in_progress',
     updated: 1,
     plan: PLAN,
-    notes: NOTES,
     testing: TESTING,
   }),
   task({

@@ -1,30 +1,37 @@
 import { randomBytes } from 'node:crypto'
 
 import type { ClosedTaskStatus, Merge, Task, TaskDetail, TaskPage, TaskStatus, Worker } from '../contracts/api.js'
+import type { Notes } from '../recall/notes.js'
+import type { Projects } from '../recall/projects.js'
 import { samePath } from '../repos/folders.js'
 import type { MergeRequest, Merger } from '../repos/merge.js'
 import type { Worktrees } from '../repos/worktrees.js'
 import { errorText } from '../shared/errors.js'
 import type { StartWorkerInput, Workers } from '../workers/service.js'
-import type { TaskMutation, TaskNotes, TaskStore } from './store.js'
+import type { TaskFields, TaskMutation, TaskStore } from './store.js'
 import { planStatus } from './transitions.js'
 
-export type NewTask = { title: string; folder?: string; plan?: string; testing?: string }
+type TaskLinks = { projectIds?: number[]; repos?: string[] }
 
-export type TaskUpdate = TaskNotes & {
-  status?: TaskStatus
-  revision?: string
-  howToTry?: string
-  feedback?: string
-  reason?: string
-  replacedBy?: string
-  waitingOn?: string
-}
+export type NewTask = TaskLinks & { title: string; folder?: string; plan?: string; testing?: string }
+
+export type TaskUpdate = TaskFields &
+  TaskLinks & {
+    status?: TaskStatus
+    revision?: string
+    howToTry?: string
+    feedback?: string
+    reason?: string
+    replacedBy?: string
+    waitingOn?: string
+  }
 
 export type TaskWorkerInput = Omit<StartWorkerInput, 'taskId' | 'folder'> & { folder?: string }
 
 export type TasksOptions = {
   store: TaskStore
+  notes: Pick<Notes, 'createInTransaction' | 'listForTask' | 'getForTask'>
+  projects: Pick<Projects, 'listForTask' | 'setForTask'>
   workers: Workers
   worktrees: Worktrees
   merger: Merger
@@ -41,45 +48,90 @@ export class Tasks {
   async create(input: NewTask): Promise<Task> {
     const title = input.title.trim()
     if (!title) throw new Error('a title is required')
-    const repo = input.folder
-      ? await this.options.worktrees.repoOf(input.folder).catch(() => {
-          throw new Error(`folder not found: ${input.folder}`)
-        })
-      : null
-    return this.store.create({
-      id: randomBytes(4).toString('hex'),
-      title,
-      repoRoot: repo?.root ?? null,
-      plan: input.plan ?? '',
-      testing: input.testing ?? '',
+    const repoRoot = input.folder ? await this.repoRoot(input.folder) : null
+    const repos = input.repos ? await this.resolveRepos(input.repos) : undefined
+    return this.store.transaction(() => {
+      const task = this.store.create({
+        id: randomBytes(4).toString('hex'),
+        title,
+        repoRoot,
+        plan: input.plan ?? '',
+        testing: input.testing ?? '',
+      })
+      this.setLinks(task.id, { projectIds: input.projectIds, repos })
+      return task
     })
   }
 
   async update(id: string, patch: TaskUpdate): Promise<Task> {
     if (patch.title !== undefined && !patch.title.trim()) throw new Error('a title cannot be empty')
-    const baseNotes: TaskNotes = {
-      ...(patch.title !== undefined ? { title: patch.title } : {}),
-      ...(patch.plan !== undefined ? { plan: patch.plan } : {}),
-      ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
-      ...(patch.testing !== undefined ? { testing: patch.testing } : {}),
+    const { projectIds, repos, feedback, title, plan, testing } = patch
+    if (feedback !== undefined && !feedback.trim()) throw new Error('feedback is required')
+    if (feedback !== undefined && patch.status !== undefined && patch.status !== 'in_progress') {
+      throw new Error('feedback only applies to an in_progress task')
     }
-    const change = planStatus(this.store.mustGet(id), patch, replacement => this.store.get(replacement) !== null)
-    if (patch.status === 'completed')
-      return this.complete(id, { ...baseNotes, ...change }, { revision: patch.revision, howToTry: patch.howToTry ?? '' })
+    const links = { projectIds, repos: repos ? await this.resolveRepos(repos) : undefined }
+    const current = this.store.mustGet(id)
+    const status = feedback !== undefined && current.status === 'completed' ? 'in_progress' : patch.status
+    const change = planStatus(current, { ...patch, status }, replacement => this.store.get(replacement) !== null)
+    const fields = { title, plan, testing, ...change }
+    if (status === 'completed') return this.complete(id, { ...patch, ...links }, fields)
     if (patch.revision !== undefined || patch.howToTry !== undefined) {
       throw new Error('revision and howToTry can only be set when completing a task with status "completed"')
     }
-    const mutation: TaskMutation = { ...baseNotes, ...change }
-    if (patch.feedback !== undefined) {
-      const note = patch.feedback.trim()
-      if (!note) throw new Error('feedback is required')
-      mutation.appendNote = `Feedback: ${note}`
-    }
-    return this.store.update(id, mutation)
+    return this.store.transaction(() => {
+      const task = this.store.update(id, fields)
+      this.setLinks(id, links)
+      if (feedback !== undefined) this.options.notes.createInTransaction({ title: `Feedback on task ${id}`, body: feedback, taskIds: [id] })
+      return task
+    })
+  }
+
+  private async repoRoot(folder: string): Promise<string | null> {
+    const repo = await this.options.worktrees.repoOf(folder).catch(() => {
+      throw new Error(`folder not found: ${folder}`)
+    })
+    return repo?.root ?? null
+  }
+
+  private async resolveRepos(folders: readonly string[]): Promise<string[]> {
+    const roots = await Promise.all(
+      folders.map(async folder => {
+        const root = await this.repoRoot(folder)
+        if (!root) throw new Error(`${folder} is not in a Git repository`)
+        return root
+      }),
+    )
+    return roots.filter((root, index) => !roots.slice(0, index).some(previous => samePath(previous, root)))
+  }
+
+  private setLinks(id: string, links: TaskLinks): void {
+    if (links.repos !== undefined) this.store.setRepos(id, links.repos)
+    if (links.projectIds !== undefined) this.options.projects.setForTask(id, links.projectIds)
   }
 
   get(id: string): TaskDetail {
-    return { task: this.store.mustGet(id), workers: this.options.workers.listForTask(id), merges: this.store.merges(id) }
+    const task = this.store.mustGet(id)
+    const notes = this.options.notes.listForTask(id)
+    return {
+      task,
+      workers: this.options.workers.listForTask(id),
+      merges: this.store.merges(id),
+      repoRoots: this.store.repos(id),
+      noteRefs: notes.items,
+      noteRefsNextOffset: notes.nextOffset,
+      projects: this.options.projects.listForTask(id),
+    }
+  }
+
+  listNotes(id: string, offset?: number): ReturnType<Notes['listForTask']> {
+    this.store.mustGet(id)
+    return this.options.notes.listForTask(id, offset)
+  }
+
+  getNote(id: string, input: Parameters<Notes['getForTask']>[1]): ReturnType<Notes['getForTask']> {
+    this.store.mustGet(id)
+    return this.options.notes.getForTask(id, input)
   }
 
   list(): Task[] {
@@ -107,7 +159,10 @@ export class Tasks {
     if (!folder) throw new Error(`task ${taskId} has no repo, so the worker needs a folder`)
     if (task.repoRoot) {
       const repo = await this.options.worktrees.repoOf(folder).catch(() => null)
-      if (!repo || !samePath(repo.root, task.repoRoot)) throw new Error(`${folder} is not in task ${taskId}'s repo ${task.repoRoot}`)
+      const allowedRoots = [task.repoRoot, ...this.store.repos(taskId)]
+      if (!repo || !allowedRoots.some(root => samePath(repo.root, root))) {
+        throw new Error(`${folder} is not in task ${taskId}'s repo ${task.repoRoot} or an associated repository`)
+      }
     }
     return this.options.workers.start({ ...input, folder, taskId })
   }
@@ -148,26 +203,25 @@ export class Tasks {
     return this.store.interruptRunningMerges('Moxy restarted during this merge; check the checkout for an unfinished merge')
   }
 
-  private async complete(taskId: string, notes: TaskMutation, delivery: { revision?: string; howToTry: string }): Promise<Task> {
+  private async complete(taskId: string, delivery: TaskUpdate, fields: TaskMutation): Promise<Task> {
     const task = this.store.mustGet(taskId)
-    const howToTry = delivery.howToTry.trim()
+    const howToTry = delivery.howToTry?.trim()
     if (!howToTry) throw new Error('say how the user can try it')
     if (task.repoRoot && !delivery.revision) throw new Error(`task ${taskId} is in ${task.repoRoot}, so give the revision to try`)
     if (!task.repoRoot && delivery.revision) throw new Error(`task ${taskId} has no repo, so it has no revision`)
     let workers = this.checkDeliveryIdle(taskId)
     let revision: string | null = null
     if (task.repoRoot && delivery.revision) {
-      const base = workers.at(-1)?.repo?.base
+      const base = executionBase(workers, task.repoRoot)
       revision = await this.options.worktrees.deliveryCommit(task.repoRoot, delivery.revision, base)
       workers = this.checkDeliveryIdle(taskId)
-      if (workers.at(-1)?.repo?.base !== base) throw new Error(`task ${taskId}'s delivery branch changed; try completing again`)
+      if (executionBase(workers, task.repoRoot) !== base) throw new Error(`task ${taskId}'s delivery branch changed; try completing again`)
     }
     const current = this.store.mustGet(taskId)
-    const delivered = this.store.update(taskId, {
-      ...notes,
-      status: 'completed',
-      revision,
-      howToTry,
+    const delivered = this.store.transaction(() => {
+      const updated = this.store.update(taskId, { ...fields, status: 'completed', revision, howToTry })
+      this.setLinks(taskId, delivery)
+      return updated
     })
     if (current.status !== 'completed' || current.revision !== revision || current.howToTry !== howToTry) {
       this.options.onCompleted?.(delivered)
@@ -184,4 +238,8 @@ export class Tasks {
     }
     return workers
   }
+}
+
+function executionBase(workers: Worker[], repoRoot: string): string | undefined {
+  return workers.findLast(worker => worker.repo && samePath(worker.repo.root, repoRoot))?.repo?.base
 }

@@ -242,7 +242,6 @@ tasks.create({
   plan: 'Add an Appearance setting (System, Light, Dark), saved in localStorage, that sets a class on the html element.',
   testing: 'npm run dev, then localhost:5173. Smoke test: npm run e2e -- settings.',
 })
-tasks.update('dark-mode', { notes: 'Reuse the existing CSS variables; no theme library.' })
 worker(
   'codex-dark-mode',
   { title: 'Dark mode toggle', engine: 'codex', model: 'gpt-5.5', effort: 'high', taskId: 'dark-mode' },

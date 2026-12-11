@@ -8,7 +8,6 @@ const base: Task = {
   title: 'A',
   repoRoot: null,
   plan: '',
-  notes: '',
   testing: '',
   status: 'in_progress',
   revision: null,

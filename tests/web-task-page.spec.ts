@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import type { TaskDetail } from '../src/contracts/api.js'
 
 import { isMobile, showTasks } from './viewport.js'
 
-const SHOTS = 'test-results/task-page-preview'
+const SHOTS = 'tmp/task-page-preview'
 
 async function open(page: Page, task: string) {
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -22,6 +23,70 @@ async function top(locator: Locator) {
 
 test.beforeEach(async ({ page }) => {
   if (isMobile(page)) await page.setViewportSize({ width: 390, height: 844 })
+})
+
+test('linked notes load on demand and continue only when requested', async ({ page }) => {
+  let reads = 0
+  await page.route('**/api/tasks/dark-mode', async route => {
+    const response = await route.fetch()
+    const detail = (await response.json()) as TaskDetail
+    await route.fulfill({ json: { ...detail, noteRefs: [{ id: 7, title: 'Design decisions', revision: 2 }], noteRefsNextOffset: 1 } })
+  })
+  await page.route('**/api/tasks/dark-mode/notes?*', route =>
+    route.fulfill({ json: { items: [{ id: 8, title: 'Later note', revision: 1 }], nextOffset: null, omittedCount: 0 } }),
+  )
+  await page.route('**/api/tasks/dark-mode/notes/7?*', async route => {
+    reads += 1
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('revision')).toBe('2')
+    const offset = url.searchParams.get('offset')
+    await route.fulfill({ json: { body: offset ? 'Second page' : 'First page', nextOffset: offset ? null : 10 } })
+  })
+  await page.goto('/#/tasks/dark-mode')
+  const details = page.getByRole('complementary', { name: 'Details' })
+  await expect(details.getByRole('button', { name: 'Notes', exact: true })).toBeVisible()
+  expect(reads).toBe(0)
+  await details.getByRole('button', { name: 'Notes', exact: true }).click()
+  expect(reads).toBe(0)
+  await details.getByRole('button', { name: 'Load more notes' }).click()
+  await expect(details.getByRole('button', { name: 'Later note' })).toBeVisible()
+  await details.getByRole('button', { name: 'Design decisions', exact: true }).click()
+  await expect(details.getByText('First page')).toBeVisible()
+  expect(reads).toBe(1)
+  await details.getByRole('button', { name: 'Load more' }).click()
+  await expect(details.getByText('First pageSecond page')).toBeVisible()
+  expect(reads).toBe(2)
+  await expect(details.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+})
+
+test('linked notes render in dark and light themes', async ({ page }) => {
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.goto('/preview/index.html?task=sample-task')
+    await page.evaluate(value => localStorage.setItem('moxy:preview:theme', value), theme)
+    await page.reload()
+    const details = page.getByRole('complementary', { name: 'Details' })
+    await details.getByRole('button', { name: 'Notes', exact: true }).click()
+    await details.getByRole('button', { name: 'Reordering decisions', exact: true }).click()
+    await expect(details.getByText('The first worker built the drag handle', { exact: false })).toBeVisible()
+    await details.getByText('The first worker built the drag handle', { exact: false }).scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${SHOTS}/notes-${theme}-${isMobile(page) ? '390' : 'desktop'}.png` })
+  }
+})
+
+test('an unrelated update keeps linked notes open', async ({ page }) => {
+  test.skip(isMobile(page))
+  const details = await open(page, 'sample-task')
+  const notes = details.getByRole('button', { name: 'Notes', exact: true })
+  await notes.click()
+  await details.getByRole('button', { name: 'Reordering decisions', exact: true }).click()
+  await expect(details.getByText('The first worker built the drag handle', { exact: false })).toBeVisible()
+  const composer = page.getByRole('textbox', { name: /message/i }).first()
+  await composer.fill('A separate update')
+  await composer.press('Enter')
+  await expect(page.getByText('A separate update')).toBeVisible()
+  await expect(notes).toHaveAttribute('aria-expanded', 'true')
+  await expect(details.getByText('The first worker built the drag handle', { exact: false })).toBeVisible()
 })
 
 test('task page orders state, current worker, testing, timeline, then folded plan and notes', async ({ page }, testInfo) => {
@@ -66,7 +131,10 @@ test('task page orders state, current worker, testing, timeline, then folded pla
   await expect(first).toContainText('5e56498')
   await expect(details.getByText('Merged')).toHaveCount(4)
   await details.getByRole('button', { name: 'Notes', exact: true }).click()
+  await details.getByRole('button', { name: 'Reordering decisions', exact: true }).click()
   await expect(details.getByRole('heading', { name: 'Decisions' })).toBeVisible()
+  await details.getByRole('button', { name: 'Load more', exact: true }).click()
+  await expect(details.getByRole('heading', { name: 'Follow-ups' })).toBeVisible()
   expect(testInfo.project.name).toBeTruthy()
 })
 

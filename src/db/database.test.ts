@@ -9,6 +9,7 @@ import { LEARN_AREAS } from '../contracts/learn.js'
 import { temporaryHome } from '../testing/harness.js'
 import { Database, DatabaseInUseError } from './database.js'
 import type { Schema } from './database.js'
+import { openV17 } from './schema-v17.test-helper.js'
 import { MOXY_SCHEMA } from './schema.js'
 
 const NOTES: Schema = {
@@ -157,11 +158,11 @@ describe('Database', () => {
     expect(() => Database.open(path, NOTES)).toThrow('newer')
   })
 
-  it('creates the v17 schema and seeds the orchestrator and learn areas', async () => {
+  it('creates the current schema and seeds the orchestrator and learn areas', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
     const fresh = Database.open(path, MOXY_SCHEMA)
     onTestFinished(() => fresh.close())
-    expect(fresh.prepare('PRAGMA user_version').get()?.user_version).toBe(17)
+    expect(fresh.prepare('PRAGMA user_version').get()?.user_version).toBe(MOXY_SCHEMA.version)
     expect(fresh.prepare('SELECT id, engine FROM orchestrator').all()).toEqual([{ id: 1, engine: 'claude' }])
     expect(fresh.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
       LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
@@ -174,7 +175,7 @@ describe('Database', () => {
     const older = { ...NOTES, version: 14 }
     Database.open(path, older).close()
 
-    expect(() => Database.open(path, MOXY_SCHEMA)).toThrow('cannot upgrade database schema from version 14 to 17')
+    expect(() => Database.open(path, MOXY_SCHEMA)).toThrow(`cannot upgrade database schema from version 14 to ${MOXY_SCHEMA.version}`)
     expect(existsSync(`${path}.v14.bak`)).toBe(false)
     const reopened = Database.open(path, older)
     onTestFinished(() => reopened.close())
@@ -202,8 +203,7 @@ describe('Database', () => {
 describe('task states upgrade', () => {
   it('keeps the status of superseded tasks and drops the superseded_by value', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
-    const fresh = Database.open(path, MOXY_SCHEMA)
-    fresh.close()
+    openV17(path).close()
     const raw = new DatabaseSync(path)
     raw.exec('PRAGMA foreign_keys = OFF')
     raw.exec('ALTER TABLE workers DROP COLUMN why')
@@ -223,7 +223,7 @@ describe('task states upgrade', () => {
 
     const upgraded = Database.open(path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(17)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(MOXY_SCHEMA.version)
     expect(upgraded.prepare('SELECT id, status, status_reason, replaced_by, waiting_on FROM tasks ORDER BY id').all()).toEqual([
       { id: 'old', status: 'completed', status_reason: null, replaced_by: null, waiting_on: null },
       { id: 'open', status: 'in_progress', status_reason: null, replaced_by: null, waiting_on: null },
@@ -241,7 +241,7 @@ describe('task states upgrade', () => {
 describe('worker why upgrade', () => {
   it('adds an empty why to existing workers and matches a fresh database', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
-    Database.open(path, MOXY_SCHEMA).close()
+    openV17(path).close()
     const raw = new DatabaseSync(path)
     raw.exec('ALTER TABLE workers DROP COLUMN why')
     raw.exec(`INSERT INTO workers (id, title, engine, folder, cwd, created_at) VALUES ('old', 'Old', 'claude', '/repo', '/repo', 'then')`)
@@ -250,7 +250,7 @@ describe('worker why upgrade', () => {
 
     const upgraded = Database.open(path, MOXY_SCHEMA)
     onTestFinished(() => upgraded.close())
-    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(17)
+    expect(upgraded.prepare('PRAGMA user_version').get()?.user_version).toBe(MOXY_SCHEMA.version)
     expect(upgraded.prepare('SELECT id, why FROM workers').all()).toEqual([{ id: 'old', why: '' }])
     expect(existsSync(`${path}.v16.bak`)).toBe(true)
 

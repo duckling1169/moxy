@@ -19,6 +19,7 @@ import type {
 import type { Engine } from '@contracts/engines'
 import type { LearnChatState } from '@contracts/learn'
 import type { PushReport, PushStatus, PushSubscriptionJson } from '@contracts/push'
+import type { NoteRead, NoteReference, RecallPage } from '@contracts/recall'
 
 export class RequestError extends Error {
   constructor(
@@ -100,6 +101,15 @@ export const api = {
   learnRetry: (scope: string, body: { turnId: number; settings?: ModelChoice }) =>
     post<OrchestratorTurn>(`${learnChatPath(scope)}/retry`, body),
   task: (id: string, signal?: AbortSignal) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`, { signal }),
+  taskNotes: (taskId: string, offset: number) =>
+    request<RecallPage<NoteReference>>(pageUrl(`/api/tasks/${encodeURIComponent(taskId)}/notes`, { offset })),
+  taskNote: (taskId: string, noteId: number, options: { revision?: number; offset?: number; signal?: AbortSignal } = {}) =>
+    request<NoteRead>(
+      pageUrl(`/api/tasks/${encodeURIComponent(taskId)}/notes/${noteId}`, { revision: options.revision, offset: options.offset }),
+      {
+        signal: options.signal,
+      },
+    ),
   worker: (id: string, signal?: AbortSignal) => request<WorkerDetail>(workerPath(id), { signal }),
   changes: (id: string, signal?: AbortSignal) => request<WorkerChanges>(`${workerPath(id)}/changes`, { signal }),
   activity: (id: string, signal?: AbortSignal) => request<WorkerActivity>(`${workerPath(id)}/activity`, { signal }),

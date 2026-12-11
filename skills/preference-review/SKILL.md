@@ -13,15 +13,15 @@ Preferences are the user's standing rules. Each one costs context: entries switc
    - Overlap: two entries say the same thing. Merge them.
    - Contradiction: entries disagree, or a later message from the user overrides one. Ask which wins.
    - Stale: mentions tools, engines, models, repos or features that no longer exist. Update or delete.
-   - Wrong home: facts about one repo belong in its project note; a recurring procedure belongs in a skill; copied docs and credentials don't belong anywhere. Store a pointer instead.
+   - Wrong home: facts about a repo belong in a relevant note linked to that repo; a recurring procedure belongs in a skill. Store pointers to documentation and avoid storing credentials.
    - Startup flag: on only if it shapes most replies or most worker briefs (tone, formatting, usage rules). Topic-specific taste stays off.
    - Title: entries that are off are found only by their words, so the title names the topic plainly.
    - Bloat: cut repetition and examples that don't change behavior. Keep the user's own wording for rules they stated.
 3. Propose one list grouped by action (merge, edit, move, flip flag, delete): entry title, the change, and why, in one line each. Show new wording as a draft. Give startup size before and after, in characters, measured from the bodies.
-4. Apply only what the user approves: preference_update for entries, notes_update for moves to project notes, skill_save for new skills. Never delete without explicit approval.
+4. Apply only what the user approves: preference_update for entries, note_search then note_create or note_update for moves to notes, skill_save for new skills. Never delete without explicit approval.
 5. Report what changed and the new startup size.
 
 ## Don't
 - Invent preferences from guesses about the user.
 - Change a rule's meaning while tightening its wording.
-- Review project notes or skills here, beyond moving content into them.
+- Review notes or skills here, beyond moving content into them.

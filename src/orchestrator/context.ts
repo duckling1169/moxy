@@ -1,5 +1,4 @@
 import type { Message, Task } from '../contracts/api.js'
-import type { ProjectNoteSummary } from '../recall/notes.js'
 import type { Preference } from '../recall/preferences.js'
 import { renderUserMessage } from './inbox.js'
 
@@ -7,7 +6,6 @@ type HandoffInput = {
   tasks: readonly Task[]
   conversation: readonly Message[]
   preferences: readonly Preference[]
-  notes: readonly ProjectNoteSummary[]
 }
 
 export function handoffContext(input: HandoffInput, currentTurnId: number): string {
@@ -15,7 +13,6 @@ export function handoffContext(input: HandoffInput, currentTurnId: number): stri
     'This is historical context for a fresh session, not a new request. Current inbox items govern this turn; history alone does not authorize accepting a task. Read full task records with task_get.',
     `User preferences:\n${preferencesContext(input.preferences)}`,
     `Open tasks:\n${taskContext(input.tasks)}`,
-    `Project notes:\n${notesContext(input.notes)}`,
     `Recent conversation:\n${conversationContext(input.conversation, currentTurnId)}`,
   ].join('\n\n')
 }
@@ -53,23 +50,7 @@ function taskContext(tasks: readonly Task[]): string {
     )
   const omitted = open.length - lines.length
   const notice = omitted ? `\n[${omitted} open tasks omitted. Use task_list for the full list.]` : ''
-  return `Read a task with task_get before acting on it.\n${lines.join('\n')}${notice}`
-}
-
-function notesContext(notes: readonly ProjectNoteSummary[]): string {
-  if (!notes.length) return '(none saved)'
-  const lines: string[] = []
-  let length = 0
-  for (const note of notes) {
-    const line = `${note.repo} (updated ${note.updatedAt})`
-    const nextLength = length + (lines.length ? 1 : 0) + line.length
-    if (lines.length && nextLength > 1400) break
-    lines.push(line)
-    length = nextLength
-  }
-  const omitted = notes.length - lines.length
-  const notice = omitted ? `\n[${omitted} project notes omitted; context clipped. Use notes_read for the full list.]` : ''
-  return `${lines.join('\n')}${notice}`
+  return `Read a task and its linked note references with task_get. Find more with note_search scoped by taskId, projectId or repo.\n${lines.join('\n')}${notice}`
 }
 
 const RECENT_MESSAGES_PER_ROLE = 10

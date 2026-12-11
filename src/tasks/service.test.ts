@@ -5,6 +5,8 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
+import { Notes } from '../recall/notes.js'
+import { Projects } from '../recall/projects.js'
 import { Merger } from '../repos/merge.js'
 import { Worktrees } from '../repos/worktrees.js'
 import { exec, execOk } from '../shared/exec.js'
@@ -32,7 +34,13 @@ async function setup(onCompleted?: (task: Task) => void) {
       isInstalled: () => true,
       log: silentLog,
     })
-    return { workers, tasks: new Tasks({ store: new TaskStore(database), workers, worktrees, merger: new Merger(), onCompleted }) }
+    const projects = new Projects(database)
+    const notes = new Notes(database)
+    return {
+      workers,
+      projects,
+      tasks: new Tasks({ store: new TaskStore(database), notes, projects, workers, worktrees, merger: new Merger(), onCompleted }),
+    }
   }
   const services = open()
   const work = async (taskId: string, prompt: string, files: Record<string, string>) => {
@@ -234,8 +242,8 @@ describe('Tasks', () => {
     expect(await tasks.merge(task.id, worker.id)).toMatchObject({ status: 'failed', error: `${repo} is on elsewhere, not main` })
   })
 
-  it('completes a task via update, and feedback reopens it with the feedback in its notes', async () => {
-    const { tasks } = await setup()
+  it('reopens a completed task with linked feedback and preserves its delivery', async () => {
+    const { tasks, restart } = await setup()
     const task = await tasks.create({ title: 'Write release notes' })
     await expect(tasks.update(task.id, { status: 'completed', revision: 'HEAD', howToTry: 'Read them' })).rejects.toThrow('has no revision')
 
@@ -243,15 +251,18 @@ describe('Tasks', () => {
     await expect(tasks.startWorker(task.id, { engine: 'codex', ...brief('More'), folder: '/' })).rejects.toThrow(
       'is completed; reopen it first',
     )
-    expect(await tasks.update(task.id, { status: 'in_progress', feedback: 'Too long' })).toMatchObject({
+    expect(await tasks.update(task.id, { feedback: 'Too long' })).toMatchObject({
       status: 'in_progress',
-      notes: 'Feedback: Too long',
+      howToTry: 'Read notes.md',
     })
     await tasks.update(task.id, { status: 'completed', howToTry: 'Read notes.md' })
-    expect(await tasks.update(task.id, { status: 'in_progress', feedback: 'One more thing' })).toMatchObject({
-      status: 'in_progress',
-      notes: 'Feedback: Too long\n\nFeedback: One more thing',
-    })
+    await tasks.update(task.id, { status: 'in_progress', feedback: 'One more thing' })
+    const restarted = restart().tasks
+    const detail = restarted.get(task.id)
+    const feedback = detail.noteRefs.map(note => restarted.getNote(task.id, { id: note.id }))
+    expect(feedback).toEqual(
+      expect.arrayContaining([expect.objectContaining({ body: 'Too long' }), expect.objectContaining({ body: 'One more thing' })]),
+    )
   })
 
   it('keeps tasks across a restart and marks an unfinished merge cancelled', async () => {
@@ -268,6 +279,19 @@ describe('Tasks', () => {
 })
 
 describe('task states', () => {
+  it('replaces project and repository links without choosing an execution repository', async () => {
+    const { repo, tasks, projects } = await setup()
+    const one = projects.create({ name: 'One', purpose: 'First purpose', repos: [repo] })
+    const two = projects.create({ name: 'Two', purpose: 'Second purpose' })
+    const task = await tasks.create({ title: 'Cross-project work', projectIds: [one.id, two.id], repos: [repo, repo] })
+    expect(task.repoRoot).toBeNull()
+    expect(tasks.get(task.id)).toMatchObject({ projects: [{ id: one.id }, { id: two.id }], repoRoots: [repo] })
+    await expect(tasks.update(task.id, { projectIds: [999], repos: [] })).rejects.toThrow('project 999 not found')
+    expect(tasks.get(task.id).repoRoots).toEqual([repo])
+    await tasks.update(task.id, { projectIds: [], repos: [] })
+    expect(tasks.get(task.id)).toMatchObject({ projects: [], repoRoots: [] })
+  })
+
   it('parks, drops and reopens a task, clearing waiting_on and the reason', async () => {
     const { tasks } = await setup()
     const first = await tasks.create({ title: 'First' })

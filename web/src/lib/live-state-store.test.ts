@@ -120,7 +120,6 @@ describe('LiveStateStore', () => {
             title: 'Done task',
             repoRoot: null,
             plan: '',
-            notes: '',
             testing: '',
             status: 'completed' as const,
             revision: null,

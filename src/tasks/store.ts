@@ -4,13 +4,12 @@ import { textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
 
-export type TaskNotes = Partial<Pick<Task, 'title' | 'plan' | 'notes' | 'testing'>>
+export type TaskFields = Partial<Pick<Task, 'title' | 'plan' | 'testing'>>
 
-export type TaskMutation = TaskNotes & {
+export type TaskMutation = TaskFields & {
   status?: TaskStatus
   revision?: string | null
   howToTry?: string
-  appendNote?: string
   statusReason?: string | null
   replacedBy?: string | null
   waitingOn?: string | null
@@ -22,10 +21,27 @@ const STATE_COLUMNS = [
   ['waitingOn', 'waiting_on'],
 ] as const
 
-const NOTE_COLUMNS = { title: 'title', plan: 'plan', notes: 'notes', testing: 'testing' } as const
+const FIELD_COLUMNS = ['title', 'plan', 'testing'] as const
 
 export class TaskStore {
   constructor(private readonly database: Database) {}
+
+  transaction<T>(work: () => T): T {
+    return this.database.transaction(work)
+  }
+
+  repos(id: string): string[] {
+    return this.database
+      .prepare('SELECT repo_root FROM task_repo_links WHERE task_id = ? ORDER BY repo_root')
+      .all(id)
+      .map(row => String(row.repo_root))
+  }
+
+  setRepos(id: string, repos: readonly string[]): void {
+    this.database.prepare('DELETE FROM task_repo_links WHERE task_id = ?').run(id)
+    const insert = this.database.prepare('INSERT INTO task_repo_links (task_id, repo_root) VALUES (?, ?)')
+    for (const root of repos) insert.run(id, root)
+  }
 
   create(task: Pick<Task, 'id' | 'title' | 'repoRoot' | 'plan' | 'testing'>): Task {
     const at = now()
@@ -38,7 +54,7 @@ export class TaskStore {
   }
 
   update(id: string, mutation: TaskMutation): Task {
-    const { assignments, values } = [noteAssignments, stateAssignments, deliveryAssignments].reduce<Assignments>(
+    const { assignments, values } = [fieldAssignments, stateAssignments, deliveryAssignments].reduce<Assignments>(
       (all, build) => {
         const part = build(mutation)
         return { assignments: [...all.assignments, ...part.assignments], values: [...all.values, ...part.values] }
@@ -138,27 +154,14 @@ export class TaskStore {
 
 type Assignments = { assignments: string[]; values: (string | null)[] }
 
-function noteAssignments(mutation: TaskMutation): Assignments {
+function fieldAssignments(mutation: TaskMutation): Assignments {
   const assignments: string[] = []
   const values: (string | null)[] = []
-  for (const [key, column] of Object.entries(NOTE_COLUMNS)) {
-    const value = mutation[key as keyof TaskNotes]
+  for (const column of FIELD_COLUMNS) {
+    const value = mutation[column]
     if (value !== undefined) {
       assignments.push(`${column} = ?`)
       values.push(value)
-    }
-  }
-  if (mutation.appendNote !== undefined) {
-    if (mutation.notes !== undefined) {
-      const index = assignments.indexOf('notes = ?')
-      values[index] = mutation.notes
-        ? `${mutation.notes}
-
-${mutation.appendNote}`
-        : mutation.appendNote
-    } else {
-      assignments.push(`notes = CASE WHEN notes = '' THEN ? ELSE notes || char(10) || char(10) || ? END`)
-      values.push(mutation.appendNote, mutation.appendNote)
     }
   }
   return { assignments, values }
@@ -210,7 +213,6 @@ function toTask(row: Row): Task {
     title: String(row.title),
     repoRoot: textOrNull(row, 'repo_root'),
     plan: String(row.plan),
-    notes: String(row.notes),
     testing: String(row.testing),
     status: String(row.status) as TaskStatus,
     revision: textOrNull(row, 'revision'),

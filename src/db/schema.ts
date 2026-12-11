@@ -12,8 +12,9 @@ import {
   CREATE_LEARN_TURNS_TOPIC,
   SEED_LEARN_AREAS,
 } from './schema-learn.js'
+import { CREATE_RECALL, UPGRADE_RECALL } from './schema-recall.js'
 
-const CREATE_TASKS = `CREATE TABLE tasks (
+const CREATE_TASKS_V16 = `CREATE TABLE tasks (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       repo_root TEXT,
@@ -29,6 +30,8 @@ const CREATE_TASKS = `CREATE TABLE tasks (
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     ) STRICT`
+
+const CREATE_TASKS = CREATE_TASKS_V16.replace("      notes TEXT NOT NULL DEFAULT '',\n", '')
 
 const CREATE_WORKERS = `CREATE TABLE workers (
       id TEXT PRIMARY KEY,
@@ -130,12 +133,6 @@ const CREATE_FOLLOW_UPS = `CREATE TABLE follow_ups (
 
 const CREATE_FOLLOW_UPS_DUE = `CREATE INDEX follow_ups_due ON follow_ups (due_at) WHERE status = 'pending'`
 
-const CREATE_PROJECT_NOTES = `CREATE TABLE project_notes (
-      repo_root TEXT PRIMARY KEY,
-      body TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    ) STRICT`
-
 const CREATE_PREFERENCES = `CREATE TABLE preferences (
       id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
       load_on_startup INTEGER NOT NULL DEFAULT 0 CHECK (load_on_startup IN (0, 1)),
@@ -155,7 +152,7 @@ const CREATE_TURN_USAGE_STARTED = `CREATE INDEX turn_usage_started ON turn_usage
 
 const UPGRADE_TASK_STATES = [
   'ALTER TABLE tasks RENAME TO tasks_v15',
-  CREATE_TASKS,
+  CREATE_TASKS_V16,
   `INSERT INTO tasks (id, title, repo_root, plan, notes, testing, status, revision, how_to_try, status_reason, replaced_by, waiting_on, created_at, updated_at)
    SELECT id, title, repo_root, plan, notes, testing,
      status,
@@ -168,7 +165,7 @@ const UPGRADE_TASK_STATES = [
 const UPGRADE_WORKER_WHY = [`ALTER TABLE workers ADD COLUMN why TEXT NOT NULL DEFAULT ''`]
 
 export const MOXY_SCHEMA: Schema = {
-  version: 17,
+  version: 18,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -183,7 +180,7 @@ export const MOXY_SCHEMA: Schema = {
     CREATE_FOLLOW_UPS,
     CREATE_FOLLOW_UPS_DUE,
     CREATE_PREFERENCES,
-    CREATE_PROJECT_NOTES,
+    ...CREATE_RECALL,
     CREATE_LEARN_TOPICS,
     CREATE_LEARN_EDGES,
     CREATE_LEARN_EDGES_TARGET,
@@ -198,5 +195,5 @@ export const MOXY_SCHEMA: Schema = {
     CREATE_TURN_USAGE,
     CREATE_TURN_USAGE_STARTED,
   ],
-  upgrades: { 16: UPGRADE_TASK_STATES, 17: UPGRADE_WORKER_WHY },
+  upgrades: { 16: UPGRADE_TASK_STATES, 17: UPGRADE_WORKER_WHY, 18: UPGRADE_RECALL },
 }
