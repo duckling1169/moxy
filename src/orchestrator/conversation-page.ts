@@ -1,4 +1,4 @@
-import type { ConversationPage, MemoryAction, Message, OrchestratorTurn, PreferenceEvent, Recovery } from '../contracts/api.js'
+import type { ConversationPage, EventAction, Message, OrchestratorTurn, PreferenceEvent, Recovery } from '../contracts/api.js'
 import type { Engine } from '../contracts/engines.js'
 import { compareMessages } from '../contracts/state-delta.js'
 import type { Database } from '../db/database.js'
@@ -52,7 +52,7 @@ export function queryConversationPage(database: Database, options: { limit?: num
       UNION ALL
       SELECT 'turn' AS kind, id, COALESCE(ended_at, started_at) AS sort_at FROM orchestrator_turns
       UNION ALL
-      SELECT 'event' AS kind, id, at AS sort_at FROM memory_events WHERE kind = 'preference'
+      SELECT 'event' AS kind, id, at AS sort_at FROM preference_events
     )`
   const rows = (
     parsed
@@ -72,19 +72,19 @@ export function queryConversationPage(database: Database, options: { limit?: num
 
 export function preferenceEvents(database: Database, ids?: readonly number[]): PreferenceEvent[] {
   if (ids?.length === 0) return []
-  const filter = ids ? ` AND e.id IN (${ids.map(() => '?').join(', ')})` : ''
+  const filter = ids ? `WHERE e.id IN (${ids.map(() => '?').join(', ')})` : ''
   const rows = database
     .prepare(
-      `SELECT e.id, e.action, e.item_id, e.name, e.revision, e.at, v.body FROM memory_events e
-      JOIN preference_versions v ON v.preference_id = e.item_id AND v.revision = e.revision
-      WHERE e.kind = 'preference'${filter} ORDER BY e.id`,
+      `SELECT e.id, e.action, e.preference_id, e.name, e.revision, e.at, v.body FROM preference_events e
+      JOIN preference_versions v ON v.preference_id = e.preference_id AND v.revision = e.revision
+      ${filter} ORDER BY e.id`,
     )
     .all(...(ids ?? [])) as Row[]
   return rows.map(row => ({
     role: 'event',
     id: Number(row.id),
-    action: String(row.action) as MemoryAction,
-    preferenceId: Number(row.item_id),
+    action: String(row.action) as EventAction,
+    preferenceId: Number(row.preference_id),
     name: String(row.name),
     revision: Number(row.revision),
     text: String(row.body),

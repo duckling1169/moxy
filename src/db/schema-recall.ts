@@ -44,19 +44,23 @@ const CREATE_PREFERENCE_VERSIONS = `CREATE TABLE preference_versions (
   PRIMARY KEY (preference_id, revision)
 ) STRICT`
 
-export const CREATE_MEMORY_EVENTS = `CREATE TABLE memory_events (
+function eventTable(table: string, itemColumn: string): string {
+  return `CREATE TABLE ${table} (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('preference', 'note')),
-  action TEXT NOT NULL CHECK (action IN ('created', 'updated', 'deleted', 'restored')),
-  item_id INTEGER NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('added', 'updated', 'deleted', 'restored')),
+  ${itemColumn} INTEGER NOT NULL,
   name TEXT NOT NULL,
   revision INTEGER NOT NULL,
   at TEXT NOT NULL,
   task_id TEXT,
   orchestrator_turn_id INTEGER
 ) STRICT`
+}
 
-export const UPGRADE_MEMORY_EVENTS = [CREATE_MEMORY_EVENTS]
+export const CREATE_PREFERENCE_EVENTS = eventTable('preference_events', 'preference_id')
+export const CREATE_NOTE_EVENTS = eventTable('note_events', 'note_id')
+
+export const UPGRADE_EVENTS = [CREATE_PREFERENCE_EVENTS, CREATE_NOTE_EVENTS]
 
 function linkTable(name: string, owner: string, target: string): string {
   return `CREATE TABLE ${name} (${owner}, ${target}, PRIMARY KEY (${owner.split(' ')[0]}, ${target.split(' ')[0]})) STRICT`
