@@ -44,10 +44,8 @@ test('completed answer keeps progress and quota diagnostics accessible', async (
   await report.getByText('Details', { exact: true }).click()
   const device = isMobile ? 'phone' : 'desktop'
   await page.screenshot({ path: 'test-results/final-' + device + '.png' })
-  await report.getByText('Progress', { exact: true }).click()
-  await expect(report.getByText(/Running tests/)).toBeVisible()
-  await page.screenshot({ path: 'test-results/progress-' + device + '.png' })
-  await report.getByText('Progress', { exact: true }).click()
+  await expect(report.getByText('Progress', { exact: true })).toHaveCount(0)
+  await expect(report.getByText(/Running tests/)).toHaveCount(0)
   if (isMobile) await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Limits', exact: true }).click()
   const summary = page
     .getByText(/Usage temporarily unavailable/)

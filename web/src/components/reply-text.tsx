@@ -7,12 +7,6 @@ export function ReplyText({ turn, onError }: { turn: OrchestratorTurn; onError: 
   const { main, details, before, after } = splitDetails(cleanProgress(turn.output ?? ''))
   return (
     <>
-      {Boolean(turn.progress?.length) && (
-        <details>
-          <summary className="w-fit cursor-pointer rounded-md py-1 text-xs text-muted-foreground">Progress</summary>
-          <Markdown text={cleanProgress(turn.progress?.join('\n\n') ?? '')} onError={onError} />
-        </details>
-      )}
       {(before ?? main) && <Markdown text={before ?? main} onError={onError} />}
       {details && (
         <details>

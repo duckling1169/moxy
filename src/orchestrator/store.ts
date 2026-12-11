@@ -6,7 +6,6 @@ import type { Database } from '../db/database.js'
 import { numberOrNull, textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
-import { parseCollapse } from './collapse.js'
 import { parseSuggest } from './suggest.js'
 import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
 import { recordFullRotation, recordReset, resumeFallback, sessionFull, turnEpoch, validTokens } from './rotation-events.js'
@@ -137,18 +136,15 @@ export class ConversationStore {
 
   endTurn(turnId: number, ending: OrchestratorTurnEnding): OrchestratorTurn {
     const suggested = parseSuggest(ending.output)
-    const { output, summary } = parseCollapse(suggested.output)
     this.database.transaction(() => {
       const ended = this.database
         .prepare(
-          `UPDATE orchestrator_turns SET status = ?, output = COALESCE(?, output), progress_json = ?, summary = ?, collapsed = ?, suggestion = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
+          `UPDATE orchestrator_turns SET status = ?, output = COALESCE(?, output), progress_json = ?, suggestion = ?, error = ?, recovery = ?, ended_at = ? WHERE id = ? AND status = 'in_progress'`,
         )
         .run(
           ending.status,
-          output,
+          suggested.output,
           JSON.stringify(ending.progress ?? []),
-          summary,
-          Number(summary !== null),
           suggested.suggestion,
           ending.error,
           ending.recovery ? JSON.stringify(ending.recovery) : null,

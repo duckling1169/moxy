@@ -5,8 +5,20 @@ it('splits a trailing block on its own lines', () => {
   expect(splitDetails('Main\r\n[[details]]\r\nMore\r\n[[/details]]\r\n')).toEqual({ main: 'Main', details: 'More' })
 })
 
-it.each(['See [[details]]', 'Main\n[[details]]\nunfinished'])('preserves ordinary text', text => {
-  expect(splitDetails(text)).toEqual({ main: text, details: null })
+it('preserves ordinary text', () => {
+  expect(splitDetails('See [[details]]')).toEqual({ main: 'See [[details]]', details: null })
+})
+
+it('folds an unclosed block to the end of the reply', () => {
+  expect(splitDetails('Main\n[[details]]\nunfinished\nmore')).toEqual({ main: 'Main', details: 'unfinished\nmore' })
+})
+
+it('stops an unclosed block before the suggest line', () => {
+  expect(splitDetails('Main\n[[details]]\nunfinished\n[[suggest: next]]')).toEqual({ main: 'Main', details: 'unfinished' })
+})
+
+it('hides an unclosed marker with nothing after it', () => {
+  expect(splitDetails('Main\n[[details]]')).toEqual({ main: 'Main', details: '' })
 })
 
 it('splits supporting details before a trailing question', () => {
