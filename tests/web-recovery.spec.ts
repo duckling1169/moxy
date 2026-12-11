@@ -2,6 +2,53 @@ import { expect, test } from '@playwright/test'
 
 import type { Snapshot } from '../src/contracts/api.js'
 
+test('an automatically reopened stream fetches messages from the restarted server', async ({ page }) => {
+  const initial = (await (await page.request.get('/api/state')).json()) as Snapshot
+  const text = 'Written while the server was restarting'
+  const restored = {
+    ...initial,
+    revision: 1,
+    conversation: [{ role: 'user', inboxId: 999, source: 'user:999', text, at: new Date().toISOString(), orchestratorTurnId: null }],
+  }
+  let online = false
+  await page.route('**/api/state', route => (online ? route.fulfill({ json: restored }) : route.abort()))
+  await page.addInitScript(snapshot => {
+    class RestartingEvents extends EventTarget {
+      constructor() {
+        super()
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent('state', { data: JSON.stringify(snapshot) })))
+        for (const type of ['open', 'error']) window.addEventListener('stream-' + type, () => this.dispatchEvent(new Event(type)))
+      }
+      close() {}
+    }
+    Object.defineProperty(window, 'EventSource', { value: RestartingEvents })
+  }, initial)
+  await page.goto('/')
+  await expect(page.getByRole('textbox', { name: 'Message Moxy' })).toBeVisible()
+  await Promise.all([
+    page.waitForEvent('requestfailed', req => req.url().endsWith('/api/state')),
+    page.evaluate(() => window.dispatchEvent(new Event('stream-error'))),
+  ])
+  online = true
+  await page.evaluate(() => window.dispatchEvent(new Event('stream-open')))
+  await expect(page.getByText(text)).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Message Moxy' })
+  await composer.fill('Draft across a build change')
+  await page
+    .getByTestId('message-box')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('draft') })
+  await page.route('**/', route =>
+    route.request().isNavigationRequest()
+      ? route.continue()
+      : route.fulfill({ contentType: 'text/html', body: '<script type="module" src="/assets/new-build.js"></script>' }),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('stream-error')))
+  await Promise.all([page.waitForEvent('domcontentloaded'), page.evaluate(() => window.dispatchEvent(new Event('stream-open')))])
+  await expect(composer).toHaveValue('Draft across a build change')
+  await expect(page.getByText('draft.txt')).toBeVisible()
+})
+
 test('an offline server can reconnect without reloading or clearing the draft', async ({ page }) => {
   const snapshot = (await (await page.request.get('/api/state')).json()) as Snapshot
   await page.clock.install()

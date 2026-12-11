@@ -1,6 +1,7 @@
 import type { ConversationPage, Snapshot, StateDelta, TaskPage, WorkerPage } from '../../../src/contracts/api'
 import { applyStateDelta, mergeConversation, mergeTasks, mergeWorkers } from '../../../src/contracts/state-delta'
 import { api, RequestError } from './api'
+import { reloadChangedBuild } from './web-build'
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
 
@@ -47,6 +48,8 @@ export class LiveStateStore {
   private offlineTimer: ReturnType<typeof setTimeout> | null = null
   private probe: AbortController | null = null
   private resyncing: AbortController | null = null
+  private readonly pendingDeltas: string[] = []
+  private buildCheck: AbortController | null = null
   private readonly listeners = new Set<() => void>()
   private cached: LiveState
 
@@ -68,6 +71,14 @@ export class LiveStateStore {
     this.disconnect()
     const events = this.openEvents('/api/events')
     this.events = events
+    events.addEventListener('open', () => {
+      if (this.events !== events || (!this.snapshot && this.connection === 'connecting')) return
+      this.probe?.abort()
+      this.buildCheck?.abort()
+      this.buildCheck = new AbortController()
+      void reloadChangedBuild(this.buildCheck.signal).catch(() => {})
+      this.resync()
+    })
     this.offlineTimer = setTimeout(() => this.setConnection('offline'), OFFLINE_AFTER_MS)
     events.addEventListener('state', event => this.onState(event.data))
     events.addEventListener('delta', event => this.onDelta(event.data))
@@ -75,6 +86,7 @@ export class LiveStateStore {
   }
 
   disconnect(): void {
+    this.buildCheck?.abort()
     this.clearOffline()
     this.probe?.abort()
     this.probe = null
@@ -156,6 +168,7 @@ export class LiveStateStore {
   }
 
   private onState(raw: string): void {
+    this.pendingDeltas.length = 0
     this.clearOffline()
     this.probe?.abort()
     this.probe = null
@@ -166,6 +179,10 @@ export class LiveStateStore {
   }
 
   private onDelta(raw: string): void {
+    if (this.resyncing) {
+      this.pendingDeltas.push(raw)
+      return
+    }
     this.clearOffline()
     this.probe?.abort()
     this.probe = null
@@ -184,6 +201,8 @@ export class LiveStateStore {
   }
 
   private onError(events: EventStreamLike): void {
+    this.resyncing?.abort()
+    this.resyncing = null
     if (this.connection !== 'offline') this.connection = 'reconnecting'
     this.offlineTimer ??= setTimeout(() => this.setConnection('offline'), OFFLINE_AFTER_MS)
     this.emit()
@@ -209,12 +228,20 @@ export class LiveStateStore {
     if (this.resyncing) return
     const controller = new AbortController()
     this.resyncing = controller
+    this.pendingDeltas.length = 0
     void this.transport
       .state(controller.signal)
       .then(fresh => {
-        if (!controller.signal.aborted) this.applyFreshSnapshot(fresh)
+        if (controller.signal.aborted) return
+        this.resyncing = null
+        this.clearOffline()
+        this.connection = 'live'
+        this.applyFreshSnapshot(fresh)
+        for (const raw of this.pendingDeltas.splice(0)) this.onDelta(raw)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!controller.signal.aborted) this.connect()
+      })
       .finally(() => {
         if (this.resyncing === controller) this.resyncing = null
       })
