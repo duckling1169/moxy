@@ -117,6 +117,20 @@ export type OrchestratorTurn = TurnFields & {
   suggestion?: string | null
 }
 
+export type MemoryKind = 'preference' | 'note'
+export type MemoryAction = 'created' | 'updated' | 'deleted' | 'restored'
+
+export type PreferenceEvent = {
+  role: 'event'
+  id: number
+  action: MemoryAction
+  preferenceId: number
+  name: string
+  revision: number
+  text: string
+  at: string
+}
+
 export type Message =
   | {
       role: 'user'
@@ -130,6 +144,7 @@ export type Message =
       orchestratorTurnId: number | null
     }
   | { role: 'orchestrator'; turn: OrchestratorTurn }
+  | PreferenceEvent
 
 export type Limit = { name: string; usedPercent: number; resetsAt: string | null; stale: boolean; observedAt: string | null }
 

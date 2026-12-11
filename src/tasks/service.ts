@@ -82,7 +82,8 @@ export class Tasks {
     return this.store.transaction(() => {
       const task = this.store.update(id, fields)
       this.setLinks(id, links)
-      if (feedback !== undefined) this.options.notes.createInTransaction({ title: `Feedback on task ${id}`, body: feedback, taskIds: [id] })
+      if (feedback !== undefined)
+        this.options.notes.createInTransaction({ title: `Feedback on task ${id}`, body: feedback, taskIds: [id] }, id)
       return task
     })
   }

@@ -1,10 +1,10 @@
 import { Database } from './database.js'
 import type { Schema } from './database.js'
-import { CREATE_RECALL } from './schema-recall.js'
+import { CREATE_MEMORY_EVENTS, CREATE_RECALL } from './schema-recall.js'
 import { MOXY_SCHEMA } from './schema.js'
 
 export function openV17(path: string): Database {
-  const additions = new Set<Schema['statements'][number]>(CREATE_RECALL)
+  const additions = new Set<Schema['statements'][number]>([...CREATE_RECALL, CREATE_MEMORY_EVENTS])
   return Database.open(path, {
     version: 17,
     statements: [

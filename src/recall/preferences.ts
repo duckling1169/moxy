@@ -1,6 +1,8 @@
+import type { MemoryAction } from '../contracts/api.js'
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
+import { recordMemoryEvent } from './events.js'
 import { pageBounds, pageOf } from './page.js'
 import type { PageInput } from './page.js'
 
@@ -70,7 +72,7 @@ export class Preferences {
             load_on_startup = excluded.load_on_startup, updated_at = excluded.updated_at`,
         )
         .run(id, String(row.title), String(row.body), Number(row.load_on_startup), String(row.created_at), now())
-      return this.record(this.get(id))
+      return this.record(this.get(id), 'restored')
     })
   }
 
@@ -79,7 +81,7 @@ export class Preferences {
       if (change.id === undefined) return this.create(change)
       const current = this.get(change.id)
       if (change.remove) {
-        this.record({ ...current, updatedAt: now() }, true)
+        this.record({ ...current, updatedAt: now() }, 'deleted')
         this.database.prepare('DELETE FROM preferences WHERE id = ?').run(current.id)
         return { id: current.id, removed: true as const }
       }
@@ -91,7 +93,7 @@ export class Preferences {
       this.database
         .prepare('UPDATE preferences SET title = ?, body = ?, load_on_startup = ?, updated_at = ? WHERE id = ?')
         .run(next.title, next.body, Number(next.loadOnStartup), now(), current.id)
-      return this.record(this.get(current.id))
+      return this.record(this.get(current.id), 'updated')
     })
   }
 
@@ -104,7 +106,7 @@ export class Preferences {
     this.database
       .prepare('INSERT INTO preferences (id, title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, title, body, Number(change.loadOnStartup ?? false), at, at)
-    return this.record(this.get(id))
+    return this.record(this.get(id), 'created')
   }
 
   private lastRevision(id: number): number {
@@ -121,7 +123,8 @@ export class Preferences {
     return row
   }
 
-  private record(entry: Preference, removed = false): Preference {
+  private record(entry: Preference, action: MemoryAction): Preference {
+    const revision = this.lastRevision(entry.id) + 1
     this.database
       .prepare(
         `INSERT INTO preference_versions (preference_id, revision, title, body, load_on_startup, created_at, at, removed)
@@ -129,14 +132,15 @@ export class Preferences {
       )
       .run(
         entry.id,
-        this.lastRevision(entry.id) + 1,
+        revision,
         entry.title,
         entry.body,
         Number(entry.loadOnStartup),
         entry.createdAt,
         entry.updatedAt,
-        Number(removed),
+        Number(action === 'deleted'),
       )
+    recordMemoryEvent(this.database, { kind: 'preference', action, itemId: entry.id, name: entry.title, revision })
     return entry
   }
 }

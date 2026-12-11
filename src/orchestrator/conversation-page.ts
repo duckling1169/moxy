@@ -1,4 +1,4 @@
-import type { ConversationPage, Message, OrchestratorTurn, Recovery } from '../contracts/api.js'
+import type { ConversationPage, MemoryAction, Message, OrchestratorTurn, PreferenceEvent, Recovery } from '../contracts/api.js'
 import type { Engine } from '../contracts/engines.js'
 import { compareMessages } from '../contracts/state-delta.js'
 import type { Database } from '../db/database.js'
@@ -9,13 +9,13 @@ import type { InboxItem } from './store.js'
 const DEFAULT_CONVERSATION_PAGE_SIZE = 50
 const MAX_CONVERSATION_PAGE_SIZE = 200
 
-type CursorParts = { sortAt: string; kind: 'user' | 'turn'; id: number }
+type CursorParts = { sortAt: string; kind: 'event' | 'user' | 'turn'; id: number }
 
 function parseConversationCursor(cursor: string): CursorParts | null {
   const parts = cursor.split('|')
   if (parts.length !== 3) return null
   const [sortAt, kind, rawId] = parts
-  if (!sortAt || (kind !== 'user' && kind !== 'turn') || !rawId) return null
+  if (!sortAt || (kind !== 'event' && kind !== 'user' && kind !== 'turn') || !rawId) return null
   const id = Number(rawId)
   if (!Number.isInteger(id) || id < 0) return null
   return { sortAt, kind, id }
@@ -24,11 +24,10 @@ function parseConversationCursor(cursor: string): CursorParts | null {
 function loadSelectedEntries(database: Database, selected: readonly Row[]): Message[] {
   const userIds: number[] = []
   const turnIds: number[] = []
-  for (const row of selected) {
-    if (String(row.kind) === 'user') userIds.push(Number(row.id))
-    else turnIds.push(Number(row.id))
-  }
-  const entries: Message[] = []
+  const eventIds: number[] = []
+  const idsByKind: Record<string, number[]> = { user: userIds, turn: turnIds, event: eventIds }
+  for (const row of selected) idsByKind[String(row.kind)]?.push(Number(row.id))
+  const entries: Message[] = preferenceEvents(database, eventIds)
   if (userIds.length > 0) {
     const placeholders = userIds.map(() => '?').join(', ')
     const rows = database.prepare(`SELECT * FROM inbox WHERE id IN (${placeholders})`).all(...userIds) as Row[]
@@ -52,6 +51,8 @@ export function queryConversationPage(database: Database, options: { limit?: num
       SELECT 'user' AS kind, id, received_at AS sort_at FROM inbox WHERE kind = 'user_message'
       UNION ALL
       SELECT 'turn' AS kind, id, COALESCE(ended_at, started_at) AS sort_at FROM orchestrator_turns
+      UNION ALL
+      SELECT 'event' AS kind, id, at AS sort_at FROM memory_events WHERE kind = 'preference'
     )`
   const rows = (
     parsed
@@ -67,6 +68,28 @@ export function queryConversationPage(database: Database, options: { limit?: num
   const oldest = hasMore ? selected.at(-1) : undefined
   const cursor = oldest ? `${String(oldest.sort_at)}|${String(oldest.kind)}|${Number(oldest.id)}` : null
   return { entries, cursor }
+}
+
+export function preferenceEvents(database: Database, ids?: readonly number[]): PreferenceEvent[] {
+  if (ids?.length === 0) return []
+  const filter = ids ? ` AND e.id IN (${ids.map(() => '?').join(', ')})` : ''
+  const rows = database
+    .prepare(
+      `SELECT e.id, e.action, e.item_id, e.name, e.revision, e.at, v.body FROM memory_events e
+      JOIN preference_versions v ON v.preference_id = e.item_id AND v.revision = e.revision
+      WHERE e.kind = 'preference'${filter} ORDER BY e.id`,
+    )
+    .all(...(ids ?? [])) as Row[]
+  return rows.map(row => ({
+    role: 'event',
+    id: Number(row.id),
+    action: String(row.action) as MemoryAction,
+    preferenceId: Number(row.item_id),
+    name: String(row.name),
+    revision: Number(row.revision),
+    text: String(row.body),
+    at: String(row.at),
+  }))
 }
 
 function toUserMessage(row: Row): Message {

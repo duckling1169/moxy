@@ -1,7 +1,9 @@
+import type { MemoryAction } from '../contracts/api.js'
 import type { NoteLinks, NoteMeta, NoteRead, NoteReference, NoteSummary, RecallPage } from '../contracts/recall.js'
 import type { Database } from '../db/database.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
+import { recordMemoryEvent } from './events.js'
 import { hasLink, linksFor, NOTE_PROJECT, NOTE_REPO, NOTE_TASK, replaceLinks } from './links.js'
 import { pageBounds, pageOf } from './page.js'
 import type { PageInput } from './page.js'
@@ -79,14 +81,14 @@ export class Notes {
     return this.database.transaction(() => this.createInTransaction(input))
   }
 
-  createInTransaction(input: NoteCreate): NoteMeta {
+  createInTransaction(input: NoteCreate, taskId?: string): NoteMeta {
     validateBody(input.body)
     const title = validateTitle(input.title)
     const at = now()
     const result = this.database
       .prepare('INSERT INTO notes (title, body, revision, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
       .run(title, input.body, at, at)
-    return this.snapshot(Number(result.lastInsertRowid), input)
+    return this.snapshot(Number(result.lastInsertRowid), { action: 'created', links: input, taskId })
   }
 
   update(input: NoteUpdate): NoteMeta {
@@ -95,14 +97,14 @@ export class Notes {
       const title = input.title === undefined ? String(current.title) : validateTitle(input.title)
       const body = input.body ?? String(current.body)
       if (input.body !== undefined) validateBody(body)
-      return this.write(input.id, { title, body, links: input, deletedAt: null })
+      return this.write(input.id, { action: 'updated', title, body, links: input, deletedAt: null })
     })
   }
 
   delete(id: number): NoteMeta {
     return this.database.transaction(() => {
       const current = this.active(id)
-      return this.write(id, { title: String(current.title), body: String(current.body), deletedAt: now() })
+      return this.write(id, { action: 'deleted', title: String(current.title), body: String(current.body), deletedAt: now() })
     })
   }
 
@@ -110,7 +112,13 @@ export class Notes {
     return this.database.transaction(() => {
       const row = this.version(input)
       if (!row) throw new Error(`note ${input.id} revision ${input.revision} not found`)
-      return this.write(input.id, { title: String(row.title), body: String(row.body), links: savedLinks(row), deletedAt: null })
+      return this.write(input.id, {
+        action: 'restored',
+        title: String(row.title),
+        body: String(row.body),
+        links: savedLinks(row),
+        deletedAt: null,
+      })
     })
   }
 
@@ -154,14 +162,18 @@ export class Notes {
     }
   }
 
-  private write(id: number, input: { title: string; body: string; deletedAt: string | null; links?: Partial<NoteLinks> }): NoteMeta {
+  private write(
+    id: number,
+    input: { action: MemoryAction; title: string; body: string; deletedAt: string | null; links?: Partial<NoteLinks> },
+  ): NoteMeta {
     this.database
       .prepare('UPDATE notes SET title = ?, body = ?, updated_at = ?, deleted_at = ?, revision = revision + 1 WHERE id = ?')
       .run(input.title, input.body, input.deletedAt ?? now(), input.deletedAt, id)
-    return this.snapshot(id, input.links)
+    return this.snapshot(id, { action: input.action, links: input.links })
   }
 
-  private snapshot(id: number, links: Partial<NoteLinks> = {}): NoteMeta {
+  private snapshot(id: number, change: { action: MemoryAction; links?: Partial<NoteLinks>; taskId?: string }): NoteMeta {
+    const links = change.links ?? {}
     if (links.taskIds !== undefined) replaceLinks(this.database, NOTE_TASK, { id, values: links.taskIds })
     if (links.projectIds !== undefined) replaceLinks(this.database, NOTE_PROJECT, { id, values: links.projectIds })
     if (links.repos !== undefined) replaceLinks(this.database, NOTE_REPO, { id, values: links.repos })
@@ -169,7 +181,16 @@ export class Notes {
     this.database
       .prepare('INSERT INTO note_versions SELECT id, revision, title, body, updated_at, deleted_at, ? FROM notes WHERE id = ?')
       .run(JSON.stringify(currentLinks), id)
-    return metadata(this.current(id), currentLinks)
+    const meta = metadata(this.current(id), currentLinks)
+    recordMemoryEvent(this.database, {
+      kind: 'note',
+      action: change.action,
+      itemId: id,
+      name: meta.title,
+      revision: meta.revision,
+      taskId: change.taskId,
+    })
+    return meta
   }
 }
 

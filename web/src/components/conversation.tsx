@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
 import { MessageAttachments, UserMessageExtras } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
+import { PreferenceEvent } from '@/components/preference-event'
 import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
 import { ReplyText } from '@/components/reply-text'
@@ -60,7 +61,7 @@ export function Conversation({
 
   const rows = entries.filter(
     entry =>
-      entry.role === 'user' ||
+      entry.role !== 'orchestrator' ||
       !(
         entry.turn.retried ||
         (entry.turn.status === 'failed' && !entry.turn.output && lastUserOfTurn.has(entry.turn.id)) ||
@@ -91,6 +92,7 @@ export function Conversation({
           </div>
         )}
         {rows.map(entry => {
+          if (entry.role === 'event') return <PreferenceEvent key={`event-${entry.id}`} event={entry} onError={onError} />
           if (entry.role === 'orchestrator')
             return (
               <MoxyTurn
