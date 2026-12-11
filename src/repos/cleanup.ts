@@ -33,13 +33,12 @@ async function verifyTip(run: Exec, { root, base, branch }: CleanupTarget, revis
 const REBUILDABLE_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'test-results', '.godot'])
 
 // Ignored build output (`!! path` in porcelain status) can be recreated, so it doesn't block removal.
-// Any other entry, including other ignored files, still does.
+// Only a whole ignored directory (git prints it as `dir/`) with a build-output name counts, at any depth.
+// Any other entry, including ignored files inside such a folder name, still blocks.
 function isRebuildableOutput(entry: string): boolean {
-  if (!entry.startsWith('!! ')) return false
-  return entry
-    .slice(3)
-    .split('/')
-    .some(part => REBUILDABLE_DIRS.has(part) || part.endsWith('-dist'))
+  if (!entry.startsWith('!! ') || !entry.endsWith('/')) return false
+  const name = entry.slice(3, -1).split('/').pop() ?? ''
+  return REBUILDABLE_DIRS.has(name) || name.endsWith('-dist')
 }
 
 async function checkClean(run: Exec, checkout: Checkout): Promise<void> {
@@ -49,7 +48,7 @@ async function checkClean(run: Exec, checkout: Checkout): Promise<void> {
     'status',
     '--porcelain',
     '-z',
-    '--untracked-files=all',
+    '--untracked-files=normal',
     '--ignored',
     '--ignore-submodules=none',
   ])

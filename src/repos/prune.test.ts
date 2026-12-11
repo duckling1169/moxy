@@ -75,6 +75,16 @@ it('retains a checkout with other ignored files', async () => {
   expect(await git('branch', '--list', target.branch)).toContain(target.branch)
 })
 
+it('retains a checkout with an ignored file under a build-named folder', async () => {
+  const { git, target } = await mergedCheckout()
+  const common = await git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  await writeFile(join(common, 'info', 'exclude'), 'local.json\n')
+  await mkdir(join(target.worktree, 'config', 'build'), { recursive: true })
+  await writeFile(join(target.worktree, 'config', 'build', 'local.json'), '{}\n')
+  expect(await pruneRepo(exec, target.root, true)).toEqual([expect.stringContaining('has changes or untracked files')])
+  await expect(access(target.worktree)).resolves.toBeUndefined()
+})
+
 it('keeps the branch if Git cannot remove the checkout', async () => {
   const { git, target } = await mergedCheckout()
   const run: Exec = (command, args, options) =>
