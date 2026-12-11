@@ -88,7 +88,7 @@ The Claude orchestrator limits built-in tool definitions at startup through Claw
 
 | Record                                | Statuses                                          |
 | ------------------------------------- | ------------------------------------------------- |
-| Task                                  | `in_progress`, `completed`                        |
+| Task                                  | `in_progress`, `on_hold`, `completed`, `dropped`  |
 | Worker turn, orchestrator turn, merge | `in_progress`, `completed`, `failed`, `cancelled` |
 | Follow-up                             | `pending`, `completed`, `cancelled`               |
 
