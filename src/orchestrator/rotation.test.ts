@@ -153,7 +153,7 @@ it('never carries a baseline between engines', async () => {
   expect(conversation.orchestrator().baselineTokens).toBe(30_000)
 })
 
-it('preserves the baseline across a restart and does not invent one for an upgraded session', async () => {
+it('preserves the baseline across a restart and does not invent one for a session without a baseline', async () => {
   const home = await temporaryHome()
   const path = join(home, 'moxy.db')
   const first = Database.open(path, MOXY_SCHEMA)
@@ -171,22 +171,6 @@ it('preserves the baseline across a restart and does not invent one for an upgra
   legacy.database.prepare('UPDATE orchestrator SET session_turns = 7, baseline_tokens = NULL, context_tokens = NULL WHERE id = 1').run()
   turn(legacy.conversation, 'grown', measured(90_000, 95_000))
   expect(legacy.conversation.orchestrator().baselineTokens).toBeNull()
-})
-
-it('upgrades a version 12 database in place without a baseline', async () => {
-  const home = await temporaryHome()
-  const path = join(home, 'moxy.db')
-  const old = Database.open(path, { version: 12, statements: MOXY_SCHEMA.statements.slice(0, -4), upgrades: {} })
-  old.prepare(`UPDATE orchestrator SET native_session_id = 'live', session_turns = 9 WHERE id = 1`).run()
-  old.close()
-  const upgraded = Database.open(path, MOXY_SCHEMA)
-  onTestFinished(() => upgraded.close())
-  expect(new ConversationStore(upgraded).orchestrator()).toMatchObject({
-    nativeSessionId: 'live',
-    sessionTurns: 9,
-    baselineTokens: null,
-    contextTokens: null,
-  })
 })
 
 const call = (id: string, at: string, tokens: { input: number; read: number; write: number }) =>

@@ -120,7 +120,9 @@ describe('startMoxy', () => {
         requestInit: { headers: { Authorization: `Bearer ${mcpEndpoint.token}` } },
       }),
     )
-    expect((await mcp.listTools()).tools.map(tool => tool.name).sort()).toEqual([
+    const registered = (await mcp.listTools()).tools
+    expect(registered.find(tool => tool.name === 'preference_get')?.annotations?.readOnlyHint).toBe(true)
+    expect(registered.map(tool => tool.name).sort()).toEqual([
       'follow_up_cancel',
       'follow_up_create',
       'follow_up_list',
@@ -132,6 +134,7 @@ describe('startMoxy', () => {
       'moxy_restart',
       'notes_read',
       'notes_update',
+      'preference_get',
       'preference_list',
       'preference_search',
       'preference_update',
@@ -157,12 +160,18 @@ describe('startMoxy', () => {
     expect(await mcp.callTool({ name: 'limit_list', arguments: {} })).toMatchObject({
       content: [{ text: expect.stringContaining('checkedAt') as unknown }],
     })
-    expect(
-      await mcp.callTool({
-        name: 'preference_update',
-        arguments: { title: 'Preview', body: 'Use the repo preview', loadOnStartup: false },
-      }),
-    ).not.toHaveProperty('isError')
+    const saved = await mcp.callTool({
+      name: 'preference_update',
+      arguments: { title: 'Preview', body: 'Use the repo preview', loadOnStartup: false },
+    })
+    expect(saved).not.toHaveProperty('isError')
+    const preference = JSON.parse((saved.content as { text: string }[])[0]?.text ?? '{}') as { id: number }
+    expect(await mcp.callTool({ name: 'preference_get', arguments: { id: preference.id } })).toMatchObject({ content: saved.content })
+    const missing = preference.id + 1
+    expect(await mcp.callTool({ name: 'preference_get', arguments: { id: missing } })).toMatchObject({
+      isError: true,
+      content: [{ type: 'text', text: `preference ${missing} not found` }],
+    })
     expect(await mcp.callTool({ name: 'preference_list', arguments: {} })).toMatchObject({
       content: [{ text: expect.stringContaining('Preview') as unknown }],
     })

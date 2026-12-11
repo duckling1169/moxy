@@ -1,16 +1,12 @@
 import { mkdir, readFile, writeFile, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 import type { Snapshot, Task, Turn, WorktreeDiff } from '../contracts/api.js'
-import { Preferences } from '../memory/preferences.js'
-import { SkillLibrary } from '../shared/skills.js'
 import { temporaryHome } from '../testing/harness.js'
+import { connectMcp } from '../testing/mcp-client.js'
 import { startTestMoxy, webCall, webJson } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
-import { createOrchestratorMcpServer } from './tools.js'
 
 type Acknowledgement = Pick<Task, 'id' | 'title' | 'status' | 'revision'> & { changed: string[] }
 type ToolReplies = {
@@ -29,25 +25,9 @@ type ToolReplies = {
 }
 
 async function setup() {
-  const moxy = await startTestMoxy()
-  const root = await temporaryHome()
-  const server = createOrchestratorMcpServer(
-    {
-      ...moxy,
-      skills: new SkillLibrary(join(root, 'built-in'), join(root, 'user')),
-      preferences: new Preferences(moxy.database),
-      models: { get: async () => ({ engine: 'codex', models: [], error: null }) },
-    },
-    'test',
-  )
-  const client = new Client({ name: 'test', version: '1' })
-  const [local, remote] = InMemoryTransport.createLinkedPair()
-  await server.connect(remote)
-  await client.connect(local)
-  onTestFinished(async () => {
-    await client.close()
-    await server.close()
-  })
+  const builtInSkillsRoot = await temporaryHome()
+  const moxy = await startTestMoxy({ builtInSkillsRoot })
+  const client = await connectMcp(`http://127.0.0.1:${moxy.mcpPort}/mcp`, await readFile(moxy.paths.mcpToken, 'utf8'))
   const call = async <Name extends keyof ToolReplies>(name: Name, args: Record<string, unknown> = {}): Promise<ToolReplies[Name]> => {
     const reply = await client.callTool({ name, arguments: args })
     expect(reply.isError).not.toBe(true)
@@ -55,7 +35,7 @@ async function setup() {
     if (firstText === undefined) throw new Error(`Expected text reply from ${name}`)
     return JSON.parse(firstText) as ToolReplies[Name]
   }
-  return { ...moxy, call, client, root, store: new WorkerStore(moxy.database) }
+  return { ...moxy, call, client, builtInSkillsRoot, store: new WorkerStore(moxy.database) }
 }
 
 it('attaches a local image only to a running reply and serves it after restart', async () => {
@@ -248,16 +228,16 @@ async function writeSkill(root: string, name: string, description: string) {
 }
 
 it('lists, saves and deletes user skills over built-in ones, and refuses to delete built-in skills', async () => {
-  const { client, root } = await setup()
-  await writeSkill(join(root, 'built-in'), 'audit', 'Built-in audit')
-  await writeSkill(join(root, 'built-in'), 'plan', 'Built-in plan')
+  const { client, builtInSkillsRoot, paths } = await setup()
+  await writeSkill(builtInSkillsRoot, 'audit', 'Built-in audit')
+  await writeSkill(builtInSkillsRoot, 'plan', 'Built-in plan')
   const list = async () =>
     JSON.parse(((await client.callTool({ name: 'skill_list', arguments: {} })).content as { text: string }[])[0]?.text ?? '[]') as {
       source: string
     }[]
   expect(await list()).toEqual([
-    { name: 'audit', description: 'Built-in audit', path: join(root, 'built-in', 'audit', 'SKILL.md'), source: 'built-in' },
-    { name: 'plan', description: 'Built-in plan', path: join(root, 'built-in', 'plan', 'SKILL.md'), source: 'built-in' },
+    { name: 'audit', description: 'Built-in audit', path: join(builtInSkillsRoot, 'audit', 'SKILL.md'), source: 'built-in' },
+    { name: 'plan', description: 'Built-in plan', path: join(builtInSkillsRoot, 'plan', 'SKILL.md'), source: 'built-in' },
   ])
   const saved = await client.callTool({
     name: 'skill_save',
@@ -265,10 +245,10 @@ it('lists, saves and deletes user skills over built-in ones, and refuses to dele
   })
   expect(saved.isError).not.toBe(true)
   expect(await list()).toEqual([
-    { name: 'audit', description: 'My audit: v2', path: join(root, 'user', 'audit', 'SKILL.md'), source: 'user' },
-    { name: 'plan', description: 'Built-in plan', path: join(root, 'built-in', 'plan', 'SKILL.md'), source: 'built-in' },
+    { name: 'audit', description: 'My audit: v2', path: join(paths.skills, 'audit', 'SKILL.md'), source: 'user' },
+    { name: 'plan', description: 'Built-in plan', path: join(builtInSkillsRoot, 'plan', 'SKILL.md'), source: 'built-in' },
   ])
-  expect(await readFile(join(root, 'user', 'audit', 'SKILL.md'), 'utf8')).toBe(
+  expect(await readFile(join(paths.skills, 'audit', 'SKILL.md'), 'utf8')).toBe(
     '---\nname: audit\ndescription: "My audit: v2"\n---\n\nDo it my way\n',
   )
   const invalid = await client.callTool({ name: 'skill_save', arguments: { name: '../escape', description: 'x', body: 'y' } })

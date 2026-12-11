@@ -14,7 +14,7 @@ The rules for changing the code are in [AGENTS.md](AGENTS.md). Setup and checks 
 | `src/orchestrator/`     | The orchestrator: turn loop, inbox, prompt, context handoff and follow-up timers.                   |
 | `src/workers/`          | Workers: start, message, stop, resume, and reconcile after a restart.                               |
 | `src/tasks/`            | Tasks: plan, notes, testing steps, delivery and status.                                             |
-| `src/memory/`           | Preferences, per-repository project notes and conversation search.                                  |
+| `src/recall/`           | Preferences, per-repository project notes and conversation search.                                  |
 | `src/usage/`            | Per-turn token usage: session log readers, the `turn_usage` store and the usage line.               |
 | `src/learn/`            | Learn: topics, objective scores, review schedule and the tutor. See [docs/learn.md](docs/learn.md). |
 | `src/engines/`          | Engine specs, model catalog, limit readers and recovery, and `adapters/`.                           |
@@ -76,7 +76,7 @@ Limit readers that fail with an upstream outage (HTTP 408, 429 or 5xx, or a netw
 
 `PRAGMA user_version` holds the schema version. `MOXY_SCHEMA` in `src/db/schema.ts` holds the current schema and a forward-only `upgrades` map, where `upgrades[n]` goes from version `n - 1` to `n`.
 
-To open an older database, Moxy first copies it to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
+Version 15 is the baseline for existing databases. For a supported upgrade, Moxy first copies the database to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
 
 ## Adapters
 

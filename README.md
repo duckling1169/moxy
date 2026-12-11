@@ -99,7 +99,7 @@ Moxy is early, and it is for one user.
 
 - [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) by Enderfga runs Claude workers.
 - The [Agent Client Protocol SDK](https://github.com/agentclientprotocol/typescript-sdk) and `@agentclientprotocol/codex-acp` connect Codex and Antigravity.
-- The inbox, timers and memory design follows William Hu's [Building always-on agents](https://claude.com/resources/articles/building-always-on-agents) (Anthropic, 2026).
+- The inbox, timers and preferences follow William Hu's [Building always-on agents](https://claude.com/resources/articles/building-always-on-agents) (Anthropic, 2026).
 - Review as an orchestrator turn or a reviewer worker follows [Roo Code](https://docs.roocode.com/features/boomerang-tasks) and [OpenHands](https://www.openhands.dev/blog/20260506-the-verification-stack).
 - The web app uses [shadcn/ui](https://ui.shadcn.com), [Lucide](https://lucide.dev), [Mermaid](https://mermaid.js.org) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.104.0, MIT).
 

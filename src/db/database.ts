@@ -107,6 +107,9 @@ export class Database {
       throw new Error(`database schema version ${version} is from a newer Moxy; this Moxy expects version ${schema.version}`)
     }
     if (version === 0) {
+      if (this.connection.prepare('SELECT 1 FROM sqlite_master LIMIT 1').get()) {
+        throw new Error('cannot initialize a nonempty unversioned database')
+      }
       this.transaction(() => {
         for (const step of schema.statements) runStep(this.connection, step)
         this.connection.exec(`PRAGMA user_version = ${schema.version}`)

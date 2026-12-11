@@ -27,6 +27,12 @@ export class Preferences {
     return this.all().map(({ id, title, loadOnStartup }) => ({ id, title, loadOnStartup }))
   }
 
+  get(id: number): Preference {
+    const row = this.database.prepare('SELECT * FROM preferences WHERE id = ?').get(id) as Row | undefined
+    if (!row) throw new Error(`preference ${id} not found`)
+    return toPreference(row)
+  }
+
   search(query: string): Preference[] {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
     if (!terms.length) throw new Error('query must contain a word')
@@ -67,12 +73,6 @@ export class Preferences {
       .prepare('INSERT INTO preferences (title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run(title, body, Number(change.loadOnStartup ?? false), at, at)
     return this.get(Number(result.lastInsertRowid))
-  }
-
-  private get(id: number): Preference {
-    const row = this.database.prepare('SELECT * FROM preferences WHERE id = ?').get(id) as Row | undefined
-    if (!row) throw new Error(`preference ${id} not found`)
-    return toPreference(row)
   }
 }
 

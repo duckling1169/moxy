@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import type { Message, Task } from '../contracts/api.js'
-import type { Preference } from '../memory/preferences.js'
+import type { Preference } from '../recall/preferences.js'
 import { handoffContext } from './context.js'
 
 const preference = (id: number, body: string, loadOnStartup = true): Preference => ({

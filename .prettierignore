@@ -5,3 +5,4 @@ package-lock.json
 .agents/
 test-results/
 playwright-report/
+skills/preference-review/SKILL.md
