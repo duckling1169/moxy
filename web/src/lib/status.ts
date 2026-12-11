@@ -1,4 +1,5 @@
-import type { TaskStatus, TurnStatus, Worker } from '@contracts/api'
+import type { Task, TaskStatus, TurnStatus, Worker } from '@contracts/api'
+import { taskBadges } from '@/lib/task-state'
 
 export const STATUS_LABELS: Record<TurnStatus, string> = {
   in_progress: 'In progress',
@@ -8,11 +9,13 @@ export const STATUS_LABELS: Record<TurnStatus, string> = {
 }
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  in_progress: 'In progress',
-  completed: 'Completed',
+  in_progress: 'Active',
+  on_hold: 'On hold',
+  completed: 'Done',
+  dropped: 'Dropped',
 }
 
-export type RowTone = 'failed' | 'cancelled'
+export type RowTone = 'failed' | 'needsYou' | 'cancelled'
 
 export function rowTone(status: TurnStatus): RowTone | null {
   if (status === 'failed') return 'failed'
@@ -20,8 +23,10 @@ export function rowTone(status: TurnStatus): RowTone | null {
   return null
 }
 
-export function latestWorker(workers: Worker[]): Worker | null {
-  return workers.reduce<Worker | null>((latest, worker) => (!latest || worker.createdAt > latest.createdAt ? worker : latest), null)
+export function taskRowTone(task: Task, workers: Worker[]): RowTone | null {
+  const badges = taskBadges(task, workers)
+  if (badges.includes('failed')) return 'failed'
+  return badges.includes('needsYou') ? 'needsYou' : null
 }
 
 export function workersByTask(workers: Worker[]): Map<string, Worker[]> {

@@ -9,7 +9,7 @@ test('URL routes restore tasks, workers, limits and settings across back, forwar
   await page.getByRole('button', { name: 'Departures board pagination' }).click()
   await expect(page).toHaveURL(/#\/tasks\/pagination$/)
   const details = page.getByRole('complementary', { name: 'Details' })
-  await expect(details.getByText('20 rows a page')).toBeVisible()
+  await expect(details.getByText(/npm test, then/)).toBeVisible()
 
   await details.getByRole('button', { name: /Pagination URL state/ }).click()
   await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)
@@ -20,7 +20,7 @@ test('URL routes restore tasks, workers, limits and settings across back, forwar
 
   await page.goBack()
   await expect(page).toHaveURL(/#\/tasks\/pagination$/)
-  await expect(details.getByText('20 rows a page')).toBeVisible()
+  await expect(details.getByText(/npm test, then/)).toBeVisible()
 
   await page.goForward()
   await expect(page).toHaveURL(/#\/workers\/codex-pagination$/)

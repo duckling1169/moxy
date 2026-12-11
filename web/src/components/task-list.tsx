@@ -8,12 +8,13 @@ import { SidebarSection } from '@/components/ui/sidebar-section'
 import { Text } from '@/components/ui/text'
 import { TaskEngines, WorkerIcon } from '@/components/worker-icon'
 import type { Route } from '@/lib/route'
-import { latestWorker, rowTone, STATUS_LABELS, TASK_STATUS_LABELS, workersByTask } from '@/lib/status'
+import { rowTone, STATUS_LABELS, TASK_STATUS_LABELS, taskRowTone, workersByTask } from '@/lib/status'
 import type { RowTone } from '@/lib/status'
 import { rowLabel, selectedItem } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 
-const TASK_STATUSES: TaskStatus[] = ['in_progress', 'completed']
+const TASK_STATUSES: TaskStatus[] = ['in_progress', 'on_hold', 'completed', 'dropped']
+const OPTIONAL_STATUSES: TaskStatus[] = ['on_hold', 'dropped']
 
 type CompletedPaging = { loaded: boolean; hasMore: boolean; loading: boolean; load: () => void }
 type StandalonePaging = { hasMore: boolean; loading: boolean; loadMore: () => void }
@@ -73,10 +74,12 @@ export function TaskList({
       {TASK_STATUSES.map(status => {
         const statusTasks = tasks.filter(task => task.status === status)
         const count = status === 'completed' ? Math.max(completedCount, statusTasks.length) : statusTasks.length
+        if (count === 0 && OPTIONAL_STATUSES.includes(status)) return null
         return (
           <SidebarSection
             key={status}
             storageKey={`section:${status}`}
+            defaultOpen={status !== 'dropped'}
             label={TASK_STATUS_LABELS[status]}
             count={count}
             onOpen={status === 'completed' ? onCompletedOpen : undefined}
@@ -88,15 +91,13 @@ export function TaskList({
             )}
             {statusTasks.map(task => {
               const taskWorkers = byTask.get(task.id) ?? []
-              const latest = latestWorker(taskWorkers)
-              const hasActiveWorker = taskWorkers.some(worker => worker.status === 'in_progress')
               return (
                 <Row
                   key={task.id}
                   label={task.title}
                   tip={`${task.title} · ${TASK_STATUS_LABELS[status]}`}
                   icon={<TaskEngines workers={taskWorkers} />}
-                  tone={status === 'in_progress' && !hasActiveWorker && latest ? rowTone(latest.status) : null}
+                  tone={taskRowTone(task, taskWorkers)}
                   selected={route.kind === 'task' && route.id === task.id}
                   onOpen={() => onNavigate({ kind: 'task', id: task.id })}
                 />

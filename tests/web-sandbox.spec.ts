@@ -51,7 +51,10 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
   if (isMobile(page)) await page.getByRole('button', { name: 'Tasks', exact: true }).click()
   else await page.getByRole('banner').getByRole('button', { name: 'Moxy', exact: true }).click()
   await page.getByRole('button', { name: /Sample feature/ }).click()
-  await page.getByRole('button', { name: /Sample worker/ }).click()
+  await page
+    .getByRole('button', { name: /Add keyboard reordering/ })
+    .first()
+    .click()
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('unavailable in Preview')
   await expect(page.getByRole('radiogroup', { name: 'Worker detail' })).toHaveCount(0)
@@ -67,7 +70,7 @@ test('remote preview starts in Learn and keeps all actions local', async ({ page
 test('preview assets and deep links are prefix safe with connection blocking CSP', async ({ page, request }) => {
   const response = await page.goto('/preview/index.html?preview=learn&task=sample-task')
   expect(response?.status()).toBe(200)
-  await expect(page.getByText('Review a sample feature on your phone.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plan', exact: true })).toBeVisible()
   const assets = await page
     .locator('script[src],link[href]')
     .evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? node.getAttribute('href') ?? ''))

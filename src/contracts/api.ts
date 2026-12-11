@@ -6,7 +6,7 @@ export type { ModelChoice }
 
 export type StopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
 
-export type TaskStatus = 'in_progress' | 'completed'
+export type TaskStatus = 'in_progress' | 'on_hold' | 'completed' | 'dropped'
 
 export type Task = {
   id: string
@@ -16,6 +16,8 @@ export type Task = {
   notes: string
   testing: string
   status: TaskStatus
+  needsYou?: boolean
+  waitingOn?: string
   revision: string | null
   howToTry: string | null
   supersededBy: string | null
@@ -57,6 +59,8 @@ export type Worker = {
   status: TurnStatus
   turnCount: number
   turnStartedAt: string
+  endedAt?: string | null
+  limited?: boolean
 }
 
 export type WorkerStep = { text: string; at: string }
