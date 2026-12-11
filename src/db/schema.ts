@@ -20,10 +20,12 @@ const CREATE_TASKS = `CREATE TABLE tasks (
       plan TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
       testing TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'on_hold', 'completed', 'dropped')),
       revision TEXT,
       how_to_try TEXT,
-      superseded_by TEXT,
+      status_reason TEXT,
+      replaced_by TEXT,
+      waiting_on TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     ) STRICT`
@@ -150,8 +152,21 @@ const CREATE_TURN_USAGE = `CREATE TABLE turn_usage (
 
 const CREATE_TURN_USAGE_STARTED = `CREATE INDEX turn_usage_started ON turn_usage (started_at)`
 
+const UPGRADE_TASK_STATES = [
+  'ALTER TABLE tasks RENAME TO tasks_v15',
+  CREATE_TASKS,
+  `INSERT INTO tasks (id, title, repo_root, plan, notes, testing, status, revision, how_to_try, status_reason, replaced_by, waiting_on, created_at, updated_at)
+   SELECT id, title, repo_root, plan, notes, testing,
+     CASE WHEN superseded_by IS NULL THEN status ELSE 'dropped' END,
+     revision, how_to_try,
+     CASE WHEN superseded_by IS NULL THEN NULL ELSE 'Replaced by a later change' END,
+     superseded_by, NULL, created_at, updated_at
+   FROM tasks_v15`,
+  'DROP TABLE tasks_v15',
+]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 15,
+  version: 16,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -181,5 +196,5 @@ export const MOXY_SCHEMA: Schema = {
     CREATE_TURN_USAGE,
     CREATE_TURN_USAGE_STARTED,
   ],
-  upgrades: {},
+  upgrades: { 16: UPGRADE_TASK_STATES },
 }

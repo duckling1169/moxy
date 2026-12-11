@@ -44,8 +44,9 @@ type TaskSeed = {
   id: string
   title: string
   status: TaskStatus
-  needsYou?: boolean
   waitingOn?: string
+  statusReason?: string
+  replacedBy?: string
   updated: number
   plan?: string
   notes?: string
@@ -63,11 +64,11 @@ function task(seed: TaskSeed): Task {
     notes: seed.notes ?? 'Short sample notes.',
     testing: seed.testing ?? 'Run the unit tests.',
     status: seed.status,
-    ...(seed.needsYou ? { needsYou: true } : {}),
-    ...(seed.waitingOn ? { waitingOn: seed.waitingOn } : {}),
+    statusReason: seed.statusReason ?? null,
+    replacedBy: seed.replacedBy ?? null,
+    waitingOn: seed.waitingOn ?? null,
     revision: seed.revision ?? null,
     howToTry: seed.howToTry ?? null,
-    supersededBy: null,
     createdAt: ago(seed.updated + 600),
     updatedAt: ago(seed.updated),
   }
@@ -87,7 +88,6 @@ export const sampleTasks: Task[] = [
     id: 'sample-review',
     title: 'Sample review: confirm the new onboarding copy',
     status: 'in_progress',
-    needsYou: true,
     waitingOn: 'Your OK on the new onboarding copy',
     updated: 40,
   }),
@@ -95,11 +95,17 @@ export const sampleTasks: Task[] = [
     id: 'sample-failed',
     title: 'Sample fix: broken date picker on small screens',
     status: 'in_progress',
-    needsYou: true,
+    waitingOn: 'Which date format to show',
     updated: 90,
   }),
   task({ id: 'sample-paused', title: 'Sample refactor: split the settings screen', status: 'in_progress', updated: 25 }),
-  task({ id: 'sample-hold', title: 'Sample idea: offline map tiles', status: 'on_hold', updated: 2000 }),
+  task({
+    id: 'sample-hold',
+    title: 'Sample idea: offline map tiles',
+    status: 'on_hold',
+    statusReason: 'Waiting for the map vendor contract',
+    updated: 2000,
+  }),
   task({
     id: 'sample-done',
     title: 'Sample polish: dark mode contrast pass',
@@ -108,7 +114,14 @@ export const sampleTasks: Task[] = [
     howToTry: 'Open **Settings**, choose **Dark**, then check the saved routes list.',
     revision: '9f3c2ab4e1d0',
   }),
-  task({ id: 'sample-dropped', title: 'Sample experiment: animated route preview', status: 'dropped', updated: 4000 }),
+  task({
+    id: 'sample-dropped',
+    title: 'Sample experiment: animated route preview',
+    status: 'dropped',
+    statusReason: 'Replaced by a simpler static preview',
+    replacedBy: 'sample-task',
+    updated: 4000,
+  }),
 ]
 
 const SEEDS: Record<string, WorkerSeed[]> = {

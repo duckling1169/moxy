@@ -11,8 +11,16 @@ export type TaskMutation = TaskNotes & {
   revision?: string | null
   howToTry?: string
   appendNote?: string
-  clearSuperseded?: boolean
+  statusReason?: string | null
+  replacedBy?: string | null
+  waitingOn?: string | null
 }
+
+const STATE_COLUMNS = [
+  ['statusReason', 'status_reason'],
+  ['replacedBy', 'replaced_by'],
+  ['waitingOn', 'waiting_on'],
+] as const
 
 const NOTE_COLUMNS = { title: 'title', plan: 'plan', notes: 'notes', testing: 'testing' } as const
 
@@ -30,39 +38,13 @@ export class TaskStore {
   }
 
   update(id: string, mutation: TaskMutation): Task {
-    const assignments: string[] = []
-    const values: (string | null)[] = []
-    for (const [key, column] of Object.entries(NOTE_COLUMNS)) {
-      const value = mutation[key as keyof TaskNotes]
-      if (value !== undefined) {
-        assignments.push(`${column} = ?`)
-        values.push(value)
-      }
-    }
-    if (mutation.appendNote !== undefined) {
-      if (mutation.notes !== undefined) {
-        const index = assignments.indexOf('notes = ?')
-        values[index] = mutation.notes ? `${mutation.notes}\n\n${mutation.appendNote}` : mutation.appendNote
-      } else {
-        assignments.push(`notes = CASE WHEN notes = '' THEN ? ELSE notes || char(10) || char(10) || ? END`)
-        values.push(mutation.appendNote, mutation.appendNote)
-      }
-    }
-    if (mutation.status !== undefined) {
-      assignments.push('status = ?')
-      values.push(mutation.status)
-    }
-    if (mutation.revision !== undefined) {
-      assignments.push('revision = ?')
-      values.push(mutation.revision)
-    }
-    if (mutation.howToTry !== undefined) {
-      assignments.push('how_to_try = ?')
-      values.push(mutation.howToTry)
-    }
-    if (mutation.clearSuperseded) {
-      assignments.push('superseded_by = NULL')
-    }
+    const { assignments, values } = [noteAssignments, stateAssignments, deliveryAssignments].reduce<Assignments>(
+      (all, build) => {
+        const part = build(mutation)
+        return { assignments: [...all.assignments, ...part.assignments], values: [...all.values, ...part.values] }
+      },
+      { assignments: [], values: [] },
+    )
     if (assignments.length) {
       this.changed(
         this.database.prepare(`UPDATE tasks SET ${assignments.join(', ')}, updated_at = ? WHERE id = ?`).run(...values, now(), id),
@@ -70,16 +52,6 @@ export class TaskStore {
       )
     }
     return this.mustGet(id)
-  }
-
-  supersedeCompleted(repoRoot: string, revision: string): string[] {
-    const rows = this.database
-      .prepare(
-        `UPDATE tasks SET superseded_by = ?, updated_at = ?
-         WHERE repo_root = ? AND status = 'completed' AND superseded_by IS NULL AND revision IS NOT ? RETURNING id`,
-      )
-      .all(revision, now(), repoRoot, revision) as Row[]
-    return rows.map(row => String(row.id))
   }
 
   get(id: string): Task | null {
@@ -98,7 +70,7 @@ export class TaskStore {
   }
 
   listOpen(): Task[] {
-    return (this.database.prepare(`SELECT * FROM tasks WHERE status = 'in_progress' ORDER BY updated_at DESC, id DESC`).all() as Row[]).map(
+    return (this.database.prepare(`SELECT * FROM tasks WHERE status != 'completed' ORDER BY updated_at DESC, id DESC`).all() as Row[]).map(
       toTask,
     )
   }
@@ -164,6 +136,68 @@ export class TaskStore {
   }
 }
 
+type Assignments = { assignments: string[]; values: (string | null)[] }
+
+function noteAssignments(mutation: TaskMutation): Assignments {
+  const assignments: string[] = []
+  const values: (string | null)[] = []
+  for (const [key, column] of Object.entries(NOTE_COLUMNS)) {
+    const value = mutation[key as keyof TaskNotes]
+    if (value !== undefined) {
+      assignments.push(`${column} = ?`)
+      values.push(value)
+    }
+  }
+  if (mutation.appendNote !== undefined) {
+    if (mutation.notes !== undefined) {
+      const index = assignments.indexOf('notes = ?')
+      values[index] = mutation.notes
+        ? `${mutation.notes}
+
+${mutation.appendNote}`
+        : mutation.appendNote
+    } else {
+      assignments.push(`notes = CASE WHEN notes = '' THEN ? ELSE notes || char(10) || char(10) || ? END`)
+      values.push(mutation.appendNote, mutation.appendNote)
+    }
+  }
+  return { assignments, values }
+}
+
+function stateAssignments(mutation: TaskMutation): Assignments {
+  const assignments: string[] = []
+  const values: (string | null)[] = []
+  const { status } = mutation
+  if (status !== undefined) {
+    assignments.push('status = ?')
+    values.push(status)
+    if (status === 'in_progress' || status === 'completed') assignments.push('status_reason = NULL', 'replaced_by = NULL')
+  }
+  const clearsWaiting = status !== undefined && status !== 'in_progress'
+  for (const [key, column] of STATE_COLUMNS) {
+    const value = key === 'waitingOn' && clearsWaiting ? null : mutation[key]
+    if (value !== undefined) {
+      assignments.push(`${column} = ?`)
+      values.push(value)
+    }
+  }
+  return { assignments, values }
+}
+
+function deliveryAssignments(mutation: TaskMutation): Assignments {
+  const assignments: string[] = []
+  const values: (string | null)[] = []
+  if (mutation.revision !== undefined) {
+    assignments.push('revision = ?')
+    values.push(mutation.revision)
+  }
+  if (mutation.howToTry !== undefined) {
+    assignments.push('how_to_try = ?')
+    values.push(mutation.howToTry)
+  }
+  return { assignments, values }
+}
+
 function parseKeyCursor(cursor: string): { at: string; id: string } | null {
   const sep = cursor.indexOf('|')
   if (sep <= 0 || sep === cursor.length - 1) return null
@@ -181,7 +215,9 @@ function toTask(row: Row): Task {
     status: String(row.status) as TaskStatus,
     revision: textOrNull(row, 'revision'),
     howToTry: textOrNull(row, 'how_to_try'),
-    supersededBy: textOrNull(row, 'superseded_by'),
+    statusReason: textOrNull(row, 'status_reason'),
+    replacedBy: textOrNull(row, 'replaced_by'),
+    waitingOn: textOrNull(row, 'waiting_on'),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   }

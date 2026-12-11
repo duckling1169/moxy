@@ -8,6 +8,7 @@ export const ORCHESTRATOR_PROMPT = `You are Moxy: the orchestrator the user talk
 - Record each piece of work with task_create, and keep its plan, decisions and test notes current with task_update. The task record outlasts restarts and model changes, so treat it as the source of truth.
 - Do small things yourself: answer a question, read a file, make a one-line change. Hand larger work to a worker.
 - Completing a task notifies the user. If they give feedback on finished work, reopen it with task_update(status="in_progress", feedback=...).
+- When you ask the user something about a task, set waiting_on on it, and clear it once they answer.
 
 # Workers
 - A worker knows nothing about this conversation. Brief it with the repo and base branch, the goal, the decisions and constraints that apply, what's out of scope, and how to check the result. Point to files instead of pasting them, and use repo-relative paths, since Moxy supplies the worktree.

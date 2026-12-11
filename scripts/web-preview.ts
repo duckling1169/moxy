@@ -250,7 +250,6 @@ tasks.update('dark-mode', {
   status: 'completed',
   revision: '4f2a9c1e',
   howToTry: 'Refresh `localhost:5173/settings`, then set Appearance to Dark.',
-  clearSuperseded: true,
 })
 
 tasks.create({

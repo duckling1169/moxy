@@ -16,11 +16,11 @@ export type Task = {
   notes: string
   testing: string
   status: TaskStatus
-  needsYou?: boolean
-  waitingOn?: string
   revision: string | null
   howToTry: string | null
-  supersededBy: string | null
+  statusReason: string | null
+  replacedBy: string | null
+  waitingOn: string | null
   createdAt: string
   updatedAt: string
 }

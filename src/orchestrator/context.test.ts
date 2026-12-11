@@ -23,7 +23,9 @@ const task = (id: string, update: Partial<Task> = {}): Task => ({
   testing: 'Run fake-backed preview',
   revision: null,
   howToTry: null,
-  supersededBy: null,
+  statusReason: null,
+  replacedBy: null,
+  waitingOn: null,
   createdAt: '2026-11-19T12:00:00Z',
   updatedAt: '2026-11-19T12:00:00Z',
   ...update,
@@ -70,6 +72,19 @@ describe('handoffContext', () => {
     expect(context).toContain('Use focused tests')
     for (const text of ['Keep changes focused', 'Feedback: fix mobile layout', 'Run fake-backed preview', 'DONE TASK', 'C:/repos'])
       expect(context).not.toContain(text)
+  })
+
+  it('shows on-hold reasons and waiting notes, and leaves dropped tasks out', () => {
+    const tasks = [
+      task('held', { status: 'on_hold', statusReason: 'Parked for now' }),
+      task('asking', { waitingOn: 'Your OK' }),
+      task('gone', { status: 'dropped', statusReason: 'Abandoned', title: 'DROPPED TASK' }),
+    ]
+    const context = handoffContext({ tasks, conversation: [], preferences, notes: [] }, 3)
+    expect(context).toContain('Task held (on_hold)')
+    expect(context).toContain('on hold: Parked for now')
+    expect(context).toContain('waiting on: Your OK')
+    expect(context).not.toContain('DROPPED TASK')
   })
 
   it('caps tasks at 30 and reports the omitted count', () => {

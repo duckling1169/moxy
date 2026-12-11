@@ -189,12 +189,12 @@ describe('Tasks', () => {
       revision: String(first.revision),
       howToTry: 'Refresh the page',
     })
-    expect(completedHeader).toMatchObject({ status: 'completed', revision: first.revision, supersededBy: null })
+    expect(completedHeader).toMatchObject({ status: 'completed', revision: first.revision })
 
     const second = await tasks.merge(footer.id, footerWorker.id)
     expect(second).toMatchObject({ status: 'completed' })
     expect((await git('ls-files')).split('\n').sort()).toEqual(['README.md', 'footer.txt', 'header.txt'])
-    expect(tasks.get(header.id).task.supersededBy).toBe(second.revision)
+    expect(tasks.get(header.id).task.status).toBe('completed')
 
     expect(await tasks.merge(footer.id, footerWorker.id)).toMatchObject({ status: 'completed', revision: second.revision })
   })
@@ -264,5 +264,42 @@ describe('Tasks', () => {
     expect(restarted.tasks.reconcile()).toMatchObject([{ status: 'cancelled', workerId: worker.id }])
     expect(restarted.tasks.get(task.id)).toMatchObject({ task: { title: 'Keep me', plan: 'Small change' }, workers: [{ id: worker.id }] })
     expect(await restarted.tasks.merge(task.id, worker.id)).toMatchObject({ status: 'completed' })
+  })
+})
+
+describe('task states', () => {
+  it('parks, drops and reopens a task, clearing waiting_on and the reason', async () => {
+    const { tasks } = await setup()
+    const first = await tasks.create({ title: 'First' })
+    const second = await tasks.create({ title: 'Second' })
+    expect((await tasks.update(first.id, { waitingOn: 'Your OK' })).waitingOn).toBe('Your OK')
+    expect((await tasks.update(first.id, { waitingOn: '' })).waitingOn).toBeNull()
+
+    await tasks.update(first.id, { waitingOn: 'Your OK' })
+    const held = await tasks.update(first.id, { status: 'on_hold', reason: 'Parked' })
+    expect(held).toMatchObject({ status: 'on_hold', statusReason: 'Parked', waitingOn: null })
+    await expect(tasks.startWorker(first.id, { engine: 'claude', prompt: 'x' })).rejects.toThrow('is on_hold; reopen it first')
+
+    const dropped = await tasks.update(first.id, { status: 'dropped', reason: 'Replaced', replacedBy: second.id })
+    expect(dropped).toMatchObject({ status: 'dropped', statusReason: 'Replaced', replacedBy: second.id })
+    const reopened = await tasks.update(first.id, { status: 'in_progress' })
+    expect(reopened).toMatchObject({ status: 'in_progress', statusReason: null, replacedBy: null })
+  })
+
+  it('clears waiting_on when completing', async () => {
+    const { tasks } = await setup()
+    const task = await tasks.create({ title: 'Ask' })
+    await tasks.update(task.id, { waitingOn: 'Which one?' })
+    const done = await tasks.update(task.id, { status: 'completed', howToTry: 'Look' })
+    expect(done).toMatchObject({ status: 'completed', waitingOn: null })
+  })
+
+  it('lists on-hold tasks as open and leaves completed out', async () => {
+    const { tasks } = await setup()
+    const held = await tasks.create({ title: 'Held' })
+    await tasks.update(held.id, { status: 'on_hold', reason: 'Later' })
+    expect(tasks.listOpen().map(task => task.id)).toEqual([held.id])
+    await tasks.update(held.id, { status: 'completed', howToTry: 'Look' })
+    expect(tasks.listOpen()).toEqual([])
   })
 })
