@@ -125,7 +125,7 @@ describe('web server', () => {
     const moxy = await startTestMoxy()
     expect(await json(call(moxy, '/health', { headers: { 'Tailscale-User-Login': '' } }))).toEqual({ ok: true, app: 'moxy' })
     expect((await call(moxy, '/api/state', { headers: { 'Tailscale-User-Login': '' } })).status).toBe(401)
-    expect((await call(moxy, '/api/state', { headers: { 'Tailscale-User-Login': 'someone@else.com' } })).status).toBe(403)
+    expect((await call(moxy, '/api/state', { headers: { 'Tailscale-User-Login': 'someone@example.net' } })).status).toBe(403)
     expect(await json(call(moxy, '/api/state'))).toMatchObject({
       login: ALLOWED_LOGIN,
       orchestrator: { engine: 'claude' },

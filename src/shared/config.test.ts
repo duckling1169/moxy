@@ -20,13 +20,13 @@ describe('loadConfig', () => {
   it('keeps listed logins and settings, and refuses bad values', async () => {
     const path = join(await temporaryHome(), 'config.json')
     const folder = join(await temporaryHome(), 'code')
-    await writeFile(path, JSON.stringify({ allowedLogins: [' a@x.com '], limitsRefreshMinutes: 0, repoFolders: [folder] }))
-    const owner = async () => 'owner@x.com'
-    expect(await loadConfig(path, owner)).toEqual({ allowedLogins: ['a@x.com'], limitsRefreshMinutes: 0, repoFolders: [folder] })
+    await writeFile(path, JSON.stringify({ allowedLogins: [' a@example.com '], limitsRefreshMinutes: 0, repoFolders: [folder] }))
+    const owner = async () => 'owner@example.com'
+    expect(await loadConfig(path, owner)).toEqual({ allowedLogins: ['a@example.com'], limitsRefreshMinutes: 0, repoFolders: [folder] })
 
-    await writeFile(path, JSON.stringify({ allowedLogins: 'a@x.com' }))
+    await writeFile(path, JSON.stringify({ allowedLogins: 'a@example.com' }))
     await expect(loadConfig(path, owner)).rejects.toThrow('allowedLogins must be a list')
-    await writeFile(path, JSON.stringify({ allowedLogins: ['a@x.com'], repoFolders: ['code'] }))
+    await writeFile(path, JSON.stringify({ allowedLogins: ['a@example.com'], repoFolders: ['code'] }))
     await expect(loadConfig(path, owner)).rejects.toThrow('repoFolders must be a list of absolute folder paths')
   })
 

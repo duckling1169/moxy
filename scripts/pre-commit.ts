@@ -21,7 +21,7 @@ for (const file of files) {
     const hunk = /^@@ .* \+(\d+)/.exec(text)
     if (hunk) line = Number(hunk[1])
     else if (text.startsWith('+') && !text.startsWith('+++')) {
-      report(file, line, scanAddedLine(file, text.slice(1)))
+      report(file, line, scanAddedLine(text.slice(1)))
       line++
     } else if (text.startsWith(' ')) line++
   }

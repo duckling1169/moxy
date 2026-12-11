@@ -73,7 +73,7 @@ describe('PushNotifier', () => {
       'https://127.0.0.1/a',
       'https://fcm.googleapis.com.evil.test/a',
       'https://fcm.googleapis.com:444/a',
-      'https://user:pass@fcm.googleapis.com/a',
+      'https://user:pass@fcm.googleapis.com/a', // secret-scan-allow
     ]) {
       await expect(push.subscribe('alice', { ...subscription('a'), endpoint })).rejects.toThrow('push subscription')
     }
