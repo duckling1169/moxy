@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { MoxyComposer } from '@/components/composer'
 import { Conversation } from '@/components/conversation'
-import { TaskDetails } from '@/components/details'
+import { TaskDetails } from '@/components/task-details'
 import { ErrorBanner } from '@/components/error-banner'
 import { Header } from '@/components/header'
 import { Learn } from '@/components/learn'

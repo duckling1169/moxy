@@ -1,5 +1,6 @@
 import type { Snapshot } from '@contracts/api'
 import { initialLearnTopics } from './learn'
+import { sampleTasks, sampleWorkers } from './tasks'
 
 const at = '2026-11-20T12:00:00.000Z'
 
@@ -37,41 +38,9 @@ export const initialSnapshot: Snapshot = {
     },
   ],
   conversationCursor: null,
-  tasks: [
-    {
-      id: 'sample-task',
-      title: 'Sample feature',
-      repoRoot: 'Preview workspace',
-      plan: 'Review a sample feature on your phone.',
-      notes: 'Illustrative data only.',
-      testing: 'No builds run in Preview.',
-      status: 'in_progress',
-      revision: null,
-      howToTry: null,
-      supersededBy: null,
-      createdAt: at,
-      updatedAt: at,
-    },
-  ],
+  tasks: sampleTasks,
   completedTaskCount: 0,
-  workers: [
-    {
-      id: 'sample-worker',
-      taskId: 'sample-task',
-      title: 'Sample worker',
-      engine: 'codex',
-      model: 'preview',
-      effort: 'medium',
-      folder: 'Preview workspace',
-      cwd: 'Preview workspace',
-      repo: null,
-      nativeSessionId: null,
-      createdAt: at,
-      status: 'in_progress',
-      turnCount: 1,
-      turnStartedAt: at,
-    },
-  ],
+  workers: sampleWorkers,
   standaloneWorkerCount: 0,
   learnTopics: initialLearnTopics,
   learnHomeRunning: false,

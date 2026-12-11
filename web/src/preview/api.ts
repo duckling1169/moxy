@@ -7,6 +7,7 @@ export { RequestError } from '../lib/api'
 export type { ChatTransport } from '../lib/api'
 import { initialSnapshot } from './data'
 import { sampleHistory, sampleObjectives, sampleReply, topicRequest } from './learn'
+import { sampleMerges, sampleSteps } from './tasks'
 
 let snapshot: Snapshot = structuredClone(initialSnapshot)
 const listeners = new Set<() => void>()
@@ -147,7 +148,7 @@ export const api = {
   task: async id => {
     const task = snapshot.tasks.find(item => item.id === id)
     if (!task) throw new Error('Sample task not found.')
-    return { task, workers: snapshot.workers.filter(item => item.taskId === id), merges: [] }
+    return { task, workers: snapshot.workers.filter(item => item.taskId === id), merges: sampleMerges.filter(item => item.taskId === id) }
   },
   worker: async id => ({
     worker: worker(id),
@@ -162,13 +163,13 @@ export const api = {
         output: null,
         error: null,
         startedAt: worker(id).turnStartedAt,
-        endedAt: null,
+        endedAt: worker(id).endedAt ?? null,
       },
     ],
   }),
   changes: async () => ({ diff: { files: [], patch: '', truncated: false }, fetchedAt: new Date().toISOString() }),
-  activity: async () => ({
-    step: { text: 'Sample activity; no worker or build is running.', at: new Date().toISOString() },
+  activity: async id => ({
+    step: worker(id).status === 'in_progress' ? { text: sampleSteps[id] ?? 'Sample step', at: new Date().toISOString() } : null,
     changedFiles: [],
     checkedAt: new Date().toISOString(),
   }),

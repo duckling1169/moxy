@@ -171,7 +171,7 @@ test('phone worker and task details show Open task, 44px touch targets, branch t
   await openTask.click()
   await expect(page).toHaveURL(/#\/tasks\/dark-mode$/)
   const deliveryHeading = details.getByRole('heading', { name: 'How to try it', exact: true })
-  const planHeading = details.getByRole('heading', { name: 'Plan', exact: true })
+  const planHeading = details.getByRole('heading', { name: 'Testing', exact: true })
   await expect(deliveryHeading).toBeVisible()
   await expect(planHeading).toBeVisible()
   const deliveryBox = await deliveryHeading.boundingBox()
