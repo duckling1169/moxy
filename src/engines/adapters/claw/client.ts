@@ -40,7 +40,7 @@ export type ClawSendResult = {
 export type ClawEvent = { time: string; type: string; content: string }
 export type ClawStatus = { stats?: { contextPercent?: number } }
 
-const HISTORY_LIMIT = 100
+export const HISTORY_LIMIT = 100
 
 export type ClawSessions = Pick<ClawClient, 'startSession' | 'sendMessage' | 'stopSession' | 'listSessions' | 'history' | 'status'>
 

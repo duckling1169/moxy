@@ -3,7 +3,7 @@
 
 import { isAbsolute, relative } from 'node:path'
 
-import type { WorkerStep } from '../../../contracts/api.js'
+import type { ToolStep, WorkerStep } from '../../../contracts/api.js'
 import type { ClawEvent } from './client.js'
 
 const MAX_STEP_LENGTH = 140
@@ -19,13 +19,30 @@ export function latestStep(events: readonly ClawEvent[], cwd: string): WorkerSte
   return null
 }
 
+export function toolSteps(events: readonly ClawEvent[], cwd: string): ToolStep[] {
+  const steps = new Map<string, ToolStep>()
+  for (const block of events.flatMap(event => blocksOf(event))) pair(steps, block, cwd)
+  return [...steps.values()]
+}
+
+function pair(steps: Map<string, ToolStep>, block: Json | null, cwd: string): void {
+  if (block?.type === 'tool_use' && typeof block.id === 'string') {
+    steps.set(block.id, { title: toolTitle(block, cwd) ?? `Using ${textOf(block.name)}`, status: 'pending' })
+  }
+  const step = block?.type === 'tool_result' && typeof block.tool_use_id === 'string' ? steps.get(block.tool_use_id) : undefined
+  if (step) step.status = block?.is_error === true ? 'failed' : 'completed'
+}
+
 function claudeStep(event: Json, cwd: string): string | null {
   if (event.type === 'system' && event.subtype === 'task_started' && typeof event.description === 'string') return event.description
   if (event.type !== 'assistant') return null
   const content = (event.message as Json | undefined)?.content
   if (!Array.isArray(content)) return null
   const use = [...(content as (Json | null | undefined)[])].reverse().find(block => block?.type === 'tool_use')
-  if (!use) return null
+  return use ? toolTitle(use, cwd) : null
+}
+
+function toolTitle(use: Json, cwd: string): string | null {
   const input = (use.input ?? {}) as Json
   const file = typeof input.file_path === 'string' ? shown(input.file_path, cwd) : null
   switch (use.name) {
@@ -98,12 +115,15 @@ function clip(text: string): string {
 export function toolStepOpen(events: readonly ClawEvent[]): boolean {
   const open = new Set<string>()
   for (const event of events) {
-    const content = ((parse(event.content)?.message as Json | undefined)?.content ?? []) as (Json | null)[]
-    if (!Array.isArray(content)) continue
-    for (const block of content) {
+    for (const block of blocksOf(event)) {
       if (block?.type === 'tool_use' && typeof block.id === 'string') open.add(block.id)
       if (block?.type === 'tool_result' && typeof block.tool_use_id === 'string') open.delete(block.tool_use_id)
     }
   }
   return open.size > 0
+}
+
+function blocksOf(event: ClawEvent): (Json | null)[] {
+  const content = (parse(event.content)?.message as Json | undefined)?.content
+  return Array.isArray(content) ? (content as (Json | null)[]) : []
 }
