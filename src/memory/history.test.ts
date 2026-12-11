@@ -99,9 +99,43 @@ describe('ConversationHistory', () => {
 
     const atEnd = history.read({ ref: 'user:3', around: 1 })
     expect(atEnd.map(entry => entry.ref)).toEqual(['orchestrator:2', 'user:3'])
-    expect(atEnd[0]?.text.length).toBeLessThanOrEqual(4010)
+    expect(atEnd[0]?.text).toBe(`${'x'.repeat(4000)}… [continues: offset 4000 of 5000 chars]`)
 
     expect(() => history.read({ ref: 'user:999' })).toThrow('unknown')
     expect(() => history.read({ ref: 'invalid' })).toThrow('unknown')
+  })
+
+  it('pages the target from a character offset, with a continues hint until the end and errors past the end', async () => {
+    const { database, history } = await setup()
+    addTurn(database, { id: 1, output: `${'a'.repeat(4000)}${'b'.repeat(4000)}tail`, at: '2026-11-19T10:00:00.000Z' })
+
+    const first = history.read({ ref: 'orchestrator:1', around: 0 })
+    expect(first[0]?.text).toBe(`${'a'.repeat(4000)}… [continues: offset 4000 of 8004 chars]`)
+
+    const second = history.read({ ref: 'orchestrator:1', around: 0, offset: 4000 })
+    expect(second[0]?.text).toBe(`${'b'.repeat(4000)}… [continues: offset 8000 of 8004 chars]`)
+
+    const last = history.read({ ref: 'orchestrator:1', around: 0, offset: 8000 })
+    expect(last[0]?.text).toBe('tail')
+
+    expect(() => history.read({ ref: 'orchestrator:1', around: 0, offset: 8005 })).toThrow(
+      'offset 8005 is past the end of orchestrator:1 (8004 chars)',
+    )
+    expect(() => history.read({ ref: 'orchestrator:1', around: 0, offset: -1 })).toThrow('offset must be an integer of 0 or more')
+    expect(() => history.read({ ref: 'orchestrator:1', around: 0, offset: 1.5 })).toThrow('offset must be an integer of 0 or more')
+  })
+
+  it('reads neighbours from their start even when a target offset is given', async () => {
+    const { database, history } = await setup()
+    addUser(database, { id: 1, text: 'Before', at: '2026-11-19T10:00:00.000Z' })
+    addTurn(database, { id: 1, output: 'Target', at: '2026-11-19T10:01:00.000Z' })
+    addUser(database, { id: 2, text: 'y'.repeat(4001), at: '2026-11-19T10:02:00.000Z' })
+
+    const read = history.read({ ref: 'orchestrator:1', around: 1, offset: 2 })
+    expect(read.map(entry => [entry.ref, entry.text])).toEqual([
+      ['user:1', 'Before'],
+      ['orchestrator:1', 'rget'],
+      ['user:2', `${'y'.repeat(4000)}… [continues: offset 4000 of 4001 chars]`],
+    ])
   })
 })

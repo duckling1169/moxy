@@ -92,8 +92,8 @@ function conversationContext(conversation: readonly Message[], currentTurnId: nu
 
 function clipMessage(text: string, ref: string): string {
   if (text.length <= MESSAGE_LIMIT) return text
-  const marker = `\n[clipped: history_read ${ref}]`
-  return `${text.slice(0, MESSAGE_LIMIT - marker.length)}${marker}`
+  const count = (value: number) => value.toLocaleString('en-US')
+  return `${text.slice(0, MESSAGE_LIMIT)}\n[clipped ${count(MESSAGE_LIMIT)} of ${count(text.length)} chars: history_read ${ref}]`
 }
 
 function clipEnd(text: string, limit: number): string {

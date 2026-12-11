@@ -6,7 +6,7 @@ import type { Row } from '../db/rows.js'
 type HistoryRole = 'user' | 'orchestrator'
 export type HistorySearchInput = { words: string; since?: string; until?: string; limit?: number }
 export type HistoryHit = { ref: string; at: string; role: HistoryRole; snippet: string }
-export type HistoryReadInput = { ref: string; around?: number }
+export type HistoryReadInput = { ref: string; around?: number; offset?: number }
 export type HistoryMessage = { ref: string; at: string; role: HistoryRole; text: string }
 
 const TIMELINE_SQL = `
@@ -65,7 +65,9 @@ export class ConversationHistory {
   read(input: HistoryReadInput): HistoryMessage[] {
     const around = input.around ?? 3
     if (!Number.isInteger(around) || around < 0 || around > 10) throw new Error('around must be an integer between 0 and 10')
-    const target = this.getTarget(input.ref)
+    const offset = input.offset ?? 0
+    if (!Number.isInteger(offset) || offset < 0) throw new Error('offset must be an integer of 0 or more')
+    const target = this.getTarget(input.ref, offset)
     if (around === 0) return [target]
 
     return [...this.neighbours(target, 'before', around).reverse(), target, ...this.neighbours(target, 'after', around)]
@@ -76,14 +78,14 @@ export class ConversationHistory {
     const rows = this.database
       .prepare(`${TIMELINE} WHERE at ${compare} ? OR (at = ? AND ref ${compare} ?) ORDER BY at ${order}, ref ${order} LIMIT ?`)
       .all(target.at, target.at, target.ref, count) as Row[]
-    return rows.map(toMessage)
+    return rows.map(row => toMessage(row))
   }
 
-  private getTarget(ref: string): HistoryMessage {
+  private getTarget(ref: string, offset: number): HistoryMessage {
     if (!REF_PATTERN.test(ref)) throw new Error(`unknown history ref: ${ref}`)
     const row = this.database.prepare(`${TIMELINE} WHERE ref = ?`).get(ref) as Row | undefined
     if (!row) throw new Error(`unknown history ref: ${ref}`)
-    return toMessage(row)
+    return toMessage(row, offset)
   }
 }
 
@@ -116,7 +118,11 @@ function messageMeta(row: Row): Pick<HistoryMessage, 'ref' | 'at' | 'role'> {
   return { ref: String(row.ref), at: String(row.at), role: String(row.role) as HistoryRole }
 }
 
-function toMessage(row: Row): HistoryMessage {
+function toMessage(row: Row, offset = 0): HistoryMessage {
+  const meta = messageMeta(row)
   const text = String(row.text)
-  return { ...messageMeta(row), text: text.length <= READ_TEXT_LIMIT ? text : `${text.slice(0, READ_TEXT_LIMIT - 1)}…` }
+  if (offset > text.length) throw new Error(`offset ${offset} is past the end of ${meta.ref} (${text.length} chars)`)
+  const end = offset + READ_TEXT_LIMIT
+  const continues = end < text.length ? `… [continues: offset ${end} of ${text.length} chars]` : ''
+  return { ...meta, text: `${text.slice(offset, end)}${continues}` }
 }
