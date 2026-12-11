@@ -257,7 +257,7 @@ describe('Database', () => {
       { id: 'f3', status: 'cancelled' },
     ])
     expect(upgraded.prepare('SELECT title, body, load_on_startup FROM preferences').all()).toEqual([
-      { title: 'Keep tests focused', body: 'Keep tests focused', load_on_startup: 1 },
+      { title: 'Keep tests focused', body: 'Keep tests focused', load_on_startup: 0 },
     ])
     expect(upgraded.prepare('SELECT body FROM project_notes WHERE repo_root = ?').get('/r')?.body).toBe('Repo note')
 

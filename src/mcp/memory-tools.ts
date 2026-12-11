@@ -70,7 +70,7 @@ export function registerMemoryTools(
         id: z.number().int().optional().describe('Omit to create'),
         title: z.string().max(PREFERENCE_LIMITS.title).optional(),
         body: z.string().max(PREFERENCE_LIMITS.body).optional(),
-        loadOnStartup: z.boolean().optional().describe('True to load at every startup; default true'),
+        loadOnStartup: z.boolean().optional().describe('True to load its full text at every startup; default false'),
         remove: z.boolean().optional().describe('True to delete'),
       },
     },

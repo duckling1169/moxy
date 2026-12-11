@@ -53,8 +53,8 @@ describe('Preferences', () => {
     onTestFinished(() => database.close())
     expect(existsSync(`${path}.v13.bak`)).toBe(true)
     expect(new Preferences(database).all()).toMatchObject([
-      { id: 1, title: 'A', body: '**A**: one', loadOnStartup: true },
-      { id: 2, title: 'B', body: 'B: two', loadOnStartup: true },
+      { id: 1, title: 'A', body: '**A**: one', loadOnStartup: false },
+      { id: 2, title: 'B', body: 'B: two', loadOnStartup: false },
     ])
     expect(database.prepare('SELECT instructions FROM memory WHERE id = 1').get()?.instructions).toBe('Be brief')
     expect(database.prepare("SELECT 1 AS found FROM pragma_table_info('memory') WHERE name = 'preferences'").get()).toBeUndefined()
@@ -63,17 +63,17 @@ describe('Preferences', () => {
   it('creates, lists without bodies, edits and deletes entries', async () => {
     const preferences = await open()
     const first = preferences.update({ title: 'Commits', body: 'Ask before commit' }) as { id: number }
-    preferences.update({ title: 'Style', body: 'No emoji', loadOnStartup: false })
+    preferences.update({ title: 'Style', body: 'No emoji', loadOnStartup: true })
     expect(preferences.list()).toEqual([
-      { id: first.id, title: 'Commits', loadOnStartup: true },
-      { id: first.id + 1, title: 'Style', loadOnStartup: false },
+      { id: first.id, title: 'Commits', loadOnStartup: false },
+      { id: first.id + 1, title: 'Style', loadOnStartup: true },
     ])
-    expect(preferences.update({ id: first.id, loadOnStartup: false })).toMatchObject({
+    expect(preferences.update({ id: first.id, loadOnStartup: true })).toMatchObject({
       title: 'Commits',
       body: 'Ask before commit',
-      loadOnStartup: false,
+      loadOnStartup: true,
     })
-    expect(preferences.update({ id: first.id, body: 'Ask before push' })).toMatchObject({ body: 'Ask before push', loadOnStartup: false })
+    expect(preferences.update({ id: first.id, body: 'Ask before push' })).toMatchObject({ body: 'Ask before push', loadOnStartup: true })
     expect(preferences.update({ id: first.id, remove: true })).toEqual({ id: first.id, removed: true })
     expect(preferences.list().map(entry => entry.title)).toEqual(['Style'])
     expect(() => preferences.update({ id: first.id, body: 'x' })).toThrow('not found')

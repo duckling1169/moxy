@@ -65,7 +65,7 @@ export class Preferences {
     const at = now()
     const result = this.database
       .prepare('INSERT INTO preferences (title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(title, body, Number(change.loadOnStartup ?? true), at, at)
+      .run(title, body, Number(change.loadOnStartup ?? false), at, at)
     return this.get(Number(result.lastInsertRowid))
   }
 

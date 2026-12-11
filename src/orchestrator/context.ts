@@ -20,11 +20,19 @@ export function handoffContext(input: HandoffInput, currentTurnId: number): stri
   ].join('\n\n')
 }
 
+const INDEX_LIMIT = 40
+
 function preferencesContext(preferences: readonly Preference[]): string {
-  const startup = preferences.filter(entry => entry.loadOnStartup)
-  const hidden = preferences.length - startup.length
-  const lines = startup.map(entry => `- ${entry.body}`)
-  if (hidden) lines.push(`${hidden} more preferences not loaded; search with preference_search.`)
+  const lines = preferences.filter(entry => entry.loadOnStartup).map(entry => `- ${entry.body}`)
+  const off = preferences.filter(entry => !entry.loadOnStartup)
+  if (off.length) {
+    const more = off.length > INDEX_LIMIT ? [`[${off.length - INDEX_LIMIT} more; use preference_list.]`] : []
+    lines.push(
+      'Preferences not loaded (search with preference_search):',
+      ...off.slice(0, INDEX_LIMIT).map(entry => `- ${entry.title}`),
+      ...more,
+    )
+  }
   return lines.join('\n') || '(none saved)'
 }
 

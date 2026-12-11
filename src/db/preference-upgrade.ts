@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 const CREATE_PREFERENCES = `CREATE TABLE preferences (
       id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
-      load_on_startup INTEGER NOT NULL DEFAULT 1 CHECK (load_on_startup IN (0, 1)),
+      load_on_startup INTEGER NOT NULL DEFAULT 0 CHECK (load_on_startup IN (0, 1)),
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     ) STRICT`
 
@@ -38,7 +38,7 @@ function titleOf(body: string): string {
 export function upgradePreferences(connection: DatabaseSync): void {
   connection.exec(CREATE_PREFERENCES)
   const row = connection.prepare('SELECT preferences, updated_at FROM memory WHERE id = 1').get()
-  const insert = connection.prepare('INSERT INTO preferences (title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
+  const insert = connection.prepare('INSERT INTO preferences (title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, 0, ?, ?)')
   const at = String(row?.updated_at ?? new Date().toISOString())
   for (const entry of splitPreferences(String(row?.preferences ?? ''))) insert.run(entry.title, entry.body, at, at)
   connection.exec('ALTER TABLE memory RENAME TO memory_v13')

@@ -80,14 +80,25 @@ describe('handoffContext', () => {
     expect(context).toContain('[3 open tasks omitted. Use task_list for the full list.]')
   })
 
-  it('injects only startup preferences and counts the rest', () => {
+  it('injects startup bodies, then a title-only index of the preferences not loaded', () => {
     const all = [preference(1, 'Use focused tests'), preference(2, 'HIDDEN BODY', false), preference(3, 'Also hidden', false)]
     const context = handoffContext({ tasks: [], conversation: [], preferences: all, notes: [] }, 1)
-    expect(context).toContain('User preferences:\n- Use focused tests\n2 more preferences not loaded; search with preference_search.')
+    expect(context).toContain(
+      'User preferences:\n- Use focused tests\nPreferences not loaded (search with preference_search):\n- Pref 2\n- Pref 3\n\nOpen tasks:',
+    )
     expect(context).not.toContain('HIDDEN BODY')
-    const none = handoffContext({ tasks: [], conversation: [], preferences: [], notes: [] }, 1)
-    expect(none).toContain('User preferences:\n(none saved)')
+    expect(handoffContext({ tasks: [], conversation: [], preferences: [], notes: [] }, 1)).toContain('User preferences:\n(none saved)')
     expect(handoffContext({ tasks: [], conversation: [], preferences, notes: [] }, 1)).not.toContain('not loaded')
+  })
+
+  it('caps the index at 40 titles and points to preference_list for the rest', () => {
+    const off = Array.from({ length: 43 }, (_, i) => preference(i + 1, `body-${i + 1}`, false))
+    const context = handoffContext({ tasks: [], conversation: [], preferences: off, notes: [] }, 1)
+    expect(context).toContain('- Pref 40\n[3 more; use preference_list.]')
+    expect(context).not.toContain('Pref 41')
+    const exact = handoffContext({ tasks: [], conversation: [], preferences: off.slice(0, 40), notes: [] }, 1)
+    expect(exact).toContain('- Pref 40')
+    expect(exact).not.toContain('more; use')
   })
 
   it('seeds historical conversation without duplicating the current inbox or queued user input', () => {
