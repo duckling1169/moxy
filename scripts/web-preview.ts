@@ -120,7 +120,7 @@ class PreviewAdapter implements Adapter, EngineAdapters {
     return {
       id: 'preview',
       loaded,
-      prompt: text => {
+      prompt: (text, onUpdate) => {
         const message = inboxPart(text)
         const isLearn = Boolean(options.mcp?.url.includes('/mcp/learn'))
         const waitMs = isLearn && !/\bslow\b/i.test(message) ? 40 : this.delayMs
@@ -129,6 +129,9 @@ class PreviewAdapter implements Adapter, EngineAdapters {
             cancelTurn = null
             resolve({ stopReason, output, error, nativeSessionId: 'preview' })
           }
+          const streamTimer = /\bstream ordering\b/i.test(message)
+            ? setTimeout(() => onUpdate?.({ kind: 'text', text: `Preview streamed response: ${message}` }), waitMs / 2)
+            : null
           const timer = setTimeout(() => {
             if (options.engine === 'claude' && /\bbreak\b/i.test(message)) {
               finish('', 'Claude stopped unexpectedly')
@@ -145,10 +148,11 @@ class PreviewAdapter implements Adapter, EngineAdapters {
               )
               return
             }
-            finish(previewReply(message))
+            finish(streamTimer ? `Preview streamed response: ${message}` : previewReply(message))
           }, waitMs)
           cancelTurn = () => {
             clearTimeout(timer)
+            if (streamTimer) clearTimeout(streamTimer)
             finish('', 'Stopped', 'cancelled')
           }
         })

@@ -220,8 +220,8 @@ function MoxyTurn({
   if (turn.status === 'in_progress')
     return (
       <div className={MOXY_MESSAGE}>
-        <Working turn={turn} />
         {turn.output && <Markdown text={cleanProgress(turn.output)} onError={onError} />}
+        <Working turn={turn} />
       </div>
     )
   if (turn.status === 'failed')

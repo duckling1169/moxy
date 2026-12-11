@@ -153,6 +153,23 @@ test('a message gets a reply, and a later one queues behind it', async ({ page }
   await expect(page.getByTestId('moxy-message').filter({ hasText: second })).toBeVisible({ timeout: 15_000 })
 })
 
+test('streamed response precedes working status until completion', async ({ page }) => {
+  await openIdle(page)
+  const message = `stream ordering ${Date.now()}`
+  await send(page, message)
+  await expect(activeTurn(page)).toBeVisible()
+  const response = page.getByText(`Preview streamed response: ${message}`, { exact: true })
+  await expect(response).toBeVisible()
+  await expect(activeTurn(page)).toBeVisible()
+  await page.screenshot({ path: `test-results/stream-${isMobile(page) ? 'mobile' : 'desktop'}.png` })
+  const status = await activeTurn(page).elementHandle()
+  expect(
+    await response.evaluate((element, other) => Boolean(element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING), status),
+  ).toBe(true)
+  await expect(activeTurn(page)).toHaveCount(0, { timeout: 15000 })
+  await expect(response).toBeVisible()
+})
+
 test('Stop ends the running turn', async ({ page }) => {
   await openIdle(page)
   await send(page, `Start something slow ${Date.now()}`)
