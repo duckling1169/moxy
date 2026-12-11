@@ -151,18 +151,19 @@ describe('handoffContext', () => {
   })
 
   it('clips a user message over 1,000 characters with a history_read marker for its inbox ref', () => {
-    const marker = '\n[clipped: history_read user:1]'
+    const marker = '\n[clipped 1,000 of 1,515 chars: history_read user:1]'
     const long = `start ${'x'.repeat(1500)} tail-end`
     const context = handoffContext({ tasks: [], conversation: [user(1, long)], preferences, notes: [] }, 5)
-    expect(context).toContain(`User: ${long.slice(0, 1000 - marker.length)}${marker}`)
+    expect(context).toContain(`User: ${long.slice(0, 1000)}${marker}`)
     expect(context).not.toContain('tail-end')
     expect(context).not.toContain('Older conversation clipped')
   })
 
   it('clips a reply over 1,000 characters with a history_read marker for its turn ref', () => {
-    const marker = '\n[clipped: history_read orchestrator:1]'
-    const context = handoffContext({ tasks: [], conversation: [reply(1, `start ${'r'.repeat(1500)} tail-end`)], preferences, notes: [] }, 5)
-    expect(context).toContain(`Moxy (claude, sonnet): start ${'r'.repeat(1000 - 6 - marker.length)}${marker}`)
+    const marker = '\n[clipped 1,000 of 1,515 chars: history_read orchestrator:1]'
+    const text = `start ${'r'.repeat(1500)} tail-end`
+    const context = handoffContext({ tasks: [], conversation: [reply(1, text)], preferences, notes: [] }, 5)
+    expect(context).toContain(`Moxy (claude, sonnet): ${text.slice(0, 1000)}${marker}`)
     expect(context).not.toContain('tail-end')
   })
 

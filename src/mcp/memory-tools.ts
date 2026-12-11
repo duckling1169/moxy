@@ -96,10 +96,12 @@ export function registerMemoryTools(
     'history_read',
     {
       title: 'Read conversation around a hit',
-      description: 'Read a message by ref from history_search along with surrounding messages in timeline order.',
+      description:
+        'Read a message by ref from history_search along with surrounding messages in timeline order. Pass offset, a character index, to read the rest of a long message.',
       inputSchema: {
         ref: z.string(),
         around: z.number().int().min(0).max(10).optional(),
+        offset: z.number().int().min(0).optional(),
       },
       ...readOnly,
     },
