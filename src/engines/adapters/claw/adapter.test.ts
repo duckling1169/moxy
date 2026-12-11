@@ -1,118 +1,23 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { listenOnLoopback, readJsonBody, sendJson } from '../../../shared/http.js'
-import { temporaryHome } from '../../../testing/harness.js'
-import { ORCHESTRATOR_BUILT_IN_TOOLS, ORCHESTRATOR_DISALLOWED_TOOLS } from '../adapter.js'
-import type { SessionOptions } from '../adapter.js'
-import { ClawAdapter, LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX } from './adapter.js'
-import { ClawClient } from './client.js'
-import type { ClawEvent, ClawSendResult, ClawStatus, StartSessionOptions } from './client.js'
+import { ORCHESTRATOR_BUILT_IN_TOOLS } from '../adapter.js'
+import { LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX } from './adapter.js'
+import type { ClawEvent, ClawSendResult } from './client.js'
+import { mcp, mockClawServer, SYSTEM_PROMPT, sessionOptions } from './fake-claw-server.js'
 
-const TOKEN = 'test-claw-token'
-const SYSTEM_PROMPT = 'You are Moxy.'
-const mcp = { url: 'http://127.0.0.1:18797/mcp', token: 'secret' }
-
-type MockClawState = {
-  starts: StartSessionOptions[]
-  sends: { name: string; message: string; effort?: string }[]
-  stops: string[]
-  sessions: Set<string>
-  status: ClawStatus | Error
-  events: Map<string, ClawEvent[]>
-  nextSend: () => Promise<ClawSendResult> | ClawSendResult
+function claudeEvent(time: string, message: unknown): ClawEvent {
+  return { time, type: 'output', content: JSON.stringify(message) }
 }
 
-const servers: { close: () => Promise<void> }[] = []
-
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map(server => server.close()))
-})
-
-async function mockClawServer(settings?: () => Promise<string | undefined>) {
-  const state: MockClawState = {
-    starts: [],
-    sends: [],
-    stops: [],
-    sessions: new Set(),
-    status: {},
-    events: new Map(),
-    nextSend: () => ({ output: 'Done.', sessionId: 'native-1' }),
-  }
-  const server = await listenOnLoopback(0, async (req, res) => {
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
-      sendJson(res, 401, { ok: false, error: 'unauthorized' })
-      return
-    }
-    const body = (await readJsonBody(req)) as Record<string, unknown>
-    if (req.url === '/session/start') {
-      const start = body as unknown as StartSessionOptions
-      state.starts.push(start)
-      state.sessions.add(start.name)
-      sendJson(res, 200, { ok: true, name: start.name, cwd: start.cwd, created: new Date().toISOString() })
-      return
-    }
-    if (req.url === '/session/send') {
-      state.sends.push({
-        name: String(body.name),
-        message: String(body.message),
-        ...(typeof body.effort === 'string' ? { effort: body.effort } : {}),
-      })
-      try {
-        const result = await state.nextSend()
-        sendJson(res, 200, { ok: true, ...result })
-      } catch (error) {
-        sendJson(res, 500, { ok: false, error: (error as Error).message })
-      }
-      return
-    }
-    if (req.url === '/session/stop') {
-      const name = String(body.name)
-      state.stops.push(name)
-      state.sessions.delete(name)
-      sendJson(res, 200, { ok: true })
-      return
-    }
-    if (req.url === '/session/list') {
-      sendJson(res, 200, { ok: true, sessions: [...state.sessions].map(name => ({ name, cwd: '/work', created: '' })) })
-      return
-    }
-    if (req.url === '/session/status') {
-      if (state.status instanceof Error) {
-        sendJson(res, 500, { ok: false, error: state.status.message })
-        return
-      }
-      sendJson(res, 200, { ok: true, ...state.status })
-      return
-    }
-    if (req.url === '/session/grep') {
-      const name = String(body.name)
-      sendJson(res, 200, { ok: true, matches: state.events.get(name) ?? [] })
-      return
-    }
-    sendJson(res, 404, { ok: false, error: 'not found' })
-  })
-  servers.push(server)
-  const configPath = join(await temporaryHome(), 'orchestrator-mcp.json')
-  const client = new ClawClient(`http://127.0.0.1:${server.port}`, TOKEN)
-  return { state, configPath, adapter: new ClawAdapter(client, configPath, { settings }) }
+function assistantBlocks(...content: unknown[]) {
+  return { type: 'assistant', message: { content } }
 }
 
-function sessionOptions(overrides: Partial<SessionOptions> = {}): SessionOptions {
-  return {
-    engine: 'claude',
-    cwd: '/work',
-    model: null,
-    effort: null,
-    systemPrompt: SYSTEM_PROMPT,
-    mcp,
-    allowedTools: ['mcp__moxy'],
-    disallowedTools: ORCHESTRATOR_DISALLOWED_TOOLS,
-    timeoutMs: 60_000,
-    ...overrides,
-  }
+function resultBlocks(...content: unknown[]) {
+  return { type: 'user', message: { content } }
 }
 
 describe('ClawAdapter', () => {
@@ -132,6 +37,7 @@ describe('ClawAdapter', () => {
       output: 'Hi.\n\n[moxy] 1 tool call(s) were denied: Bash',
       error: null,
       nativeSessionId: 'native-1',
+      diagnostics: { stopReason: 'end_turn', toolStepCount: 0, toolSteps: [], warnings: [] },
     })
     expect(state.starts[0]).toMatchObject({
       name: expect.stringMatching(new RegExp(`^${ORCHESTRATOR_SESSION_PREFIX}turn-1-`)) as unknown,
@@ -191,7 +97,7 @@ describe('ClawAdapter', () => {
 
     state.status = new Error('status unavailable')
     const s2 = await adapter.newSession(sessionOptions())
-    expect(await s2.prompt('Hi')).toEqual({ stopReason: 'end_turn', output: 'Done.', error: null, nativeSessionId: 'native-1' })
+    expect(await s2.prompt('Hi')).toMatchObject({ stopReason: 'end_turn', output: 'Done.', error: null, nativeSessionId: 'native-1' })
     await s2.close()
   })
 
@@ -212,6 +118,89 @@ describe('ClawAdapter', () => {
     expect([...state.sessions]).toEqual(['other-session'])
   })
 
+  it('reports only this turn’s Claude tool steps with titles and statuses', async () => {
+    const { state, adapter } = await mockClawServer()
+    const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-steps' }))
+    state.nextSend = () => {
+      const time = new Date().toISOString()
+      state.events.set('moxy-w-steps', [
+        claudeEvent(
+          '2020-01-01T00:00:00.000Z',
+          assistantBlocks({ type: 'tool_use', id: 'old-1', name: 'Read', input: { file_path: join('/work', 'old.ts') } }),
+        ),
+        claudeEvent(
+          time,
+          assistantBlocks(
+            { type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: join('/work', 'a.ts') } },
+            { type: 'tool_use', id: 'bash-1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } },
+          ),
+        ),
+        claudeEvent(time, resultBlocks({ type: 'tool_result', tool_use_id: 'read-1' })),
+        claudeEvent(time, resultBlocks({ type: 'tool_result', tool_use_id: 'bash-1', is_error: true })),
+        claudeEvent(time, assistantBlocks({ type: 'tool_use', id: 'grep-1', name: 'Grep', input: { pattern: 'TODO' } })),
+      ])
+      return { output: 'Done.', sessionId: 'native-1' }
+    }
+    const reply = await session.prompt('Hello')
+    await session.close()
+
+    expect(reply.diagnostics).toEqual({
+      stopReason: 'end_turn',
+      toolStepCount: 3,
+      toolSteps: [
+        { title: 'Reading a.ts', status: 'completed' },
+        { title: 'Run the tests', status: 'failed' },
+        { title: 'Searching for TODO', status: 'pending' },
+      ],
+      warnings: [],
+    })
+  })
+
+  it('reports no tool steps for a turn without tools', async () => {
+    const { state, adapter } = await mockClawServer()
+    const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-talk' }))
+    state.nextSend = () => {
+      state.events.set('moxy-w-talk', [claudeEvent(new Date().toISOString(), assistantBlocks({ type: 'text', text: 'Hi.' }))])
+      return { output: 'Hi.', sessionId: 'native-1' }
+    }
+    expect((await session.prompt('Hello')).diagnostics).toEqual({
+      stopReason: 'end_turn',
+      toolStepCount: 0,
+      toolSteps: [],
+      warnings: [],
+    })
+    await session.close()
+  })
+
+  it('keeps tool steps of a failed turn and warns when history cannot be read', async () => {
+    const { state, adapter } = await mockClawServer()
+    const session = await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-crash' }))
+    state.nextSend = () => {
+      state.events.set('moxy-w-crash', [
+        claudeEvent(
+          new Date().toISOString(),
+          assistantBlocks({ type: 'tool_use', id: 'bash-1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }),
+        ),
+      ])
+      throw new Error('engine crashed')
+    }
+    expect(await session.prompt('Hello')).toMatchObject({
+      error: expect.stringContaining('engine crashed') as unknown,
+      diagnostics: { stopReason: null, toolStepCount: 1, toolSteps: [{ title: 'Run the tests', status: 'pending' }], warnings: [] },
+    })
+
+    state.historyFails = true
+    expect(await session.prompt('Again')).toMatchObject({
+      diagnostics: {
+        stopReason: null,
+        toolStepCount: 0,
+        toolSteps: [],
+        warnings: [expect.stringContaining('could not be read') as unknown],
+      },
+    })
+    await session.close()
+  })
+
   it('returns server failures as TurnResult errors and cancels an in-flight turn', async () => {
     const { state, adapter } = await mockClawServer()
     state.nextSend = () => {
@@ -228,7 +217,11 @@ describe('ClawAdapter', () => {
     await expect.poll(() => state.sends.length).toBe(2)
     await s2.cancel()
     gate.resolve({ output: '', error: 'stopped' })
-    expect(await pending).toMatchObject({ stopReason: 'cancelled', error: 'stopped' })
+    expect(await pending).toMatchObject({
+      stopReason: 'cancelled',
+      error: 'stopped',
+      diagnostics: { stopReason: 'cancelled', toolStepCount: 0 },
+    })
   })
 
   it('isolates Learn sessions with moxy-learn- prefix and a separate learn-mcp.json without clobbering orchestrator-mcp.json', async () => {

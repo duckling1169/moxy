@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 
-import type { WorkerStep } from '../../../contracts/api.js'
+import type { TurnDiagnostics, WorkerStep } from '../../../contracts/api.js'
 import { engineSpec } from '../../../contracts/engines.js'
 import type { Engine } from '../../../contracts/engines.js'
 import { MOXY_MCP_NAME } from '../../../contracts/mcp.js'
@@ -9,7 +9,7 @@ import { pollUntil } from '../../../shared/deadline.js'
 import { errorText } from '../../../shared/errors.js'
 import { writeFileAtomic } from '../../../shared/files.js'
 import type { Adapter, AdapterSession, InterruptOptions, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
-import { latestStep, toolStepOpen } from './activity.js'
+import { latestStep, toolStepOpen, toolSteps } from './activity.js'
 import { replyText } from './client.js'
 import type { ClawEngine, ClawSessions } from './client.js'
 
@@ -107,6 +107,26 @@ class ClawAdapterSession implements AdapterSession {
   }
 
   async prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
+    const since = Date.now()
+    const reply = await this.exchange(text, onUpdate)
+    return { ...reply, diagnostics: await this.diagnostics(reply, since) }
+  }
+
+  private async diagnostics(reply: TurnResult, since: number): Promise<TurnDiagnostics> {
+    const events = await this.claw.history(this.name).catch(() => null)
+    const steps = toolSteps(
+      (events ?? []).filter(event => Date.parse(event.time) >= since),
+      this.options.cwd,
+    )
+    return {
+      stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
+      toolSteps: steps.slice(-50),
+      toolStepCount: steps.length,
+      warnings: events ? [] : ['Tool steps could not be read from the Claude session history'],
+    }
+  }
+
+  private async exchange(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult> {
     if (this.isCancelled()) return { stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null }
     try {
       const sent = await this.claw.sendMessage(this.name, text, {
