@@ -12,7 +12,7 @@ import { silentLog, temporaryHome } from '../testing/harness.js'
 import { renderInbox } from './inbox.js'
 import { OrchestratorLoop } from './loop.js'
 import { ConversationStore, userMessage } from './store.js'
-import type { WorkerTurnEnded } from './store.js'
+import type { WorkerTurnEnded } from './worker-events.js'
 
 const workerEvent = (overrides: Partial<WorkerTurnEnded> = {}): WorkerTurnEnded => ({
   workerId: 'w1',

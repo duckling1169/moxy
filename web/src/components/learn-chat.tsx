@@ -54,7 +54,7 @@ export function TopicChat({
   const chat = useFetched(signal => api.learnChat(scope, signal), [scope, revision])
   const transport: ChatTransport = useMemo(
     () => ({
-      send: (text, id, attachments) => api.learnSend(scope, { text, id, attachments }),
+      send: ({ text, id, attachments }) => api.learnSend(scope, { text, id, attachments }),
       stop: () => api.learnStop(scope),
       retry: (turnId, settings) => api.learnRetry(scope, { turnId, settings }),
       configure: api.configure,

@@ -107,6 +107,12 @@ export class PushNotifier {
     return this.broadcast({ title: task.title.slice(0, 200), taskId: task.id, path: `/?task=${encodeURIComponent(task.id)}` })
   }
 
+  announceReady(task: { id: string; title: string }, log: (message: string) => void): void {
+    void this.ready(task)
+      .then(r => (r.failed ? log(`push: ${r.failed} of ${r.attempted} notifications failed`) : undefined))
+      .catch((error: unknown) => log(`push failed: ${errorText(error)}`))
+  }
+
   async close(): Promise<void> {
     this.closed = true
     await Promise.all(this.pending)

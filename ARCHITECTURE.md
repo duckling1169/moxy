@@ -68,6 +68,8 @@ Moxy builds every worker brief in `src/workers/prompt.ts` from the four fields. 
 
 ## Database
 
+In the web composer, typing `/` or `@` at the start or after whitespace opens a menu from `GET /api/menu`. A `/` pick inserts the skill name. An `@` pick adds a chip for an open task, a known repo or an engine. The message carries the chips as `{ kind, id }`. At ingress `src/orchestrator/references.ts` resolves each `/name` to its skill, checks each reference, and stores both with the inbox item. An unknown skill is refused with `No skill called X`. The orchestrator reads skills as `Skills: /name (path)` and chips as `Mentioned: @task:id "title" @repo:path @engine:codex`, with no record contents. A repo path counts as known once it is sent.
+
 Turn text, tasks and Learn live in SQLite. The orchestrator can call `image_attach` with an absolute local PNG, JPEG, WebP or GIF path and an optional display name. Moxy copies the image into uploads and stores its attachment metadata on the running turn. Chat thumbnails open the full image through the authenticated upload route. Diffs come from git when asked. Config and tokens stay in files.
 
 The orchestrator streams reply text into its turn while the turn runs. When a Codex turn ends with explicit `commentary` and `final_answer` message phases (`_meta.jetbrains.air.phase` on each ACP message chunk), Moxy stores the commentary in the turn's `progress` list and keeps only the final answer as `output`. A reply with no phases, a failed or cancelled turn, or a turn with no final answer keeps all its text in `output`. The web app folds `progress` into a closed disclosure above the answer.

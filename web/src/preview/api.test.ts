@@ -29,7 +29,7 @@ test('sandbox transport keeps mutations, Learn chats, and files local without ne
   await api.settings({ limitsRefreshMinutes: 0 })
   await api.configure({ engine: 'claude', model: 'preview', effort: 'high' })
   const { id } = await api.upload(new File(['local'], 'local.txt', { type: 'text/plain' }))
-  await api.send('A local message', 'local-message', [id])
+  await api.send({ text: 'A local message', id: 'local-message', attachments: [id] })
   expect(readSnapshot()).toMatchObject({ settings: { limitsRefreshMinutes: 0 }, orchestrator: { engine: 'claude' } })
   expect(readSnapshot().conversation.at(-1)).toMatchObject({
     role: 'user',

@@ -4,7 +4,7 @@ import { CircleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Message, ModelChoice, OrchestratorTurn, Recovery } from '@contracts/api'
-import { MessageAttachments } from '@/components/attachments'
+import { MessageAttachments, UserMessageExtras } from '@/components/attachments'
 import { engineName } from '@/components/engine-icon'
 import { ModelLabel } from '@/components/model-label'
 import { Markdown } from '@/components/markdown'
@@ -137,14 +137,14 @@ function UserMessage({
   onRetry: Retry
   onSendNow?: () => void
 }) {
-  const hasAttachments = Boolean(entry.attachments?.length)
+  const hasExtras = Boolean(entry.attachments?.length || entry.mentions?.length || entry.skills?.length)
   return (
     <div className="group/user flex flex-col items-end gap-1" data-testid={failed ? 'failed-message' : undefined}>
       <div className={cn(USER_BUBBLE, failed && 'min-w-0 max-w-none max-md:max-w-none')} data-testid="user-message">
-        {hasAttachments ? (
+        {hasExtras ? (
           <div className="flex flex-col gap-2">
             {entry.text && <div>{entry.text}</div>}
-            {entry.attachments && entry.attachments.length > 0 && <MessageAttachments files={entry.attachments} />}
+            <UserMessageExtras entry={entry} />
           </div>
         ) : (
           entry.text

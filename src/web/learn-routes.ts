@@ -7,6 +7,7 @@ import type { OrchestratorTurn, PostedMessage } from '../contracts/api.js'
 import { MAX_ATTACHMENTS } from '../contracts/attachments.js'
 import { ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
 import type { LearnScope } from '../contracts/learn.js'
+import { MENTION_KINDS } from '../contracts/mentions.js'
 import type { LearnService } from '../learn/service.js'
 import { HttpError, readJsonBody } from '../shared/http.js'
 import { UPLOAD_ID } from './uploads.js'
@@ -14,16 +15,31 @@ import type { Uploads } from './uploads.js'
 
 const LEARN_CHAT_ROUTE = /^\/api\/learn\/chats\/([\w-]{1,64})(?:\/(messages|stop|retry))?$/
 
-export const MessageBody = z
+const messageFields = {
+  text: z.string().trim().default(''),
+  id: z.string().min(1).optional(),
+  attachments: z
+    .array(z.string().regex(UPLOAD_ID, 'Invalid attachment ID'))
+    .max(MAX_ATTACHMENTS, `Attach up to ${MAX_ATTACHMENTS} files`)
+    .default([]),
+}
+
+const MessageBody = z
+  .object(messageFields)
+  .refine(message => message.text.length > 0 || message.attachments.length > 0, { path: ['text'], message: 'text is required' })
+
+export const UserMessageBody = z
   .object({
-    text: z.string().trim().default(''),
-    id: z.string().min(1).optional(),
-    attachments: z
-      .array(z.string().regex(UPLOAD_ID, 'Invalid attachment ID'))
-      .max(MAX_ATTACHMENTS, `Attach up to ${MAX_ATTACHMENTS} files`)
+    ...messageFields,
+    mentions: z
+      .array(z.object({ kind: z.enum(MENTION_KINDS), id: z.string().min(1).max(1000) }))
+      .max(20)
       .default([]),
   })
-  .refine(message => message.text.length > 0 || message.attachments.length > 0, { path: ['text'], message: 'text is required' })
+  .refine(message => message.text.length > 0 || message.attachments.length > 0 || message.mentions.length > 0, {
+    path: ['text'],
+    message: 'text is required',
+  })
 
 export const ChoiceBody = z.object({
   engine: z.enum(ORCHESTRATOR_ENGINES),

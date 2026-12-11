@@ -1,12 +1,14 @@
-import type { ConversationPage, Message, ModelChoice, OrchestratorTurn, Recovery, Turn, Worker } from '../contracts/api.js'
+import type { ConversationPage, Message, ModelChoice, OrchestratorTurn, Recovery } from '../contracts/api.js'
 import type { MessageAttachment } from '../contracts/attachments.js'
 import type { Engine } from '../contracts/engines.js'
+import type { MessageReferences } from '../contracts/mentions.js'
 import { ORCHESTRATOR_ENGINES } from '../contracts/engines.js'
 import type { Database } from '../db/database.js'
 import { numberOrNull, textOrNull } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
 import { parseSuggest } from './suggest.js'
+import type { WorkerTurnEnded } from './worker-events.js'
 import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
 import { recordFullRotation, recordReset, resumeFallback, sessionFull, turnEpoch, validTokens } from './rotation-events.js'
 
@@ -23,19 +25,8 @@ export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 
 const DEFAULT_SESSION_POLICY = { maxTurns: 20 }
 
-export type WorkerTurnEnded = {
-  warnings?: string[]
-  workerId: string
-  taskId: string | null
-  title: string
-  turn: number
-  status: string
-  output: string | null
-  error: string | null
-}
-
 export type InboxItem =
-  | { kind: 'user_message'; source: string; body: { text: string; attachments?: MessageAttachment[] } }
+  | { kind: 'user_message'; source: string; body: { text: string; attachments?: MessageAttachment[] } & Partial<MessageReferences> }
   | { kind: 'worker_turn_ended'; source: string; body: WorkerTurnEnded }
   | { kind: 'follow_up'; source: string; body: { id: string; prompt: string; dueAt: string } }
 
@@ -52,25 +43,22 @@ export type OrchestratorTurnEnding = {
   measured?: { first: number | null; last: number | null }
 }
 
-export function workerTurnEnded(worker: Worker, turn: Turn, warnings?: string[]): InboxItem {
+export function userMessage(
+  text: string,
+  id: string,
+  extras: { attachments?: MessageAttachment[]; references?: MessageReferences } = {},
+): InboxItem {
+  const { attachments = [], references } = extras
   return {
-    kind: 'worker_turn_ended',
-    source: `worker:${worker.id}:${turn.number}`,
+    kind: 'user_message',
+    source: `user:${id}`,
     body: {
-      workerId: worker.id,
-      taskId: worker.taskId,
-      title: worker.title,
-      turn: turn.number,
-      status: turn.status,
-      output: turn.output,
-      error: turn.error,
-      ...(warnings?.length && { warnings }),
+      text,
+      ...(attachments.length && { attachments }),
+      ...(references?.skills.length && { skills: references.skills }),
+      ...(references?.mentions.length && { mentions: references.mentions }),
     },
   }
-}
-
-export function userMessage(text: string, id: string, attachments: MessageAttachment[] = []): InboxItem {
-  return { kind: 'user_message', source: `user:${id}`, body: attachments.length ? { text, attachments } : { text } }
 }
 
 export class ConversationStore {
@@ -84,6 +72,12 @@ export class ConversationStore {
       .prepare('INSERT INTO inbox (source, kind, body, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (source) DO NOTHING')
       .run(item.source, item.kind, JSON.stringify(item.body), now())
     return inserted.changes > 0
+  }
+
+  mentionedRepos(): string[] {
+    const rows = this.database.prepare(`SELECT body FROM inbox WHERE kind = 'user_message' AND body LIKE '%"kind":"repo"%'`).all() as Row[]
+    const bodies = rows.map(row => JSON.parse(String(row.body)) as { mentions?: MessageReferences['mentions'] })
+    return bodies.flatMap(body => (body.mentions ?? []).filter(mention => mention.kind === 'repo').map(mention => mention.id))
   }
 
   orchestrator(): OrchestratorState {
@@ -268,6 +262,8 @@ export class ConversationStore {
           source: item.source,
           text: item.kind === 'user_message' ? item.body.text : '',
           attachments: item.kind === 'user_message' ? item.body.attachments : undefined,
+          skills: item.kind === 'user_message' ? item.body.skills : undefined,
+          mentions: item.kind === 'user_message' ? item.body.mentions : undefined,
           at: item.receivedAt,
           orchestratorTurnId: item.orchestratorTurnId,
         },

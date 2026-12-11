@@ -1,8 +1,10 @@
 import { ArrowUp, Loader2 } from 'lucide-react'
 import { useId, useLayoutEffect, useRef } from 'react'
-import type { ClipboardEvent, DragEvent, ReactNode } from 'react'
+import type { ClipboardEvent, DragEvent, ReactNode, RefObject } from 'react'
 
+import { ComposerMenuPopup } from '@/components/composer-menu'
 import { Button } from '@/components/ui/button'
+import type { useComposerMenu } from '@/hooks/use-composer-menu'
 import { cn } from '@/lib/utils'
 
 const MAX_TEXTAREA_HEIGHT = 200
@@ -33,6 +35,8 @@ export function ComposerBox({
   onDrop,
   testId,
   className,
+  menu,
+  inputRef,
 }: {
   value: string
   onChange: (value: string) => void
@@ -55,22 +59,26 @@ export function ComposerBox({
   onDrop?: (event: DragEvent<HTMLDivElement>) => void
   testId?: string
   className?: string
+  menu?: ReturnType<typeof useComposerMenu>
+  inputRef?: RefObject<HTMLTextAreaElement | null>
 }) {
   const fieldId = useId()
-  const textarea = useRef<HTMLTextAreaElement>(null)
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const textarea = inputRef ?? ownRef
 
   useLayoutEffect(() => {
     const element = textarea.current
     if (!element || supportsFieldSizing()) return
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
-  }, [value])
+  }, [value, textarea])
 
   const fillable = Boolean(suggestion) && value === '' && !disabled && !sending
   const showSend = !running || canSend || !onStop
 
   return (
-    <div className={className}>
+    <div className={cn('relative', className)}>
+      {menu?.open && <ComposerMenuPopup entries={menu.entries} active={menu.active} onPick={menu.pick} onHover={menu.onHover} />}
       <div
         className={cn(
           'cursor-text border border-control-border bg-popover p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50',
@@ -101,9 +109,16 @@ export function ComposerBox({
             placeholder={placeholder}
             disabled={disabled}
             readOnly={sending}
-            onChange={event => onChange(event.target.value)}
+            onChange={event => {
+              onChange(event.target.value)
+              menu?.onCaret(event.target.value, event.target.selectionStart)
+            }}
+            onSelect={event => menu?.onCaret(event.currentTarget.value, event.currentTarget.selectionStart)}
+            onFocus={menu?.onFocus}
+            onBlur={menu?.onBlur}
             onPaste={onPaste}
             onKeyDown={event => {
+              if (menu?.onKeyDown(event)) return
               if (event.key === 'Tab' && !event.shiftKey && fillable) {
                 event.preventDefault()
                 onChange(suggestion)

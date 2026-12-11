@@ -18,6 +18,7 @@ import type {
 } from '@contracts/api'
 import type { Engine } from '@contracts/engines'
 import type { LearnChatState } from '@contracts/learn'
+import type { ComposerMenu, MentionRef } from '@contracts/mentions'
 import type { PushReport, PushStatus, PushSubscriptionJson } from '@contracts/push'
 import type { NoteRead, NoteReference, RecallPage } from '@contracts/recall'
 
@@ -47,8 +48,10 @@ const workerPath = (id: string) => `/api/workers/${encodeURIComponent(id)}`
 const learnChatPath = (scope: string) => `/api/learn/chats/${encodeURIComponent(scope)}`
 export const uploadPath = (id: string) => `/api/uploads/${encodeURIComponent(id)}`
 
+export type OutgoingMessage = { text: string; id: string; attachments: string[]; mentions?: MentionRef[] }
+
 export type ChatTransport = {
-  send: (text: string, id: string, attachments: string[]) => Promise<PostedMessage>
+  send: (message: OutgoingMessage) => Promise<PostedMessage>
   stop: () => Promise<{ stopped: boolean }>
   retry: (turnId: number, settings?: ModelChoice) => Promise<OrchestratorTurn>
   configure: (settings: ModelChoice) => Promise<ModelChoice>
@@ -89,7 +92,8 @@ export const api = {
       },
       body: file,
     }),
-  send: (text: string, id: string, attachments: string[]) => post<PostedMessage>('/api/messages', { text, id, attachments }),
+  menu: (path: string, signal?: AbortSignal) => request<ComposerMenu>(pageUrl('/api/menu', { path: path || undefined }), { signal }),
+  send: (message: OutgoingMessage) => post<PostedMessage>('/api/messages', message),
   stop: () => post<{ stopped: boolean }>('/api/orchestrator/stop'),
   sendNow: () => post<{ stopped: boolean }>('/api/orchestrator/send-now'),
   retry: (turnId: number, settings?: ModelChoice) => post<OrchestratorTurn>('/api/orchestrator/retry', { turnId, settings }),

@@ -2,16 +2,20 @@ import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import type { Message, ModelChoice, Snapshot } from '@contracts/api'
+import type { Mention } from '@contracts/mentions'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS } from '@contracts/attachments'
 import { DraftAttachment } from '@/components/attachments'
 import { ComposerControls } from '@/components/composer-controls'
+import { MentionChip } from '@/components/composer-menu'
 import { Button } from '@/components/ui/button'
 import { ComposerBox } from '@/components/ui/composer-box'
 import { EmptyState } from '@/components/ui/empty-state'
 import { api } from '@/lib/api'
 import { useComposerDraft } from '@/hooks/use-composer-draft'
+import { useComposerMenu } from '@/hooks/use-composer-menu'
 import { useDraftFiles } from '@/hooks/use-draft-files'
 import type { ChatTransport } from '@/lib/api'
+import { addMention, serializeMentions } from '@/lib/composer-menu'
 import { errorMessage, reportingTo } from '@/lib/errors'
 import { composerGutter, readingColumn } from '@/lib/styles'
 import { cn } from '@/lib/utils'
@@ -39,6 +43,7 @@ export function MoxyComposer({ snapshot, offline, onError }: { snapshot: Snapsho
       offline={offline}
       onError={onError}
       conversation={snapshot.conversation}
+      menus
     />
   )
 }
@@ -54,6 +59,7 @@ export function Composer({
   conversation,
   value,
   scope = 'orchestrator',
+  menus = false,
   onChange,
 }: {
   orchestrator: ModelChoice
@@ -66,6 +72,7 @@ export function Composer({
   conversation?: Message[]
   value: string
   scope?: string
+  menus?: boolean
   onChange: (value: string) => void
 }) {
   const [sendError, setSendError] = useState<string | null>(null)
@@ -76,11 +83,20 @@ export function Composer({
   }
   const [files, setFiles] = useDraftFiles(scope)
   const [sending, setSending] = useState(false)
+  const [mentions, setMentions] = useState<Mention[]>([])
+  const input = useRef<HTMLTextAreaElement>(null)
+  const menu = useComposerMenu({
+    enabled: menus && !offline,
+    text,
+    onText: setText,
+    onMention: mention => setMentions(current => addMention(current, mention)),
+    inputRef: input,
+  })
   const picker = useRef<HTMLInputElement>(null)
   const nextFileId = useRef((files.at(-1)?.id ?? -1) + 1)
   const uploaded = useRef(new WeakMap<File, string>())
-  const lastSubmission = useRef<{ text: string; files: typeof files; id: string }>(null)
-  const empty = text.trim() === '' && files.length === 0
+  const lastSubmission = useRef<{ text: string; files: typeof files; mentions: Mention[]; id: string }>(null)
+  const empty = text.trim() === '' && files.length === 0 && mentions.length === 0
   const act = reportingTo(onError)
   const latest = conversation?.findLast(entry => entry.role === 'orchestrator')?.turn
   const suggestion = latest?.suggestion
@@ -113,17 +129,19 @@ export function Composer({
     try {
       const message = text.trim()
       const previous = lastSubmission.current
-      const id = previous?.text === message && previous.files === files ? previous.id : crypto.randomUUID()
-      lastSubmission.current = { text: message, files, id }
+      const same = previous?.text === message && previous.files === files && previous.mentions === mentions
+      const id = same ? previous.id : crypto.randomUUID()
+      lastSubmission.current = { text: message, files, mentions, id }
       const attachments: string[] = []
       for (const { file } of files) {
         const uploadId = uploaded.current.get(file) ?? (await api.upload(file)).id
         uploaded.current.set(file, uploadId)
         attachments.push(uploadId)
       }
-      await transport.send(message, id, attachments)
+      await transport.send({ text: message, id, attachments, mentions: serializeMentions(mentions) })
       setText('')
       setFiles([])
+      setMentions([])
       lastSubmission.current = null
     } catch (failure) {
       setSendError(errorMessage(failure))
@@ -134,6 +152,21 @@ export function Composer({
 
   const attachments = (
     <>
+      {mentions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 p-1.5 text-xs">
+          {mentions.map(mention => (
+            <MentionChip
+              key={`${mention.kind}:${mention.id}`}
+              mention={mention}
+              disabled={sending}
+              onRemove={() => {
+                setSendError(null)
+                setMentions(current => current.filter(item => item !== mention))
+              }}
+            />
+          ))}
+        </div>
+      )}
       {files.length > 0 && (
         <div className="flex flex-wrap gap-1.5 p-1.5 text-xs">
           {files.map(({ file, id }) => (
@@ -194,6 +227,8 @@ export function Composer({
         sendLabel={running ? 'Queue message' : 'Send'}
         stopLabel="Stop Moxy"
         attachments={attachments}
+        menu={menus ? menu : undefined}
+        inputRef={input}
         leading={
           <Button
             variant="ghost"
