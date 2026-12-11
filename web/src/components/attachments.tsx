@@ -1,7 +1,10 @@
 import { File as FileIcon, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import type { Message } from '@contracts/api'
 import type { MessageAttachment } from '@contracts/attachments'
+import type { Mention } from '@contracts/mentions'
+import { MentionChip } from '@/components/composer-menu'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { uploadPath } from '@/lib/api'
@@ -87,5 +90,24 @@ export function MessageAttachments({ files }: { files: MessageAttachment[] }) {
         )
       })}
     </div>
+  )
+}
+
+export function UserMessageExtras({ entry }: { entry: Extract<Message, { role: 'user' }> }) {
+  const chips = [
+    ...(entry.skills ?? []).map((skill): Mention => ({ kind: 'skill', id: skill.name, label: `/${skill.name}` })),
+    ...(entry.mentions ?? []),
+  ]
+  return (
+    <>
+      {chips.length > 0 && (
+        <div className={list}>
+          {chips.map(mention => (
+            <MentionChip key={`${mention.kind}:${mention.id}`} mention={mention} />
+          ))}
+        </div>
+      )}
+      {entry.attachments && entry.attachments.length > 0 && <MessageAttachments files={entry.attachments} />}
+    </>
   )
 }

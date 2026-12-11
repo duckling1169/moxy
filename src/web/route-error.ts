@@ -15,6 +15,8 @@ const BAD_REQUEST_PATTERNS: readonly RegExp[] = [
   /^learn turn -?\d+ is (?:already retried|in_progress|completed|cancelled); only a failed turn can be retried$/,
   /^A turn is already in progress for this chat; wait for it or stop it first\.$/,
   /^worker [\w-]+ is still (?:finishing its last turn|working; wait for it or stop it first)$/,
+  /^No skill called [a-z0-9-]+$/,
+  /^Cannot mention (?:task|repo|engine) /,
   /^invalid (?:conversation|task|worker) cursor$/,
   /^offset must be a character boundary within the note body$/,
   /^revision is required when reading from a positive offset$/,

@@ -3,7 +3,7 @@ import type { Engine } from '../contracts/engines.js'
 import type { Database } from '../db/database.js'
 import { textOrNull, turnFields } from '../db/rows.js'
 import type { Row } from '../db/rows.js'
-import { workerTurnEnded } from '../orchestrator/store.js'
+import { workerTurnEnded } from '../orchestrator/worker-events.js'
 import type { ConversationStore } from '../orchestrator/store.js'
 import { now } from '../shared/clock.js'
 

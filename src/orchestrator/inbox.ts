@@ -1,5 +1,7 @@
 import type { MessageAttachment } from '../contracts/attachments.js'
-import type { ReceivedItem, WorkerTurnEnded } from './store.js'
+import type { Mention, MessageReferences } from '../contracts/mentions.js'
+import type { ReceivedItem } from './store.js'
+import type { WorkerTurnEnded } from './worker-events.js'
 
 const WORKER_OUTPUT_EXCERPT = 1500
 
@@ -31,10 +33,30 @@ export function renderInbox(items: readonly ReceivedItem[]): string {
   return sections.join('\n\n')
 }
 
-export function renderUserMessage({ text, attachments }: { text: string; attachments?: readonly MessageAttachment[] }): string {
-  if (!attachments?.length) return text
-  const files = attachments.map(file => `- ${file.path} (${file.type}, ${file.size} bytes)`)
-  return `${text ? `${text}\n\n` : ''}Attachments:\n${files.join('\n')}`
+function mentionToken({ kind, id, label }: Mention): string {
+  return kind === 'task' ? `@task:${id} ${JSON.stringify(label)}` : `@${kind}:${id}`
+}
+
+export function renderUserMessage({
+  text,
+  attachments,
+  skills,
+  mentions,
+}: {
+  text: string
+  attachments?: readonly MessageAttachment[]
+  skills?: MessageReferences['skills']
+  mentions?: MessageReferences['mentions']
+}): string {
+  const files = attachments?.map(file => `- ${file.path} (${file.type}, ${file.size} bytes)`)
+  return [
+    text,
+    skills?.length ? `Skills: ${skills.map(skill => `/${skill.name} (${skill.path})`).join(', ')}` : '',
+    mentions?.length ? `Mentioned: ${mentions.map(mentionToken).join(' ')}` : '',
+    files?.length ? `Attachments:\n${files.join('\n')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 function workerEvent(event: WorkerTurnEnded): string {

@@ -1,6 +1,7 @@
 import type { MessageAttachment } from '@contracts/attachments'
 import type { Message, Snapshot } from '@contracts/api'
 import type { LearnChatState } from '@contracts/learn'
+import type { ComposerMenu, Mention } from '@contracts/mentions'
 import type { api as liveApi } from '../lib/api'
 
 export { RequestError } from '../lib/api'
@@ -15,6 +16,17 @@ let snapshot: Snapshot = structuredClone(initialSnapshot)
 const listeners = new Set<() => void>()
 const files = new Map<string, { file: File; url: string }>()
 const learnChats = new Map<string, Message[]>()
+
+function previewMenu(): ComposerMenu {
+  const tasks = snapshot.tasks.filter(task => task.status === 'in_progress' || task.status === 'on_hold')
+  return {
+    skills: [{ name: 'manage-notes', description: 'Save and tidy notes' }],
+    mentions: [
+      ...tasks.map((task): Mention => ({ kind: 'task', id: task.id, label: task.title })),
+      ...['codex', 'claude', 'agy'].map((engine): Mention => ({ kind: 'engine', id: engine, label: engine })),
+    ],
+  }
+}
 
 export const readSnapshot = () => snapshot
 export const subscribe = (listener: () => void) => {
@@ -76,7 +88,9 @@ export const api = {
     files.set(id, { file, url: URL.createObjectURL(file) })
     return { id }
   },
-  send: async (text, id, attachments) => {
+  menu: async () => previewMenu(),
+  send: async ({ text, id, attachments, mentions = [] }) => {
+    const known = previewMenu().mentions
     const at = new Date().toISOString()
     update({
       conversation: [
@@ -87,6 +101,7 @@ export const api = {
           source: id,
           text,
           attachments: resolveAttachments(attachments),
+          mentions: mentions.flatMap(ref => known.filter(item => item.kind === ref.kind && item.id === ref.id)),
           at,
           orchestratorTurnId: null,
         },

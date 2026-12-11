@@ -11,6 +11,7 @@ import type { Limits } from '../engines/limits/service.js'
 import type { ModelCatalog } from '../engines/models.js'
 import type { LearnService } from '../learn/service.js'
 import type { OrchestratorLoop } from '../orchestrator/loop.js'
+import type { MessageReferenceResolver } from '../orchestrator/references.js'
 import type { Orchestrator } from '../orchestrator/service.js'
 import type { PushNotifier } from '../platform/push.js'
 import type { TailscalePeerLookup } from '../platform/tailscale-peer.js'
@@ -21,10 +22,11 @@ import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { Identity } from './identity.js'
 import { identify, writeCheck } from './identity.js'
-import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './learn-routes.js'
+import { ChoiceBody, parseBody, RetryBody, routeLearn, UserMessageBody } from './learn-routes.js'
 import { sendRouteFailure } from './route-error.js'
 import { parsePageParams, StateSync } from './state-sync.js'
 import { serveStatic } from './static.js'
+import { routePush } from './push-routes.js'
 import { routeTask } from './task-routes.js'
 import { UPLOAD_TYPE, type Uploads } from './uploads.js'
 
@@ -42,6 +44,7 @@ export type WebServerOptions = {
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
   tasks: Pick<Tasks, 'list' | 'listOpen' | 'count' | 'listPage' | 'get' | 'getNote' | 'listNotes'>
   repoRoots: () => string[]
+  references: Pick<MessageReferenceResolver, 'menu' | 'resolve'>
   workers: Pick<
     Workers,
     'list' | 'listForTasks' | 'countStandalone' | 'listStandalonePage' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'
@@ -63,14 +66,6 @@ export type WebServerOptions = {
 }
 
 const WorkerMessageBody = z.object({ text: z.string().trim().min(1, 'text is required') })
-const PushDeviceBody = z.object({ endpoint: z.url().max(4096) })
-const PushSubscribeBody = z.object({
-  subscription: z.object({
-    endpoint: z.url().max(4096),
-    keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
-  }),
-})
-
 export async function startWebServer(options: WebServerOptions): Promise<LoopbackServer> {
   const { orchestrator, loop, tasks, workers, learn, changes, limits, models, settings, push } = options
   const streams = new Map<ServerResponse, string>()
@@ -128,34 +123,13 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   }
 
   const postMessage = async (req: IncomingMessage): Promise<PostedMessage> => {
-    const { text, id, attachments } = await parseBody(req, MessageBody)
-    const result = await uploads.attach(attachments, files => orchestrator.receiveUserMessage(text, id ?? randomUUID(), files))
+    const { text, id, attachments, mentions } = await parseBody(req, UserMessageBody)
+    const references = options.references.resolve(text, mentions)
+    const result = await uploads.attach(attachments, files =>
+      orchestrator.receiveUserMessage(text, id ?? randomUUID(), { attachments: files, references }),
+    )
     if (result.received) loop.wake()
     return result
-  }
-
-  const routePush = async (
-    req: IncomingMessage,
-    method: string,
-    { path, login, local }: { path: string; login: string; local: boolean },
-  ) => {
-    if (local) throw new HttpError(403, 'Notifications require an allowed Tailscale login')
-    if (method === 'GET' && path === '/api/push') {
-      const endpoint = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('endpoint') ?? undefined
-      return push.status(login, endpoint)
-    }
-    if (method === 'POST' && path === '/api/push/subscribe') {
-      const { subscription } = await parseBody(req, PushSubscribeBody)
-      await push.subscribe(login, subscription)
-      return push.status(login, subscription.endpoint)
-    }
-    if (method === 'POST' && path === '/api/push/unsubscribe') {
-      const { endpoint } = await parseBody(req, PushDeviceBody)
-      await push.unsubscribe(login, endpoint)
-      return push.status(login, endpoint)
-    }
-    if (method === 'POST' && path === '/api/push/test') return push.test(login)
-    throw new HttpError(404, `no route ${method} ${path}`)
   }
 
   const routeOrchestrator = async (req: IncomingMessage, method: string, path: string): Promise<unknown> => {
@@ -237,6 +211,8 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
         return sync.snapshot(login)
       case 'GET /api/conversation':
         return orchestrator.conversationPage(parsePageParams(req))
+      case 'GET /api/menu':
+        return options.references.menu(new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('path') ?? undefined)
       case 'GET /api/repo-roots':
         return options.repoRoots()
       case 'GET /api/tasks': {
@@ -262,7 +238,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       case 'POST /api/uploads':
         return uploads.save(req)
     }
-    if (path === '/api/push' || path.startsWith('/api/push/')) return routePush(req, method, { path, login, local })
+    if (path === '/api/push' || path.startsWith('/api/push/')) return routePush(req, method, { path, login, local, push })
     if (path.startsWith('/api/orchestrator/')) return routeOrchestrator(req, method, path)
     if (path.startsWith('/api/learn/')) return routeLearn(req, { method, path, learn, uploads })
     return routeCollection(req, res, path)

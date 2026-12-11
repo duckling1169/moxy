@@ -1,6 +1,7 @@
 import type { MessageAttachment } from './attachments.js'
 import type { Engine, ModelChoice } from './engines.js'
 import type { LearnTopic } from './learn.js'
+import type { MessageReferences } from './mentions.js'
 import type { NoteReference, Project } from './recall.js'
 
 export type { ModelChoice }
@@ -123,6 +124,8 @@ export type Message =
       source: string
       text: string
       attachments?: MessageAttachment[]
+      skills?: MessageReferences['skills']
+      mentions?: MessageReferences['mentions']
       at: string
       orchestratorTurnId: number | null
     }

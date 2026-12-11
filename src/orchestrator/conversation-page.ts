@@ -77,6 +77,8 @@ function toUserMessage(row: Row): Message {
     source: String(row.source),
     text: body.text,
     attachments: body.attachments,
+    skills: body.skills,
+    mentions: body.mentions,
     at: String(row.received_at),
     orchestratorTurnId: numberOrNull(row, 'orchestrator_turn_id'),
   }

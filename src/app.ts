@@ -20,6 +20,7 @@ import { handoffContext } from './orchestrator/context.js'
 import { FollowUps } from './orchestrator/follow-ups.js'
 import { OrchestratorLoop } from './orchestrator/loop.js'
 import { ORCHESTRATOR_PROMPT } from './orchestrator/prompt.js'
+import { MessageReferenceResolver } from './orchestrator/references.js'
 import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
 import { followWork, KeepAwake } from './platform/keep-awake.js'
@@ -125,11 +126,7 @@ export async function startMoxy(options: MoxyOptions = {}) {
       workers,
       worktrees,
       merger: new Merger(undefined, log),
-      onCompleted: task =>
-        void push
-          .ready(task)
-          .then(r => (r.failed ? log(`push: ${r.failed} of ${r.attempted} notifications failed`) : undefined))
-          .catch((error: unknown) => log(`push failed: ${errorText(error)}`)),
+      onCompleted: task => push.announceReady(task, log),
     })
 
     let stopMoxy = () => Promise.resolve()
@@ -242,6 +239,7 @@ export async function startMoxy(options: MoxyOptions = {}) {
       learn,
       changes: database,
       repoRoots: () => repoRoots(database),
+      references: new MessageReferenceResolver({ skills, tasks, workers, sentRepos: () => orchestrator.mentionedRepos() }),
       allowedLogins: config.allowedLogins,
       testOrPreviewTailscalePeerLookup: options.testOrPreviewTailscalePeerLookup,
       token: await loadOrCreateToken(paths.webToken),
