@@ -11,33 +11,8 @@ import { claudeLogUsage } from '../usage/claude-log.js'
 import { UsageRecorder } from '../usage/recorder.js'
 import { UsageStore } from '../usage/store.js'
 import { OrchestratorLoop } from './loop.js'
-import type { OrchestratorTurnEnding } from './store.js'
+import { begin, endMeasured, measured, open, turn } from './rotation-fixtures.js'
 import { ConversationStore, userMessage } from './store.js'
-
-async function open(name = 'moxy.db') {
-  const home = await temporaryHome()
-  const path = join(home, name)
-  const database = Database.open(path, MOXY_SCHEMA)
-  onTestFinished(() => database.close())
-  return { home, path, database, conversation: new ConversationStore(database) }
-}
-
-function turn(conversation: ConversationStore, id: string, ending: Partial<OrchestratorTurnEnding> = {}) {
-  conversation.receive(userMessage(id, id))
-  const begun = conversation.beginTurn()
-  if (!begun) throw new Error('Expected orchestrator turn')
-  conversation.endTurn(begun.turn.id, { status: 'completed', output: 'Done', error: null, nativeSessionId: 'native', ...ending })
-  return begun
-}
-
-function begin(conversation: ConversationStore, id: string) {
-  conversation.receive(userMessage(id, id))
-  const begun = conversation.beginTurn()
-  if (!begun) throw new Error('Expected orchestrator turn')
-  return begun
-}
-
-const measured = (first: number | null, last: number | null) => ({ measured: { first, last } })
 
 it('rotates a Claude session only once context reaches four times its first-request baseline', async () => {
   const { conversation } = await open()
@@ -137,16 +112,6 @@ it('resets the baseline on failure, interruption, engine change and model change
   reset(() => conversation.configure({ engine: 'codex', model: null, effort: null }))
 })
 
-function endMeasured(conversation: ConversationStore, ending: Partial<OrchestratorTurnEnding>) {
-  conversation.endTurn(conversation.runningTurn()?.id ?? 0, {
-    status: 'completed',
-    output: 'Done',
-    error: null,
-    nativeSessionId: 'native',
-    ...ending,
-  })
-}
-
 it('applies the four-times baseline, 50% window and past-twenty-turn rules to Codex', async () => {
   const { conversation } = await open()
   conversation.configure({ engine: 'codex', model: null, effort: null })
@@ -177,24 +142,6 @@ it('keeps the 20-turn fallback for Codex without a valid baseline or reading', a
     }
     expect(begin(conversation, 'after').nativeSessionId).toBeNull()
   }
-})
-
-it('rotates agy at 50% of the reported window or after twenty turns, never by baseline', async () => {
-  const { conversation } = await open()
-  conversation.configure({ engine: 'agy', model: null, effort: null })
-  turn(conversation, 'one', { ...measured(1_000, 1_000_000), context: { used: 499, limit: 1000 } })
-  expect(conversation.orchestrator().baselineTokens).toBe(1_000)
-  expect(begin(conversation, 'two').nativeSessionId).toBe('native')
-  endMeasured(conversation, { ...measured(null, 9_000_000), context: { used: 500, limit: 1000 } })
-  expect(begin(conversation, 'three').nativeSessionId).toBeNull()
-
-  const capped = await open()
-  capped.conversation.configure({ engine: 'agy', model: null, effort: null })
-  for (let count = 1; count <= 20; count++) {
-    expect(begin(capped.conversation, `a-${count}`).nativeSessionId).toBe(count === 1 ? null : 'native')
-    endMeasured(capped.conversation, { ...measured(count === 1 ? 1_000 : null, 1_001), context: { used: 10, limit: 1000 } })
-  }
-  expect(begin(capped.conversation, 'after').nativeSessionId).toBeNull()
 })
 
 it('never carries a baseline between engines', async () => {
