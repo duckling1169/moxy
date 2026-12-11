@@ -30,6 +30,18 @@ async function verifyTip(run: Exec, { root, base, branch }: CleanupTarget, revis
   if (ancestor.code !== 0) throw new Error(lastLine(ancestor.stderr) || `git exited with ${ancestor.code}`)
 }
 
+const REBUILDABLE_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'test-results', '.godot'])
+
+// Ignored build output (`!! path` in porcelain status) can be recreated, so it doesn't block removal.
+// Any other entry, including other ignored files, still does.
+function isRebuildableOutput(entry: string): boolean {
+  if (!entry.startsWith('!! ')) return false
+  return entry
+    .slice(3)
+    .split('/')
+    .some(part => REBUILDABLE_DIRS.has(part) || part.endsWith('-dist'))
+}
+
 async function checkClean(run: Exec, checkout: Checkout): Promise<void> {
   if (checkout.locked) throw new Error(`worktree is locked: ${checkout.path}`)
   const status = await gitOk(run, checkout.path, [
@@ -41,7 +53,8 @@ async function checkClean(run: Exec, checkout: Checkout): Promise<void> {
     '--ignored',
     '--ignore-submodules=none',
   ])
-  if (status) throw new Error(`worktree has changes or untracked files: ${checkout.path}`)
+  const blocking = status.split('\0').filter(entry => entry && !isRebuildableOutput(entry))
+  if (blocking.length) throw new Error(`worktree has changes or untracked files: ${checkout.path}`)
 }
 
 async function pruneMetadata(run: Exec, root: string): Promise<string> {

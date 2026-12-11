@@ -1,4 +1,4 @@
-import { access, rename, writeFile } from 'node:fs/promises'
+import { access, mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { expect, it } from 'vitest'
@@ -47,6 +47,30 @@ it.each([
   if (file) await writeFile(join(target.worktree, file), 'after the merge\n')
   else await git('worktree', 'lock', '--reason', 'in use', target.worktree)
   expect(await pruneRepo(exec, target.root, true)).toEqual([expect.stringContaining(reason)])
+  await expect(access(target.worktree)).resolves.toBeUndefined()
+  expect(await git('branch', '--list', target.branch)).toContain(target.branch)
+})
+
+it('removes a checkout whose only extra files are ignored build output', async () => {
+  const { git, target } = await mergedCheckout()
+  const common = await git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  await writeFile(join(common, 'info', 'exclude'), 'node_modules/\nweb-dist/\n')
+  await mkdir(join(target.worktree, 'node_modules', 'pkg'), { recursive: true })
+  await writeFile(join(target.worktree, 'node_modules', 'pkg', 'index.js'), 'built\n')
+  await mkdir(join(target.worktree, 'web-dist'))
+  await writeFile(join(target.worktree, 'web-dist', 'app.js'), 'built\n')
+  expect(await pruneRepo(exec, target.root, true)).toEqual([expect.stringMatching(/^Removed moxy\/worker and worktree /)])
+  await expect(access(target.worktree)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('retains a checkout with other ignored files', async () => {
+  const { git, target } = await mergedCheckout()
+  const common = await git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  await writeFile(join(common, 'info', 'exclude'), 'node_modules/\n*.png\n')
+  await mkdir(join(target.worktree, 'node_modules'))
+  await writeFile(join(target.worktree, 'node_modules', 'index.js'), 'built\n')
+  await writeFile(join(target.worktree, 'map.png'), 'output\n')
+  expect(await pruneRepo(exec, target.root, true)).toEqual([expect.stringContaining('has changes or untracked files')])
   await expect(access(target.worktree)).resolves.toBeUndefined()
   expect(await git('branch', '--list', target.branch)).toContain(target.branch)
 })
