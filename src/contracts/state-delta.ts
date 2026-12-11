@@ -4,22 +4,30 @@ import type { LearnTopic } from './learn.js'
 export type DeltaResult = { status: 'applied'; snapshot: Snapshot } | { status: 'stale' } | { status: 'gap' }
 
 export function messageKey(entry: Message): string {
-  return entry.role === 'user' ? `u:${entry.inboxId}` : `o:${entry.turn.id}`
+  if (entry.role === 'user') return `u:${entry.inboxId}`
+  return entry.role === 'event' ? `e:${entry.id}` : `o:${entry.turn.id}`
 }
 
 function messageSortAt(entry: Message): string {
-  return entry.role === 'user' ? entry.at : (entry.turn.endedAt ?? entry.turn.startedAt)
+  if (entry.role === 'orchestrator') return entry.turn.endedAt ?? entry.turn.startedAt
+  return entry.at
+}
+
+function messageKind(entry: Message): 'event' | 'turn' | 'user' {
+  if (entry.role === 'orchestrator') return 'turn'
+  return entry.role
+}
+
+function messageId(entry: Message): number {
+  if (entry.role === 'user') return entry.inboxId
+  return entry.role === 'event' ? entry.id : entry.turn.id
 }
 
 export function compareMessages(a: Message, b: Message): number {
   const byTime = messageSortAt(a).localeCompare(messageSortAt(b))
   if (byTime !== 0) return byTime
-  const aKind = a.role === 'user' ? 'user' : 'turn'
-  const bKind = b.role === 'user' ? 'user' : 'turn'
-  if (aKind !== bKind) return aKind.localeCompare(bKind)
-  const aId = a.role === 'user' ? a.inboxId : a.turn.id
-  const bId = b.role === 'user' ? b.inboxId : b.turn.id
-  return aId - bId
+  const byKind = messageKind(a).localeCompare(messageKind(b))
+  return byKind !== 0 ? byKind : messageId(a) - messageId(b)
 }
 
 function compareTasks(a: Task, b: Task): number {

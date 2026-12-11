@@ -9,7 +9,7 @@ import type { Row } from '../db/rows.js'
 import { now } from '../shared/clock.js'
 import { parseSuggest } from './suggest.js'
 import type { WorkerTurnEnded } from './worker-events.js'
-import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
+import { preferenceEvents, queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
 import { recordFullRotation, recordReset, resumeFallback, sessionFull, turnEpoch, validTokens } from './rotation-events.js'
 
 export type OrchestratorState = ModelChoice & {
@@ -269,6 +269,7 @@ export class ConversationStore {
         },
       ]),
       ...turns.map((turn): [string, Message] => [turn.endedAt ?? turn.startedAt, { role: 'orchestrator', turn }]),
+      ...preferenceEvents(this.database).map((event): [string, Message] => [event.at, event]),
     ]
     return timed.sort(([a], [b]) => a.localeCompare(b)).map(([, entry]) => entry)
   }

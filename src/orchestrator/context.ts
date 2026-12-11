@@ -57,13 +57,14 @@ const RECENT_MESSAGES_PER_ROLE = 10
 const MESSAGE_LIMIT = 1000
 
 function conversationContext(conversation: readonly Message[], currentTurnId: number): string {
-  const historical = conversation.filter(entry =>
+  const turns = conversation.filter(entry => entry.role !== 'event')
+  const historical = turns.filter(entry =>
     entry.role === 'user'
       ? entry.orchestratorTurnId !== null && entry.orchestratorTurnId < currentTurnId
       : entry.turn.id < currentTurnId && entry.turn.status !== 'in_progress' && (entry.turn.output !== null || entry.turn.error !== null),
   )
   const users = historical.filter(entry => entry.role === 'user')
-  const replies = historical.filter(entry => entry.role !== 'user')
+  const replies = historical.filter(entry => entry.role === 'orchestrator')
   const window = new Set([...users.slice(-RECENT_MESSAGES_PER_ROLE), ...replies.slice(-RECENT_MESSAGES_PER_ROLE)])
   const messages = historical
     .filter(entry => window.has(entry))

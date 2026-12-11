@@ -72,6 +72,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
   const uploads = options.uploads
   const referenced = learn.referencedUploadIds()
   for (const entry of orchestrator.conversation()) {
+    if (entry.role === 'event') continue
     const files = entry.role === 'user' ? entry.attachments : entry.turn.attachments
     for (const attachment of files ?? []) referenced.add(attachment.id)
   }
