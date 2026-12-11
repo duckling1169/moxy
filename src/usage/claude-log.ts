@@ -41,5 +41,11 @@ export function claudeLogUsage(text: string, window: TurnWindow): LogUsage {
     cacheWrite: sum(all, call => call.cacheWrite),
     output: sum(all, call => call.output),
   }
-  return { tokens, contextUsed: last.input + last.cacheRead + last.cacheWrite, contextSize: null }
+  const first = all[0] ?? last
+  return {
+    tokens,
+    contextUsed: last.input + last.cacheRead + last.cacheWrite,
+    contextSize: null,
+    firstContext: first.input + first.cacheRead + first.cacheWrite,
+  }
 }

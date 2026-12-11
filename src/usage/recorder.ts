@@ -23,7 +23,12 @@ export type UsedReply = {
   context?: { used: number; limit: number }
 }
 
+export type MeasuredContext = { first: number | null; last: number | null }
+
+export type RecordedUsage = { warnings: string[]; measured: MeasuredContext }
+
 const LOG_SETTLE_MS = 2000
+const UNMEASURED: MeasuredContext = { first: null, last: null }
 
 export class UsageRecorder {
   constructor(
@@ -31,7 +36,7 @@ export class UsageRecorder {
     private readonly home?: string,
   ) {}
 
-  async record(turn: UsedTurn, reply: UsedReply): Promise<string[]> {
+  async record(turn: UsedTurn, reply: UsedReply): Promise<RecordedUsage> {
     try {
       const log = reply.nativeSessionId
         ? await sessionLogUsage({
@@ -49,9 +54,12 @@ export class UsageRecorder {
       }
       const usage = mergeUsage(reported, log.usage)
       this.store.record({ ...turn, ...usage })
-      return log.warning ? [log.warning] : []
+      return {
+        warnings: log.warning ? [log.warning] : [],
+        measured: { first: log.usage?.firstContext ?? null, last: log.usage?.contextUsed ?? null },
+      }
     } catch (error) {
-      return [`token usage was not recorded: ${errorText(error)}`]
+      return { warnings: [`token usage was not recorded: ${errorText(error)}`], measured: UNMEASURED }
     }
   }
 }

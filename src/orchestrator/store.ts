@@ -16,10 +16,13 @@ export type OrchestratorState = ModelChoice & {
   sessionTurns: number
   contextUsed: number | null
   contextLimit: number | null
+  baselineTokens: number | null
+  contextTokens: number | null
 }
 export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 
 const DEFAULT_SESSION_POLICY = { maxTurns: 20, contextRatio: 0.8 }
+const CLAUDE_SESSION_POLICY = { baselineMultiple: 4, contextRatio: 0.5 }
 
 export type WorkerTurnEnded = {
   warnings?: string[]
@@ -47,6 +50,7 @@ export type OrchestratorTurnEnding = {
   nativeSessionId: string | null
   recovery?: Recovery | null
   context?: { used: number; limit: number }
+  measured?: { first: number | null; last: number | null }
 }
 
 export function workerTurnEnded(worker: Worker, turn: Turn, warnings?: string[]): InboxItem {
@@ -94,6 +98,8 @@ export class ConversationStore {
       sessionTurns: Number(row.session_turns),
       contextUsed: numberOrNull(row, 'context_used'),
       contextLimit: numberOrNull(row, 'context_limit'),
+      baselineTokens: numberOrNull(row, 'baseline_tokens'),
+      contextTokens: numberOrNull(row, 'context_tokens'),
     }
   }
 
@@ -153,9 +159,15 @@ export class ConversationStore {
         if (ending.status === 'completed' && ending.nativeSessionId) {
           this.database
             .prepare(
-              `UPDATE orchestrator SET native_session_id = ?, session_turns = session_turns + 1, context_used = ?, context_limit = ? WHERE id = 1`,
+              `UPDATE orchestrator SET native_session_id = ?, baseline_tokens = CASE WHEN session_turns = 0 THEN ? ELSE baseline_tokens END, context_tokens = ?, session_turns = session_turns + 1, context_used = ?, context_limit = ? WHERE id = 1`,
             )
-            .run(ending.nativeSessionId, ending.context?.used ?? null, ending.context?.limit ?? null)
+            .run(
+              ending.nativeSessionId,
+              validTokens(ending.measured?.first),
+              validTokens(ending.measured?.last),
+              ending.context?.used ?? null,
+              ending.context?.limit ?? null,
+            )
         } else this.resetNative()
       }
     })
@@ -275,15 +287,19 @@ export class ConversationStore {
 
   private sessionFull(state: OrchestratorState): boolean {
     const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
-    const { contextUsed, contextLimit } = state
-    if (state.sessionTurns >= policy.maxTurns) return true
-    return contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= policy.contextRatio
+    const { contextUsed, contextLimit, baselineTokens, contextTokens } = state
+    const claude = state.engine === 'claude'
+    const ratio = claude ? CLAUDE_SESSION_POLICY.contextRatio : policy.contextRatio
+    if (contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= ratio) return true
+    if (!claude) return state.sessionTurns >= policy.maxTurns
+    if (baselineTokens === null || contextTokens === null) return state.sessionTurns >= policy.maxTurns
+    return contextTokens >= baselineTokens * CLAUDE_SESSION_POLICY.baselineMultiple
   }
 
   private resetNative(): void {
     this.database
       .prepare(
-        'UPDATE orchestrator SET native_session_id = NULL, session_epoch = session_epoch + 1, session_turns = 0, context_used = NULL, context_limit = NULL WHERE id = 1',
+        'UPDATE orchestrator SET native_session_id = NULL, session_epoch = session_epoch + 1, session_turns = 0, context_used = NULL, context_limit = NULL, baseline_tokens = NULL, context_tokens = NULL WHERE id = 1',
       )
       .run()
   }
@@ -294,6 +310,9 @@ export class ConversationStore {
     return toTurn(row)
   }
 }
+
+const validTokens = (value: number | null | undefined): number | null =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 
 function toItem(row: Row): ReceivedItem {
   return {

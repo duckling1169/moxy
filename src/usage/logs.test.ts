@@ -53,6 +53,7 @@ it('counts each Claude message once even when streamed chunks repeat its id', ()
     tokens: { calls: 2, input: 7, cacheRead: 9000, cacheWrite: 1010, output: 370 },
     contextUsed: 5015,
     contextSize: null,
+    firstContext: 5002,
   })
 })
 

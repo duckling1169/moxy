@@ -252,8 +252,13 @@ const UPGRADE_V10_TO_V11 = [CREATE_TURN_USAGE, CREATE_TURN_USAGE_STARTED]
 
 const UPGRADE_V11_TO_V12 = ['ALTER TABLE orchestrator_turns ADD COLUMN suggestion TEXT']
 
+const UPGRADE_V12_TO_V13 = [
+  'ALTER TABLE orchestrator ADD COLUMN baseline_tokens INTEGER',
+  'ALTER TABLE orchestrator ADD COLUMN context_tokens INTEGER',
+]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 12,
+  version: 13,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -277,6 +282,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V9_TO_V10,
     ...UPGRADE_V10_TO_V11,
     ...UPGRADE_V11_TO_V12,
+    ...UPGRADE_V12_TO_V13,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -289,5 +295,6 @@ export const MOXY_SCHEMA: Schema = {
     10: UPGRADE_V9_TO_V10,
     11: UPGRADE_V10_TO_V11,
     12: UPGRADE_V11_TO_V12,
+    13: UPGRADE_V12_TO_V13,
   },
 }

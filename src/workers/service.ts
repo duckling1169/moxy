@@ -276,7 +276,7 @@ export class Workers {
         toolSteps: [],
         warnings: [],
       }
-      const usageWarnings = await this.options.usage?.record(
+      const recorded = await this.options.usage?.record(
         {
           role: 'worker',
           workerId: worker.id,
@@ -294,7 +294,7 @@ export class Workers {
         status: reply.error ? 'failed' : 'completed',
         output: reply.output,
         error: reply.error,
-        diagnostics: { ...diagnostics, warnings: [...diagnostics.warnings, ...(usageWarnings ?? [])] },
+        diagnostics: { ...diagnostics, warnings: [...diagnostics.warnings, ...(recorded?.warnings ?? [])] },
         nativeSessionId: reply.nativeSessionId,
       }
     } catch (error) {
