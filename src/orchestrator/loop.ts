@@ -2,7 +2,7 @@ import type { EngineLimits, OrchestratorTurn, Recovery } from '../contracts/api.
 import { engineSpec, isOrchestratorEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
-import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
+import { ORCHESTRATOR_BUILT_IN_TOOLS, ORCHESTRATOR_DISALLOWED_TOOLS } from '../engines/adapters/adapter.js'
 import type { AdapterSession, EngineAdapters, McpEndpoint, SessionOptions, TurnResult } from '../engines/adapters/adapter.js'
 import { FREE_LIMIT_ENGINES } from '../engines/limits/service.js'
 import { recoveryFor } from '../engines/recovery.js'
@@ -185,6 +185,7 @@ export class OrchestratorLoop {
         systemPrompt,
         mcp: this.options.mcp,
         allowedTools: [MOXY_MCP_TOOLS],
+        ...(turn.engine === 'claude' ? { builtInTools: ORCHESTRATOR_BUILT_IN_TOOLS } : {}),
         disallowedTools: ORCHESTRATOR_DISALLOWED_TOOLS,
         structuredReply: true,
         sessionKey: String(turn.id),

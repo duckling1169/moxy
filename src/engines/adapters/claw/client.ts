@@ -22,6 +22,7 @@ export type StartSessionOptions = {
   resumeSessionId?: string
   mcpConfig?: string
   allowedTools?: string[]
+  tools?: string[]
   disallowedTools?: string[]
   permissionMode?: ClawPermissionMode
   sandboxMode?: ClawSandboxMode

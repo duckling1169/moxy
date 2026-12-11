@@ -74,6 +74,7 @@ export class ClawAdapter implements Adapter {
       ...(nativeSessionId ? { resumeSessionId: nativeSessionId } : {}),
       ...(options.mcp ? { mcpConfig: configPath } : {}),
       ...(options.allowedTools?.length ? { allowedTools: [...options.allowedTools] } : {}),
+      ...(options.builtInTools ? { tools: [...options.builtInTools] } : {}),
       ...(options.disallowedTools?.length ? { disallowedTools: [...options.disallowedTools] } : {}),
       ...(options.systemPrompt ? { appendSystemPrompt: options.systemPrompt } : {}),
       ...(settings ? { settings } : {}),

@@ -82,6 +82,8 @@ To open an older database, Moxy first copies it to `moxy.db.v<old>.bak`. It then
 
 `src/engines/adapters/adapter.ts` defines one `Adapter` shape: `newSession`, `loadSession`, and a session with `prompt`, `cancel`, `latestStep` and `close`. `acp/` implements it with the ACP SDK, and `claw/` with Claw. The orchestrator, workers and the Learn tutor all use it, so domain code never knows which engine runs.
 
+The Claude orchestrator limits built-in tool definitions at startup through Claw's `tools` option. ToolSearch loads Moxy's MCP tools on demand. Workers and Learn use Claude's default built-in tool set with their existing permissions.
+
 ## Statuses
 
 | Record                                | Statuses                                          |

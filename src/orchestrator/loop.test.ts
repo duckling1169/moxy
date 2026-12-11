@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import type { OrchestratorTurn } from '../contracts/api.js'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
+import { ORCHESTRATOR_BUILT_IN_TOOLS } from '../engines/adapters/adapter.js'
 import { FakeAdapter } from '../testing/fake-adapter.js'
 import type { FakeTurnAnswer } from '../testing/fake-adapter.js'
 import { silentLog, temporaryHome } from '../testing/harness.js'
@@ -193,6 +194,7 @@ describe('OrchestratorLoop', () => {
       options: {
         engine: 'claude',
         systemPrompt: 'Orchestrator prompt for claude',
+        builtInTools: ORCHESTRATOR_BUILT_IN_TOOLS,
         cwd: '/work',
       },
       prompts: ['Hello'],
