@@ -94,3 +94,16 @@ function clip(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > MAX_STEP_LENGTH ? `${line.slice(0, MAX_STEP_LENGTH - 1)}…` : line
 }
+
+export function toolStepOpen(events: readonly ClawEvent[]): boolean {
+  const open = new Set<string>()
+  for (const event of events) {
+    const content = ((parse(event.content)?.message as Json | undefined)?.content ?? []) as (Json | null)[]
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (block?.type === 'tool_use' && typeof block.id === 'string') open.add(block.id)
+      if (block?.type === 'tool_result' && typeof block.tool_use_id === 'string') open.delete(block.tool_use_id)
+    }
+  }
+  return open.size > 0
+}

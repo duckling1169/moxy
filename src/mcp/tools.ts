@@ -192,11 +192,19 @@ export function createOrchestratorMcpServer(
     {
       title: 'Send a worker a follow-up',
       description:
-        'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
-      inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker'), skills: z.array(z.string()).optional() },
+        'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends. Set interrupt to redirect a worker whose turn is still running: it finishes its current tool step, the turn is stopped, and your message runs as the next turn in the same session. Files already written stay. A second redirect waits for the first, then interrupts the turn the first one started. Refused while the worker is merging. If the engine cannot stop in time you get an error and the worker stays usable.',
+      inputSchema: {
+        worker_id: workerId,
+        text: z.string().describe('What to tell the worker'),
+        skills: z.array(z.string()).optional(),
+        interrupt: z.boolean().optional().describe('Redirect a worker whose turn is still running'),
+      },
     },
     args =>
-      asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, messageText(args.text, skills.resolve(args.skills))))),
+      asToolResult(async () => {
+        const text = messageText(args.text, skills.resolve(args.skills))
+        return summarizeWorker(await (args.interrupt ? workers.redirect(args.worker_id, text) : workers.message(args.worker_id, text)))
+      }),
   )
 
   server.registerTool(

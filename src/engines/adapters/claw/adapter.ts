@@ -5,10 +5,11 @@ import type { WorkerStep } from '../../../contracts/api.js'
 import { engineSpec } from '../../../contracts/engines.js'
 import type { Engine } from '../../../contracts/engines.js'
 import { MOXY_MCP_NAME } from '../../../contracts/mcp.js'
+import { pollUntil } from '../../../shared/deadline.js'
 import { errorText } from '../../../shared/errors.js'
 import { writeFileAtomic } from '../../../shared/files.js'
-import type { Adapter, AdapterSession, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
-import { latestStep } from './activity.js'
+import type { Adapter, AdapterSession, InterruptOptions, McpEndpoint, SessionOptions, SessionUpdate, TurnResult } from '../adapter.js'
+import { latestStep, toolStepOpen } from './activity.js'
 import { replyText } from './client.js'
 import type { ClawEngine, ClawSessions } from './client.js'
 
@@ -142,6 +143,16 @@ class ClawAdapterSession implements AdapterSession {
   async cancel(): Promise<void> {
     this.cancelled = true
     await this.close()
+  }
+
+  async interrupt({ stepWaitMs }: InterruptOptions): Promise<void> {
+    const atBoundary = await pollUntil(async () => !(await this.claw.history(this.name).then(toolStepOpen)), stepWaitMs, 250).catch(
+      (error: unknown) => {
+        throw new Error(`Claude could not be checked for a finished tool step, so it was not interrupted: ${errorText(error)}`)
+      },
+    )
+    if (!atBoundary) throw new Error(`Claude is still inside a tool step after ${Math.round(stepWaitMs / 1000)} s; it was not interrupted`)
+    await this.cancel()
   }
 
   async latestStep(): Promise<WorkerStep | null> {

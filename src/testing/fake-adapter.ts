@@ -1,6 +1,7 @@
 import type { StopReason, WorkerStep } from '../contracts/api.js'
 import type { Adapter, AdapterSession, EngineAdapters, SessionOptions, SessionUpdate, TurnResult } from '../engines/adapters/adapter.js'
 import { inboxPart } from '../orchestrator/inbox.js'
+import { pollUntil } from '../shared/deadline.js'
 import { waitUntil } from './fixtures.js'
 
 export type FakeTurnAnswer = Partial<TurnResult> & { output?: string; error?: string | null; nativeSessionId?: string | null }
@@ -12,6 +13,7 @@ export type FakeSessionRecord = {
   loaded: boolean
   prompts: string[]
   cancelled: boolean
+  interrupts: number
   closed: boolean
 }
 
@@ -24,6 +26,7 @@ type PendingPrompt = {
 export type FakeAdapterOptions = {
   reply?: (text: string, record: FakeSessionRecord) => Promise<FakeTurnAnswer> | FakeTurnAnswer
   loadFails?: boolean
+  interrupt?: 'stops' | 'ignores' | 'unsupported'
 }
 
 export class FakeAdapter implements Adapter, EngineAdapters {
@@ -31,6 +34,7 @@ export class FakeAdapter implements Adapter, EngineAdapters {
   readonly activeSessions = new Set<string>()
   readonly orphanedSessions = new Set<string>()
   readonly steps = new Map<string, WorkerStep | null>()
+  readonly runningSteps = new Set<string>()
   stopped = 0
   private readonly pending = new Map<string, PendingPrompt>()
   private sequence = 0
@@ -107,9 +111,10 @@ export class FakeAdapter implements Adapter, EngineAdapters {
   private async open(resumeSessionId: string | null, options: SessionOptions): Promise<AdapterSession> {
     const key = options.sessionKey ?? `session-${++this.sequence}`
     const loaded = resumeSessionId !== null && !this.options.loadFails
-    const record: FakeSessionRecord = { key, options, resumeSessionId, loaded, prompts: [], cancelled: false, closed: false }
+    const record: FakeSessionRecord = { key, options, resumeSessionId, loaded, prompts: [], cancelled: false, interrupts: 0, closed: false }
     this.records.push(record)
     this.activeSessions.add(key)
+    const interrupt = this.options.interrupt ?? 'stops'
     return {
       id: loaded ? resumeSessionId : null,
       loaded,
@@ -132,6 +137,24 @@ export class FakeAdapter implements Adapter, EngineAdapters {
           pending.resolve({ stopReason: 'cancelled', output: '', error: 'stopped', nativeSessionId: null })
         }
       },
+      ...(interrupt === 'unsupported'
+        ? {}
+        : {
+            interrupt: async ({ stepWaitMs }) => {
+              if (!(await pollUntil(() => !this.runningSteps.has(key), stepWaitMs, 5))) throw new Error('still inside a tool step')
+              record.interrupts++
+              if (interrupt === 'ignores') return
+              const pending = this.pending.get(key)
+              if (!pending) return
+              this.pending.delete(key)
+              pending.resolve({
+                stopReason: 'cancelled',
+                output: 'partial',
+                error: 'stopped',
+                nativeSessionId: resumeSessionId ?? `native-${key}`,
+              })
+            },
+          }),
       latestStep: async () => this.steps.get(key) ?? null,
       close: async () => {
         record.closed = true
