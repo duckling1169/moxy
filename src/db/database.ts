@@ -3,10 +3,17 @@ import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { StatementSync } from 'node:sqlite'
 
+type SchemaStep = string | ((connection: DatabaseSync) => void)
+
 export type Schema = {
   version: number
-  statements: readonly string[]
-  upgrades: Readonly<Record<number, readonly string[]>>
+  statements: readonly SchemaStep[]
+  upgrades: Readonly<Record<number, readonly SchemaStep[]>>
+}
+
+function runStep(connection: DatabaseSync, step: SchemaStep): void {
+  if (typeof step === 'string') connection.exec(step)
+  else step(connection)
 }
 
 export class DatabaseInUseError extends Error {
@@ -101,12 +108,12 @@ export class Database {
     }
     if (version === 0) {
       this.transaction(() => {
-        for (const statement of schema.statements) this.connection.exec(statement)
+        for (const step of schema.statements) runStep(this.connection, step)
         this.connection.exec(`PRAGMA user_version = ${schema.version}`)
       })
       return
     }
-    const steps: (readonly string[])[] = []
+    const steps: (readonly SchemaStep[])[] = []
     for (let next = version + 1; next <= schema.version; next++) {
       const statements = schema.upgrades[next]
       if (!statements) throw new Error(`cannot upgrade database schema from version ${version} to ${schema.version}`)
@@ -120,7 +127,7 @@ export class Database {
     try {
       this.transaction(() => {
         for (const statements of steps) {
-          for (const statement of statements) this.connection.exec(statement)
+          for (const step of statements) runStep(this.connection, step)
         }
         const violations = this.connection.prepare('PRAGMA foreign_key_check').all()
         if (violations.length) throw new Error('database upgrade violated foreign key constraints')

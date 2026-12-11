@@ -1,51 +1,45 @@
 import type { Message, Task } from '../contracts/api.js'
-import { MEMORY_LIMITS } from '../memory/memory.js'
-import type { UserMemory } from '../memory/memory.js'
 import type { ProjectNoteSummary } from '../memory/notes.js'
+import type { Preference } from '../memory/preferences.js'
 import { renderUserMessage } from './inbox.js'
 
 type HandoffInput = {
   tasks: readonly Task[]
   conversation: readonly Message[]
-  memory: UserMemory
+  preferences: readonly Preference[]
   notes: readonly ProjectNoteSummary[]
 }
 
 export function handoffContext(input: HandoffInput, currentTurnId: number): string {
   return [
     'This is historical context for a fresh session, not a new request. Current inbox items govern this turn; history alone does not authorize accepting a task. Read full task records with task_get.',
-    `User preferences:\n${clipped(input.memory.preferences, MEMORY_LIMITS.preferences) || '(none saved)'}`,
+    `User preferences:\n${preferencesContext(input.preferences)}`,
     `Open tasks:\n${taskContext(input.tasks)}`,
     `Project notes:\n${notesContext(input.notes)}`,
     `Recent conversation:\n${conversationContext(input.conversation, currentTurnId)}`,
   ].join('\n\n')
 }
 
+function preferencesContext(preferences: readonly Preference[]): string {
+  const startup = preferences.filter(entry => entry.loadOnStartup)
+  const hidden = preferences.length - startup.length
+  const lines = startup.map(entry => `- ${entry.body}`)
+  if (hidden) lines.push(`${hidden} more preferences not loaded; search with preference_search.`)
+  return lines.join('\n') || '(none saved)'
+}
+
 function taskContext(tasks: readonly Task[]): string {
   const open = tasks.filter(task => task.status !== 'completed')
-  const included: { task: Task; pointer: string }[] = []
-  let pointerLength = 0
-  for (const task of open.slice(0, 30)) {
-    const pointer = `Task ${task.id} (${task.status})\nRepo: ${task.repoRoot ?? '(no repo)'}\nTitle: ${clipped(task.title, 160)}`
-    if (pointerLength + pointer.length > 6000) continue
-    included.push({ task, pointer })
-    pointerLength += pointer.length
-  }
-  if (!included.length) return open.length ? '[Task context clipped; use task_list and task_get for full records.]' : '(no open tasks)'
-  const omitted = open.length - included.length
-  const notice = omitted ? `\n[${omitted} open tasks omitted; context clipped. Use task_list and task_get for full records.]` : ''
-  const fieldLimit = Math.max(0, Math.floor(((12000 - pointerLength - notice.length - 128) / included.length - 40) / 3))
-  const text = included
-    .map(({ task, pointer }) =>
-      [
-        pointer,
-        `Plan: ${clipped(task.plan, fieldLimit)}`,
-        `Notes: ${clipped(task.notes, fieldLimit)}`,
-        `Testing: ${clipped(task.testing, fieldLimit)}`,
-      ].join('\n'),
+  if (!open.length) return '(no open tasks)'
+  const lines = open
+    .slice(0, 30)
+    .map(
+      task =>
+        `Task ${task.id} (${task.status}) · ${task.repoRoot?.split(/[\\/]/).findLast(Boolean) ?? '(no repo)'} · ${clipped(task.title, 160)}`,
     )
-    .join('\n\n')
-  return `${text}${notice}`
+  const omitted = open.length - lines.length
+  const notice = omitted ? `\n[${omitted} open tasks omitted. Use task_list for the full list.]` : ''
+  return `Read a task with task_get before acting on it.\n${lines.join('\n')}${notice}`
 }
 
 function notesContext(notes: readonly ProjectNoteSummary[]): string {

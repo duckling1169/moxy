@@ -11,6 +11,7 @@ import type { ModelCatalog } from '../engines/models.js'
 import type { ConversationHistory } from '../memory/history.js'
 import type { Memory } from '../memory/memory.js'
 import type { ProjectNotes } from '../memory/notes.js'
+import type { Preferences } from '../memory/preferences.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
 import type { Orchestrator } from '../orchestrator/service.js'
@@ -33,6 +34,7 @@ export type OrchestratorToolsDeps = {
   limits: Pick<Limits, 'snapshot'>
   followUps: FollowUps
   memory: Memory
+  preferences: Preferences
   notes: ProjectNotes
   history: ConversationHistory
   usage: UsageStore
@@ -48,7 +50,7 @@ function acknowledge(task: Task, changed: string[]) {
 }
 
 export function createOrchestratorMcpServer(
-  { orchestrator, workers, tasks, models, limits, followUps, memory, notes, history, usage, restart }: OrchestratorToolsDeps,
+  { orchestrator, workers, tasks, models, limits, followUps, memory, preferences, notes, history, usage, restart }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
@@ -59,7 +61,7 @@ export function createOrchestratorMcpServer(
     ({ path, name }) => asToolResult(() => orchestrator.attachImage(path, name)),
   )
 
-  registerMemoryTools(server, { memory, notes, history }, asToolResult)
+  registerMemoryTools(server, { memory, preferences, notes, history }, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)
   registerRestartTool(server, restart, asToolResult)

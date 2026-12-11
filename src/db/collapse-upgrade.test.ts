@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+﻿import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { temporaryHome } from '../testing/harness.js'
@@ -6,10 +6,10 @@ import { Database } from './database.js'
 import { MOXY_SCHEMA } from './schema.js'
 
 it.each([
-  [6, 10],
-  [7, 8],
-  [8, 7],
-  [9, 6],
+  [6, 11],
+  [7, 9],
+  [8, 8],
+  [9, 7],
 ])('upgrades v%i and preserves historical replies', async (version, omitted) => {
   const path = join(await temporaryHome(), 'moxy.db')
   const old = Database.open(path, { version, statements: MOXY_SCHEMA.statements.slice(0, -omitted), upgrades: {} })

@@ -3,29 +3,32 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import type { ConversationHistory } from '../memory/history.js'
-import { MEMORY_LIMITS } from '../memory/memory.js'
+import { INSTRUCTIONS_LIMIT } from '../memory/memory.js'
 import type { Memory } from '../memory/memory.js'
 import { PROJECT_NOTE_LIMIT } from '../memory/notes.js'
 import type { ProjectNotes } from '../memory/notes.js'
+import { PREFERENCE_LIMITS } from '../memory/preferences.js'
+import type { Preferences } from '../memory/preferences.js'
 
 const readOnly = { annotations: { readOnlyHint: true } }
 
 type MemoryToolsDeps = {
   memory: Memory
+  preferences: Preferences
   notes: ProjectNotes
   history: ConversationHistory
 }
 
 export function registerMemoryTools(
   server: McpServer,
-  { memory, notes, history }: MemoryToolsDeps,
+  { memory, preferences, notes, history }: MemoryToolsDeps,
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
   server.registerTool(
     'memory_read',
     {
-      title: 'Read user memory',
-      description: 'Standing instructions and durable preferences shared across tasks. Keep pointers rather than copies of repo contents.',
+      title: 'Read standing instructions',
+      description: "Read the user's standing instructions.",
       ...readOnly,
     },
     () => asToolResult(() => memory.read()),
@@ -33,15 +36,45 @@ export function registerMemoryTools(
   server.registerTool(
     'memory_update',
     {
-      title: 'Update user memory',
-      description:
-        'Replace standing instructions or durable preference notes. Store only preferences and corrections, never credentials or repo content that can be read again.',
+      title: 'Update standing instructions',
+      description: "Replace the user's standing instructions.",
+      inputSchema: { instructions: z.string().max(INSTRUCTIONS_LIMIT) },
+    },
+    ({ instructions }) => asToolResult(() => memory.update(instructions)),
+  )
+  server.registerTool(
+    'preference_list',
+    {
+      title: 'List preferences',
+      description: 'List saved preference titles with ids and startup flags.',
+      ...readOnly,
+    },
+    () => asToolResult(() => preferences.list()),
+  )
+  server.registerTool(
+    'preference_search',
+    {
+      title: 'Search preferences',
+      description: 'Find saved preferences whose title or body contains every word of the query.',
+      inputSchema: { query: z.string() },
+      ...readOnly,
+    },
+    ({ query }) => asToolResult(() => preferences.search(query)),
+  )
+  server.registerTool(
+    'preference_update',
+    {
+      title: 'Update a preference',
+      description: 'Create a preference, or edit, delete or set the startup flag of one by id.',
       inputSchema: {
-        instructions: z.string().max(MEMORY_LIMITS.instructions).optional(),
-        preferences: z.string().max(MEMORY_LIMITS.preferences).optional(),
+        id: z.number().int().optional().describe('Omit to create'),
+        title: z.string().max(PREFERENCE_LIMITS.title).optional(),
+        body: z.string().max(PREFERENCE_LIMITS.body).optional(),
+        loadOnStartup: z.boolean().optional().describe('True to load at every startup; default true'),
+        remove: z.boolean().optional().describe('True to delete'),
       },
     },
-    update => asToolResult(() => memory.update(update)),
+    change => asToolResult(() => preferences.update(change)),
   )
   server.registerTool(
     'notes_read',

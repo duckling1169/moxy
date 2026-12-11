@@ -17,6 +17,7 @@ import { DEFAULT_MCP_PORT, startMcpServer } from './mcp/server.js'
 import { ConversationHistory } from './memory/history.js'
 import { Memory } from './memory/memory.js'
 import { ProjectNotes } from './memory/notes.js'
+import { Preferences } from './memory/preferences.js'
 import { handoffContext } from './orchestrator/context.js'
 import { FollowUps } from './orchestrator/follow-ups.js'
 import { OrchestratorLoop } from './orchestrator/loop.js'
@@ -64,7 +65,6 @@ export type Moxy = {
   limits: Limits
   push: PushNotifier
   followUps: FollowUps
-  memory: Memory
   notes: ProjectNotes
   history: ConversationHistory
   usage: UsageStore
@@ -98,12 +98,12 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     const orchestrator = new Orchestrator(conversation, (input, attach) => uploads.importImage(input, attach))
     let loop: OrchestratorLoop | null = null
     const memory = new Memory(database)
+    const preferences = new Preferences(database)
     const history = new ConversationHistory(database)
     const followUps = new FollowUps(database, { wake: () => loop?.wake(), onError: error => log(`follow-up failed: ${errorText(error)}`) })
     undo.push(() => followUps.close())
     const worktrees = new Worktrees()
     const notes = new ProjectNotes(database, worktrees)
-
     let activeAdapters: EngineAdapters | null = options.adapters ?? null
     const adaptersProxy: EngineAdapters = {
       forEngine: engine => {
@@ -201,7 +201,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, notes, history, usage: usageStore, restart },
+      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, preferences, notes, history, usage: usageStore, restart },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -223,7 +223,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       log,
       seed: turnId =>
         handoffContext(
-          { tasks: tasks.list(), conversation: conversation.conversation(), memory: memory.read(), notes: notes.list() },
+          { tasks: tasks.list(), conversation: conversation.conversation(), preferences: preferences.all(), notes: notes.list() },
           turnId,
         ),
       instructions: () => (memory.read().instructions ? `[User standing instructions]\n${memory.read().instructions}` : ''),
@@ -298,7 +298,6 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       limits,
       push,
       followUps,
-      memory,
       notes,
       history,
       usage: usageStore,
