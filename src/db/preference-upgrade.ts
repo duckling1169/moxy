@@ -46,3 +46,24 @@ export function upgradePreferences(connection: DatabaseSync): void {
   connection.exec('INSERT INTO memory (id, instructions, updated_at) SELECT id, instructions, updated_at FROM memory_v13')
   connection.exec('DROP TABLE memory_v13')
 }
+
+const LABEL_LIMIT = 40
+const INSTRUCTION_TITLE_WORDS = 6
+
+function instructionTitle(paragraph: string): string {
+  const label = /^([^:\n]+):/.exec(paragraph)?.[1]?.trim()
+  if (label && label.length <= LABEL_LIMIT) return label
+  return paragraph.split(/\s+/).slice(0, INSTRUCTION_TITLE_WORDS).join(' ').slice(0, TITLE_LIMIT)
+}
+
+export function upgradeInstructions(connection: DatabaseSync): void {
+  const row = connection.prepare('SELECT instructions, updated_at FROM memory WHERE id = 1').get()
+  const insert = connection.prepare('INSERT INTO preferences (title, body, load_on_startup, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
+  const at = String(row?.updated_at ?? new Date().toISOString())
+  const paragraphs = String(row?.instructions ?? '')
+    .split(/\r?\n[^\S\r\n]*\r?\n/)
+    .map(paragraph => paragraph.trim())
+    .filter(Boolean)
+  for (const paragraph of paragraphs) insert.run(instructionTitle(paragraph), paragraph, at, at)
+  connection.exec('DROP TABLE memory')
+}

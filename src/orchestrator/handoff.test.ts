@@ -83,7 +83,6 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
       }
     },
   })
-  let instructions = 'Use focused tests'
   const loop = new OrchestratorLoop({
     conversation,
     cwd: '/work',
@@ -92,11 +91,9 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
     timeoutMs: 1000,
     log: silentLog,
     seed: () => 'Preserved task plan and feedback',
-    instructions: () => instructions,
     adapters: adapter,
   })
   for (const id of ['one', 'two', 'three']) {
-    if (id === 'two') instructions = 'Preserve the existing URL'
     conversation.receive(userMessage(id, id))
     loop.wake()
     await loop.idle()
@@ -105,7 +102,6 @@ it('rotates at reported context capacity and seeds fresh sessions while keeping 
   expect(adapter.records[0]?.prompts[0]).toContain('Preserved task plan and feedback')
   expect(adapter.records[1]).toMatchObject({ resumeSessionId: 'session-1', loaded: true })
   expect(adapter.records[1]?.prompts[0]).not.toContain('Preserved task plan and feedback')
-  expect(adapter.records[1]?.prompts[0]).toContain('Preserve the existing URL')
   expect(adapter.records[2]).toMatchObject({ resumeSessionId: null, loaded: false })
   expect(adapter.records[2]?.prompts[0]).toContain('Preserved task plan and feedback')
 })

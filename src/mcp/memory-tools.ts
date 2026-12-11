@@ -3,8 +3,6 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import type { ConversationHistory } from '../memory/history.js'
-import { INSTRUCTIONS_LIMIT } from '../memory/memory.js'
-import type { Memory } from '../memory/memory.js'
 import { PROJECT_NOTE_LIMIT } from '../memory/notes.js'
 import type { ProjectNotes } from '../memory/notes.js'
 import { PREFERENCE_LIMITS } from '../memory/preferences.js'
@@ -13,7 +11,6 @@ import type { Preferences } from '../memory/preferences.js'
 const readOnly = { annotations: { readOnlyHint: true } }
 
 type MemoryToolsDeps = {
-  memory: Memory
   preferences: Preferences
   notes: ProjectNotes
   history: ConversationHistory
@@ -21,27 +18,9 @@ type MemoryToolsDeps = {
 
 export function registerMemoryTools(
   server: McpServer,
-  { memory, preferences, notes, history }: MemoryToolsDeps,
+  { preferences, notes, history }: MemoryToolsDeps,
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
-  server.registerTool(
-    'memory_read',
-    {
-      title: 'Read standing instructions',
-      description: "Read the user's standing instructions.",
-      ...readOnly,
-    },
-    () => asToolResult(() => memory.read()),
-  )
-  server.registerTool(
-    'memory_update',
-    {
-      title: 'Update standing instructions',
-      description: "Replace the user's standing instructions.",
-      inputSchema: { instructions: z.string().max(INSTRUCTIONS_LIMIT) },
-    },
-    ({ instructions }) => asToolResult(() => memory.update(instructions)),
-  )
   server.registerTool(
     'preference_list',
     {
@@ -70,7 +49,7 @@ export function registerMemoryTools(
         id: z.number().int().optional().describe('Omit to create'),
         title: z.string().max(PREFERENCE_LIMITS.title).optional(),
         body: z.string().max(PREFERENCE_LIMITS.body).optional(),
-        loadOnStartup: z.boolean().optional().describe('True to load its full text at every startup; default false'),
+        loadOnStartup: z.boolean().optional().describe('True to load its full text when a fresh session starts; default false'),
         remove: z.boolean().optional().describe('True to delete'),
       },
     },

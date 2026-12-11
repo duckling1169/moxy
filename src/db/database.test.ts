@@ -295,7 +295,9 @@ describe('Database', () => {
     expect(upgraded.prepare('SELECT worker_id, number, sender, status FROM worker_turns').all()).toEqual([
       { worker_id: 'w1', number: 1, sender: 'user', status: 'completed' },
     ])
-    expect(upgraded.prepare('SELECT instructions FROM memory WHERE id = 1').get()?.instructions).toBe('Stay concise')
+    expect(upgraded.prepare('SELECT title, body, load_on_startup FROM preferences').all()).toEqual([
+      { title: 'Stay concise', body: 'Stay concise', load_on_startup: 1 },
+    ])
     expect(upgraded.prepare('SELECT id, title FROM learn_topics ORDER BY rowid').all()).toEqual(
       LEARN_AREAS.map(area => ({ id: area.id, title: area.title })),
     )

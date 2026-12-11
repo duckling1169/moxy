@@ -9,18 +9,18 @@ import type { Limits } from '../engines/limits/service.js'
 import { checkModelChoice } from '../engines/models.js'
 import type { ModelCatalog } from '../engines/models.js'
 import type { ConversationHistory } from '../memory/history.js'
-import type { Memory } from '../memory/memory.js'
 import type { ProjectNotes } from '../memory/notes.js'
 import type { Preferences } from '../memory/preferences.js'
 import { FOLLOW_UP_PROMPT_LIMIT } from '../orchestrator/follow-ups.js'
 import type { FollowUps } from '../orchestrator/follow-ups.js'
 import type { Orchestrator } from '../orchestrator/service.js'
-import { attachSkills } from '../shared/skills.js'
+import type { SkillLibrary } from '../shared/skills.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { UsageStore } from '../usage/store.js'
 import type { Restarter } from '../platform/restart.js'
 import { registerMemoryTools } from './memory-tools.js'
+import { registerSkillTools } from './skill-tools.js'
 import { asToolResult, clipped } from './tool-result.js'
 import { registerRestartTool } from './restart-tool.js'
 import { registerUsageTools } from './usage-tools.js'
@@ -33,7 +33,7 @@ export type OrchestratorToolsDeps = {
   models: Pick<ModelCatalog, 'get'>
   limits: Pick<Limits, 'snapshot'>
   followUps: FollowUps
-  memory: Memory
+  skills: SkillLibrary
   preferences: Preferences
   notes: ProjectNotes
   history: ConversationHistory
@@ -50,7 +50,7 @@ function acknowledge(task: Task, changed: string[]) {
 }
 
 export function createOrchestratorMcpServer(
-  { orchestrator, workers, tasks, models, limits, followUps, memory, preferences, notes, history, usage, restart }: OrchestratorToolsDeps,
+  { orchestrator, workers, tasks, models, limits, followUps, skills, preferences, notes, history, usage, restart }: OrchestratorToolsDeps,
   version: string,
 ): McpServer {
   const server = new McpServer({ name: MOXY_MCP_NAME, version })
@@ -61,7 +61,8 @@ export function createOrchestratorMcpServer(
     ({ path, name }) => asToolResult(() => orchestrator.attachImage(path, name)),
   )
 
-  registerMemoryTools(server, { memory, preferences, notes, history }, asToolResult)
+  registerMemoryTools(server, { preferences, notes, history }, asToolResult)
+  registerSkillTools(server, skills, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)
   registerRestartTool(server, restart, asToolResult)
@@ -227,9 +228,9 @@ export function createOrchestratorMcpServer(
           .describe('Required when the model offers effort levels. Higher effort spends much more limit; use it only for hard work'),
       },
     },
-    ({ task_id, folder, skills, ...rest }) =>
+    ({ task_id, folder, skills: skillNames, ...rest }) =>
       asToolResult(async () => {
-        rest.prompt = attachSkills(rest.prompt, skills)
+        rest.prompt = skills.attach(rest.prompt, skillNames)
         checkModelChoice(await models.get(rest.engine), rest.model, rest.effort)
         if (task_id) return summarizeWorker(await tasks.startWorker(task_id, { ...rest, folder }))
         if (!folder) throw new Error('give a folder or a task_id')
@@ -245,7 +246,7 @@ export function createOrchestratorMcpServer(
         'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
       inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker'), skills: z.array(z.string()).optional() },
     },
-    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, attachSkills(args.text, args.skills)))),
+    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, skills.attach(args.text, args.skills)))),
   )
 
   server.registerTool(

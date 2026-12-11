@@ -39,7 +39,7 @@ test('folds progress and remembers manual choices at the current width', async (
         attachments: [attachment],
         id: 2,
         output:
-          'Progress prose\n[[collapse: Best next step is automatic failover]]\n# **Review findings**\n\n[[details]]\nSupporting evidence\n[[/details]]\n\nWant failover as the first next-priority round?',
+          'Progress prose\n[[collapse: Best next step is automatic failover]]\n# **Review findings**\n\n[[details]]\nSupporting evidence\n[[/details]]\n\nWant failover as the first failover round?',
       },
     },
   ]
@@ -51,7 +51,7 @@ test('folds progress and remembers manual choices at the current width', async (
   const report = page.getByTestId('moxy-message').last()
   const image = report.getByRole('img', { name: 'Review diagram' })
   const evidence = report.getByText('Supporting evidence')
-  const question = report.getByText('Want failover as the first next-priority round?')
+  const question = report.getByText('Want failover as the first failover round?')
   const details = report.locator('details')
   await expect(details).not.toHaveAttribute('open')
   await expect(question).toBeVisible()

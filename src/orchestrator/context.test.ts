@@ -127,17 +127,27 @@ describe('handoffContext', () => {
     expect(context).toContain('Current inbox')
   })
 
-  it('bounds history and individual messages with explicit clipping notices', () => {
-    const tasks = Array.from({ length: 40 }, (_, i) => task(`task-${i}`))
-    const conversation = Array.from({ length: 40 }, (_, i) => user(i, `message-${i} ${'text'.repeat(5000)}`, i))
-    const context = handoffContext({ tasks, conversation, preferences, notes: [] }, 50)
-    expect(context.length).toBeLessThan(40000)
-    expect(context).toContain('clipped')
-    expect(context).toContain('task_get')
-    expect(context).toContain('message-39')
-    expect(context).not.toContain('message-0 ')
-    expect(context).not.toContain('task-30')
-    expect(context).not.toContain('text'.repeat(501))
+  it('seeds the span of the last 6 user messages, verbatim, and previews each reply', () => {
+    const conversation: Message[] = []
+    for (let i = 1; i <= 8; i++)
+      conversation.push(user(i, `message-${i} ${'u'.repeat(1500)}`, i), reply(i, `reply-${i} ${'r'.repeat(600)}`))
+    const context = handoffContext({ tasks: [], conversation, preferences, notes: [] }, 20)
+    const section = context.split('Recent conversation:\n')[1] ?? ''
+    expect(section.startsWith('[Older conversation clipped.] Use history_search to find it.\n')).toBe(true)
+    expect(section).not.toContain('message-2 ')
+    expect(section).not.toContain('reply-2 ')
+    for (let i = 3; i <= 8; i++) expect(section).toContain(`message-${i} ${'u'.repeat(1500)}`)
+    expect(section).toContain(`reply-8 ${'r'.repeat(292)}\n[clipped]`)
+    expect(section).not.toContain('r'.repeat(293))
+  })
+
+  it('cuts a long user message at the end with a marker and keeps the earlier replies short', () => {
+    const long = `start ${'x'.repeat(3000)} tail-end`
+    const context = handoffContext({ tasks: [], conversation: [user(1, long), reply(1, 'short reply')], preferences, notes: [] }, 5)
+    expect(context).toContain(`User: ${long.slice(0, 2000)}\n[clipped]`)
+    expect(context).not.toContain('tail-end')
+    expect(context).toContain('short reply')
+    expect(context).not.toContain('Older conversation clipped')
   })
 
   it('does not mutate supplied task and conversation records', () => {
@@ -148,15 +158,15 @@ describe('handoffContext', () => {
     expect(JSON.stringify({ tasks, conversation, preferences, notes: [] })).toBe(before)
   })
 
-  it('keeps oversized model labels and task pointers inside the seed budget', () => {
-    const historical = reply(1, 'assistant message '.repeat(5000))
+  it('clips oversized model labels and task titles at the end', () => {
+    const historical = reply(1, 'assistant message')
     if (historical.role === 'orchestrator') historical.turn.model = 'model'.repeat(20000)
     const context = handoffContext(
       { tasks: [task('oversized', { title: 'title'.repeat(20000) })], conversation: [historical], preferences, notes: [] },
       2,
     )
-    expect(context.length).toBeLessThan(40000)
-    expect(context).toContain('clipped')
+    expect(context.length).toBeLessThan(2000)
+    expect(context).toContain('[clipped]')
   })
 
   it('includes the project notes index newest first, clips long lists and shows (none saved) when empty', () => {

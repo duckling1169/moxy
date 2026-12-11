@@ -44,9 +44,9 @@ describe('splitPreferences', () => {
 })
 
 describe('Preferences', () => {
-  it('migrates the v13 blob into startup entries, keeps instructions, and backs up the old database', async () => {
+  it('migrates the v13 blob into off entries, then standing instructions into startup entries, and backs up the old database', async () => {
     const path = join(await temporaryHome(), 'moxy.db')
-    const old = Database.open(path, { version: 13, statements: MOXY_SCHEMA.statements.slice(0, -1), upgrades: {} })
+    const old = Database.open(path, { version: 13, statements: MOXY_SCHEMA.statements.slice(0, -2), upgrades: {} })
     old.prepare('UPDATE memory SET instructions = ?, preferences = ? WHERE id = 1').run('Be brief', '- **A**: one\n- B: two')
     old.close()
     const database = Database.open(path, MOXY_SCHEMA)
@@ -55,9 +55,46 @@ describe('Preferences', () => {
     expect(new Preferences(database).all()).toMatchObject([
       { id: 1, title: 'A', body: '**A**: one', loadOnStartup: false },
       { id: 2, title: 'B', body: 'B: two', loadOnStartup: false },
+      { id: 3, title: 'Be brief', body: 'Be brief', loadOnStartup: true },
     ])
-    expect(database.prepare('SELECT instructions FROM memory WHERE id = 1').get()?.instructions).toBe('Be brief')
-    expect(database.prepare("SELECT 1 AS found FROM pragma_table_info('memory') WHERE name = 'preferences'").get()).toBeUndefined()
+    expect(database.prepare("SELECT 1 AS found FROM sqlite_master WHERE name = 'memory'").get()).toBeUndefined()
+  })
+
+  it('splits standing instructions by blank line into startup entries titled by label or first words, then drops the memory table', async () => {
+    const path = join(await temporaryHome(), 'moxy.db')
+    const old = Database.open(path, { version: 14, statements: MOXY_SCHEMA.statements.slice(0, -1), upgrades: {} })
+    const instructions = [
+      'Commits: ask before you commit or push.\nNever amend.',
+      '',
+      '  ',
+      'Always answer in short plain sentences and avoid jargon unless asked',
+      '\r\n',
+      'This line has a colon but far too late in the sentence to be a label: really',
+    ].join('\n')
+    old.prepare('UPDATE memory SET instructions = ? WHERE id = 1').run(instructions)
+    old.close()
+    const database = Database.open(path, MOXY_SCHEMA)
+    onTestFinished(() => database.close())
+    expect(existsSync(`${path}.v14.bak`)).toBe(true)
+    expect(new Preferences(database).all()).toMatchObject([
+      { title: 'Commits', body: 'Commits: ask before you commit or push.\nNever amend.', loadOnStartup: true },
+      {
+        title: 'Always answer in short plain sentences',
+        body: 'Always answer in short plain sentences and avoid jargon unless asked',
+        loadOnStartup: true,
+      },
+      { title: 'This line has a colon but', loadOnStartup: true },
+    ])
+    expect(database.prepare("SELECT 1 AS found FROM sqlite_master WHERE name = 'memory'").get()).toBeUndefined()
+  })
+
+  it('adds no entries when the standing instructions were empty', async () => {
+    const path = join(await temporaryHome(), 'moxy.db')
+    const old = Database.open(path, { version: 14, statements: MOXY_SCHEMA.statements.slice(0, -1), upgrades: {} })
+    old.close()
+    const database = Database.open(path, MOXY_SCHEMA)
+    onTestFinished(() => database.close())
+    expect(new Preferences(database).all()).toEqual([])
   })
 
   it('creates, lists without bodies, edits and deletes entries', async () => {
