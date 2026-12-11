@@ -44,7 +44,8 @@ const CREATE_WORKERS = `CREATE TABLE workers (
       base TEXT,
       base_commit TEXT,
       native_session_id TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      why TEXT NOT NULL DEFAULT ''
     ) STRICT`
 
 const CREATE_WORKER_TURNS = `CREATE TABLE worker_turns (
@@ -164,8 +165,10 @@ const UPGRADE_TASK_STATES = [
   'DROP TABLE tasks_v15',
 ]
 
+const UPGRADE_WORKER_WHY = [`ALTER TABLE workers ADD COLUMN why TEXT NOT NULL DEFAULT ''`]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 16,
+  version: 17,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -195,5 +198,5 @@ export const MOXY_SCHEMA: Schema = {
     CREATE_TURN_USAGE,
     CREATE_TURN_USAGE_STARTED,
   ],
-  upgrades: { 16: UPGRADE_TASK_STATES },
+  upgrades: { 16: UPGRADE_TASK_STATES, 17: UPGRADE_WORKER_WHY },
 }

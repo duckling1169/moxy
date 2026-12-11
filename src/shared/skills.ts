@@ -72,14 +72,13 @@ export class SkillLibrary {
     return { name, removed: true }
   }
 
-  attach(prompt: string, names?: string[]): string {
-    if (!names?.length) return prompt
+  resolve(names?: string[]): Skill[] {
+    if (!names?.length) return []
     const available = this.list()
-    const entries = [...new Set(names)].map(name => {
+    return [...new Set(names)].map(name => {
       const selected = available.find(item => item.name === name)
       if (!selected) throw new Error(`Unknown skill "${name}". Available skills: ${available.map(item => item.name).join(', ')}`)
-      return `- ${selected.name}: ${selected.description} — ${selected.path}`
+      return selected
     })
-    return [prompt, '', 'Read and follow each attached skill.', ...entries].join('\n')
   }
 }

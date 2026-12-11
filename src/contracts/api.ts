@@ -50,6 +50,7 @@ export type Worker = {
   id: string
   taskId: string | null
   title: string
+  why: string
   engine: Engine
   model: string | null
   effort: string | null

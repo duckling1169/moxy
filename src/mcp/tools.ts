@@ -15,6 +15,7 @@ import type { ConversationHistory } from '../recall/history.js'
 import type { ProjectNotes } from '../recall/notes.js'
 import type { Preferences } from '../recall/preferences.js'
 import type { SkillLibrary } from '../shared/skills.js'
+import { messageText } from '../workers/prompt.js'
 import type { Tasks } from '../tasks/service.js'
 import type { Workers } from '../workers/service.js'
 import type { UsageStore } from '../usage/store.js'
@@ -238,8 +239,18 @@ export function createOrchestratorMcpServer(
         task_id: taskId.optional(),
         folder: z.string().optional().describe("Absolute path to work in; defaults to the task's repo"),
         engine: z.enum(ENGINES as [Engine, ...Engine[]]).describe('Which engine does the work'),
-        prompt: z.string().describe('The task, written out in full'),
-        title: z.string().optional().describe("Short name for the worker and its branch; defaults to the prompt's first line"),
+        title: z
+          .string()
+          .describe(
+            'What this worker is doing, in a few plain words, e.g. "Task states and Needs you flag". Shown as its heading; the branch name is made from it.',
+          ),
+        why: z.string().describe('Two or three plain sentences: what the user asked for and why it matters.'),
+        task: z
+          .string()
+          .describe(
+            "What to do, including decisions that apply, what's out of scope and files to start from. Use repo-relative paths and point to files instead of pasting them.",
+          ),
+        check: z.string().describe('How to verify the result.'),
         model: z.string().optional().describe('Required when model_list lists models for this engine. Pick one; never rely on a default'),
         effort: z
           .string()
@@ -249,11 +260,11 @@ export function createOrchestratorMcpServer(
     },
     ({ task_id, folder, skills: skillNames, ...rest }) =>
       asToolResult(async () => {
-        rest.prompt = skills.attach(rest.prompt, skillNames)
+        const attached = skills.resolve(skillNames)
         checkModelChoice(await models.get(rest.engine), rest.model, rest.effort)
-        if (task_id) return summarizeWorker(await tasks.startWorker(task_id, { ...rest, folder }))
+        if (task_id) return summarizeWorker(await tasks.startWorker(task_id, { ...rest, skills: attached, folder }))
         if (!folder) throw new Error('give a folder or a task_id')
-        return summarizeWorker(await workers.start({ ...rest, folder }))
+        return summarizeWorker(await workers.start({ ...rest, skills: attached, folder }))
       }),
   )
 
@@ -265,7 +276,8 @@ export function createOrchestratorMcpServer(
         'Continue a worker that has finished its turn, in the same conversation. Returns at once; you receive a message when it ends.',
       inputSchema: { worker_id: workerId, text: z.string().describe('What to tell the worker'), skills: z.array(z.string()).optional() },
     },
-    args => asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, skills.attach(args.text, args.skills)))),
+    args =>
+      asToolResult(async () => summarizeWorker(await workers.message(args.worker_id, messageText(args.text, skills.resolve(args.skills))))),
   )
 
   server.registerTool(

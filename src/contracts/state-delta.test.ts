@@ -33,6 +33,7 @@ function makeWorker(id: string, overrides: Partial<Worker> = {}): Worker {
     id,
     taskId: null,
     title: `Worker ${id}`,
+    why: 'Why',
     engine: 'codex',
     model: null,
     effort: null,

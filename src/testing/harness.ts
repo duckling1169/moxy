@@ -20,3 +20,7 @@ export async function temporaryRepo(): Promise<string> {
 }
 
 export const silentLog = () => {}
+
+export function brief(text: string) {
+  return { title: text, why: `Why: ${text}`, task: `Do: ${text}`, check: `Check: ${text}` }
+}

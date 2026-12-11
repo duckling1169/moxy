@@ -6,7 +6,8 @@ import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDet
 import { isEngine } from '../contracts/engines.js'
 import type { Engine } from '../contracts/engines.js'
 import { WORKTREE_IDENTITY_ERROR } from '../repos/checkout.js'
-import { WORKER_SESSION_OPTIONS, workspacePrompt } from './prompt.js'
+import { WORKER_SESSION_OPTIONS, briefText, workspacePrompt } from './prompt.js'
+import type { WorkerBrief } from './prompt.js'
 import { trackDelivery } from './delivery.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
 import { engineUnavailable } from '../engines/specs.js'
@@ -14,16 +15,16 @@ import type { UsageRecorder } from '../usage/recorder.js'
 import { protectedFolderOf } from '../repos/folders.js'
 import type { WorktreeFacts, Worktrees } from '../repos/worktrees.js'
 import { now } from '../shared/clock.js'
+import type { Skill } from '../shared/skills.js'
 import { errorText } from '../shared/errors.js'
 import type { Log } from '../shared/log.js'
 import type { TurnEnding, TurnRef, WorkerStore } from './store.js'
 
-export type StartWorkerInput = {
+export type StartWorkerInput = WorkerBrief & {
   taskId?: string
   folder: string
   engine: Engine
-  prompt: string
-  title?: string
+  skills?: Skill[]
   model?: string
   effort?: string
 }
@@ -51,7 +52,6 @@ export type WorkersOptions = {
 
 const SESSION_PREFIX = 'moxy-w-'
 const DEFAULT_TURN_TIMEOUT_MS = 3 * 24 * 60 * 60_000
-const TITLE_MAX_LENGTH = 80
 const WORKTREE_SETUP_ERROR = 'could not create the worktree: '
 
 export class Workers {
@@ -66,12 +66,13 @@ export class Workers {
   }
 
   async start(input: StartWorkerInput): Promise<Worker> {
-    const prompt = input.prompt.trim()
-    if (!prompt) throw new Error('a prompt is required')
+    const brief = { title: input.title.trim(), why: input.why.trim(), task: input.task.trim(), check: input.check.trim() }
+    for (const [field, value] of Object.entries(brief)) if (!value) throw new Error(`${field} is required`)
+    const prompt = briefText(brief, input.skills ?? [])
     if (!this.options.isInstalled(input.engine)) throw new Error(engineUnavailable(input.engine))
     const folder = await this.workableFolder(input.folder)
     const id = randomBytes(4).toString('hex')
-    const title = input.title?.trim() || titleFrom(prompt)
+    const { title, why } = brief
     const repo = await this.options.worktrees.repoOf(folder)
     const planned = repo ? await this.options.worktrees.plan(repo, { engine: input.engine, title, id }) : null
 
@@ -80,6 +81,7 @@ export class Workers {
         id,
         taskId: input.taskId ?? null,
         title,
+        why,
         engine: input.engine,
         model: input.model ?? null,
         effort: input.effort ?? null,
@@ -269,7 +271,7 @@ export class Workers {
         : await adapter.newSession(sessionOptions)
       this.sessions.set(worker.id, session)
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
-      const reply = await session.prompt(workspacePrompt(worker, input))
+      const reply = await session.prompt(workspacePrompt(worker, input, turn.number === 1))
       const diagnostics = reply.diagnostics ?? {
         stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
         toolStepCount: 0,
@@ -319,9 +321,4 @@ function hasWorktreeFailure(turns: Turn[]): boolean {
 
 export function sessionName(workerId: string): string {
   return `${SESSION_PREFIX}${workerId}`
-}
-
-function titleFrom(prompt: string): string {
-  const firstLine = (prompt.split(/\r?\n/).find(line => line.trim()) ?? prompt).replace(/^#+\s*/, '').trim()
-  return firstLine.length > TITLE_MAX_LENGTH ? `${firstLine.slice(0, TITLE_MAX_LENGTH - 1)}…` : firstLine
 }

@@ -9,7 +9,7 @@ import { Merger } from '../repos/merge.js'
 import { Worktrees } from '../repos/worktrees.js'
 import { exec, execOk } from '../shared/exec.js'
 import { FakeAdapter } from '../testing/fake-adapter.js'
-import { silentLog, temporaryHome, temporaryRepo } from '../testing/harness.js'
+import { brief, silentLog, temporaryHome, temporaryRepo } from '../testing/harness.js'
 import { sessionName, Workers } from '../workers/service.js'
 import { WorkerStore } from '../workers/store.js'
 import { Tasks } from './service.js'
@@ -36,7 +36,7 @@ async function setup(onCompleted?: (task: Task) => void) {
   }
   const services = open()
   const work = async (taskId: string, prompt: string, files: Record<string, string>) => {
-    const worker = await services.tasks.startWorker(taskId, { engine: 'claude', prompt })
+    const worker = await services.tasks.startWorker(taskId, { engine: 'claude', ...brief(prompt) })
     await adapter.turnStarted(sessionName(worker.id))
     for (const [file, text] of Object.entries(files)) await writeFile(join(worker.cwd, file), text)
     adapter.answer(sessionName(worker.id), { output: `Did: ${prompt}` })
@@ -133,7 +133,7 @@ describe('Tasks', () => {
   it('requires active workers and merges to finish before delivery', async () => {
     const { repo, tasks, adapter, workers } = await setup()
     const task = await tasks.create({ title: 'Busy task', folder: repo })
-    const worker = await tasks.startWorker(task.id, { engine: 'claude', prompt: 'Change' })
+    const worker = await tasks.startWorker(task.id, { engine: 'claude', ...brief('Change') })
     const delivery = { status: 'completed' as const, revision: 'HEAD', howToTry: 'Read README.md' }
     await adapter.turnStarted(sessionName(worker.id))
     await expect(tasks.update(task.id, delivery)).rejects.toThrow(`worker ${worker.id} is still running`)
@@ -240,7 +240,7 @@ describe('Tasks', () => {
     await expect(tasks.update(task.id, { status: 'completed', revision: 'HEAD', howToTry: 'Read them' })).rejects.toThrow('has no revision')
 
     expect(await tasks.update(task.id, { status: 'completed', howToTry: 'Read notes.md' })).toMatchObject({ status: 'completed' })
-    await expect(tasks.startWorker(task.id, { engine: 'codex', prompt: 'More', folder: '/' })).rejects.toThrow(
+    await expect(tasks.startWorker(task.id, { engine: 'codex', ...brief('More'), folder: '/' })).rejects.toThrow(
       'is completed; reopen it first',
     )
     expect(await tasks.update(task.id, { status: 'in_progress', feedback: 'Too long' })).toMatchObject({
@@ -278,7 +278,7 @@ describe('task states', () => {
     await tasks.update(first.id, { waitingOn: 'Your OK' })
     const held = await tasks.update(first.id, { status: 'on_hold', reason: 'Parked' })
     expect(held).toMatchObject({ status: 'on_hold', statusReason: 'Parked', waitingOn: null })
-    await expect(tasks.startWorker(first.id, { engine: 'claude', prompt: 'x' })).rejects.toThrow('is on_hold; reopen it first')
+    await expect(tasks.startWorker(first.id, { engine: 'claude', ...brief('x') })).rejects.toThrow('is on_hold; reopen it first')
 
     const dropped = await tasks.update(first.id, { status: 'dropped', reason: 'Replaced', replacedBy: second.id })
     expect(dropped).toMatchObject({ status: 'dropped', statusReason: 'Replaced', replacedBy: second.id })

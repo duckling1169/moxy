@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { AcpAdapter } from '../engines/adapters/acp/adapter.js'
 import { fakeAcpAgent } from '../engines/adapters/acp/fake-agent.js'
+import { brief } from '../testing/harness.js'
 import { waitUntil } from '../testing/fixtures.js'
 import { setup } from './service-fixture.js'
 it.each(['completed', 'failed', 'cancelled'] as const)('persists ACP diagnostics for a %s turn', async status => {
@@ -15,7 +16,7 @@ it.each(['completed', 'failed', 'cancelled'] as const)('persists ACP diagnostics
     }),
   })
   vi.spyOn(adapter, 'forEngine').mockReturnValue(new AcpAdapter({ spawn: fake.spawn }))
-  const worker = await workers.start({ folder: home, engine: 'codex', prompt: 'Go' })
+  const worker = await workers.start({ folder: home, engine: 'codex', ...brief('Go') })
   if (status === 'cancelled') {
     await waitUntil(() => fake.log.prompts.length === 1)
     await workers.stop(worker.id)

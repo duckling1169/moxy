@@ -9,7 +9,7 @@ import { now } from '../shared/clock.js'
 
 export type EndedTurnStatus = Exclude<TurnStatus, 'in_progress'>
 
-export type NewWorker = Pick<Worker, 'id' | 'taskId' | 'title' | 'engine' | 'model' | 'effort' | 'folder' | 'cwd' | 'repo'>
+export type NewWorker = Pick<Worker, 'id' | 'taskId' | 'title' | 'why' | 'engine' | 'model' | 'effort' | 'folder' | 'cwd' | 'repo'>
 
 export type TurnEnding = {
   deliveryWarnings?: string[]
@@ -40,13 +40,14 @@ export class WorkerStore {
       }
       this.database
         .prepare(
-          `INSERT INTO workers (id, task_id, title, engine, model, effort, folder, cwd, repo_root, branch, base, base_commit, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO workers (id, task_id, title, why, engine, model, effort, folder, cwd, repo_root, branch, base, base_commit, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           worker.id,
           worker.taskId,
           worker.title,
+          worker.why,
           worker.engine,
           worker.model,
           worker.effort,
@@ -209,6 +210,7 @@ function toWorker(row: Row): Worker {
     id: String(row.id),
     taskId: textOrNull(row, 'task_id'),
     title: String(row.title),
+    why: String(row.why),
     engine: String(row.engine) as Engine,
     model: textOrNull(row, 'model'),
     effort: textOrNull(row, 'effort'),

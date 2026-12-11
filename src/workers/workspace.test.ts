@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { exec, execOk } from '../shared/exec.js'
-import { temporaryRepo } from '../testing/harness.js'
+import { brief, temporaryRepo } from '../testing/harness.js'
 import { sessionName } from './service.js'
 import { setup } from './service-fixture.js'
 
@@ -11,7 +11,7 @@ it('records empty delivery and only the main checkout paths changed during this 
   const folder = await temporaryRepo()
   await writeFile(join(folder, 'old.txt'), 'existing')
   await writeFile(join(folder, 'README.md'), 'existing')
-  const worker = await workers.start({ folder, engine: 'codex', prompt: 'Add the feature' })
+  const worker = await workers.start({ folder, engine: 'codex', ...brief('Add the feature') })
   const key = sessionName(worker.id)
   await adapter.turnStarted(key)
   await writeFile(join(folder, 'new.txt'), 'misplaced')
@@ -28,7 +28,7 @@ it('records empty delivery and only the main checkout paths changed during this 
 
 it.each(['branch', 'folder'])('fails a follow-up with the wrong %s without sending the prompt', async mismatch => {
   const { workers, adapter, database } = await setup()
-  const worker = await workers.start({ folder: await temporaryRepo(), engine: 'codex', prompt: 'Review' })
+  const worker = await workers.start({ folder: await temporaryRepo(), engine: 'codex', ...brief('Review') })
   const key = sessionName(worker.id)
   await adapter.turnStarted(key)
   adapter.answer(key)
