@@ -46,7 +46,6 @@ const task = (patch: Partial<Task> = {}): Task => ({
   title: 't',
   repoRoot: null,
   plan: '',
-  notes: '',
   testing: '',
   status: 'in_progress',
   revision: null,

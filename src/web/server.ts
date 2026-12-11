@@ -25,6 +25,7 @@ import { ChoiceBody, MessageBody, parseBody, RetryBody, routeLearn } from './lea
 import { sendRouteFailure } from './route-error.js'
 import { parsePageParams, StateSync } from './state-sync.js'
 import { serveStatic } from './static.js'
+import { routeTask } from './task-routes.js'
 import { UPLOAD_TYPE, type Uploads } from './uploads.js'
 
 export const DEFAULT_WEB_PORT = 18798
@@ -39,7 +40,8 @@ type ChangeFeed = {
 export type WebServerOptions = {
   orchestrator: Orchestrator
   loop: Pick<OrchestratorLoop, 'wake' | 'stop' | 'sendNow'>
-  tasks: Pick<Tasks, 'list' | 'listOpen' | 'count' | 'listPage' | 'get'>
+  tasks: Pick<Tasks, 'list' | 'listOpen' | 'count' | 'listPage' | 'get' | 'getNote' | 'listNotes'>
+  repoRoots: () => string[]
   workers: Pick<
     Workers,
     'list' | 'listForTasks' | 'countStandalone' | 'listStandalonePage' | 'detail' | 'changes' | 'activity' | 'message' | 'stop'
@@ -214,8 +216,7 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
       if (!attachment) throw new HttpError(404, 'Attachment not found')
       return uploads.serve(res, attachment)
     }
-    const task = /^\/api\/tasks\/([\w-]+)$/.exec(path)
-    if (task && method === 'GET') return tasks.get(task[1] as string)
+    if (method === 'GET' && path.startsWith('/api/tasks/')) return routeTask(req, path, tasks)
     const worker = /^\/api\/workers\/([\w-]+)(?:\/(changes|activity|message|stop))?$/.exec(path)
     if (worker) return routeWorker(req, method, worker)
     throw new HttpError(404, `no route ${method} ${path}`)
@@ -236,6 +237,8 @@ export async function startWebServer(options: WebServerOptions): Promise<Loopbac
         return sync.snapshot(login)
       case 'GET /api/conversation':
         return orchestrator.conversationPage(parsePageParams(req))
+      case 'GET /api/repo-roots':
+        return options.repoRoots()
       case 'GET /api/tasks': {
         const { limit, before, searchParams } = parsePageParams(req)
         const status = searchParams.get('status')

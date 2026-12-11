@@ -14,7 +14,7 @@ type ToolReplies = {
   image_attach: { id: string; url: string; name: string; mediaType: string; size: number }
   task_create: Acknowledgement
   task_update: Acknowledgement
-  task_get: { task: Task }
+  task_get: { task: Task; noteRefs: { id: number }[] }
   worker_result: { turns: (Turn & { usage?: string })[]; diff: WorktreeDiff | null; omittedTurns: string | null }
   worker_list: { workers: { id: string }[]; omitted: string | null }
   task_list: Task[]
@@ -82,31 +82,35 @@ it('attaches a local image only to a running reply and serves it after restart',
   expect(Buffer.from(await (await webCall(restarted, file.url)).arrayBuffer())).toEqual(image)
 })
 
-it('acknowledges task mutations without echoing notes and preserves full task fields for retrieval', async () => {
-  const { call, tasks } = await setup()
+it('bounds task fields and returns feedback by note reference', async () => {
+  const { call, notes } = await setup()
   const long = 'x'.repeat(10000)
   const created = await call('task_create', { title: 'Task', plan: long })
   expect(created).toMatchObject({ title: 'Task', status: 'in_progress', revision: null, changed: ['title', 'plan'] })
   expect(JSON.stringify(created).length).toBeLessThan(500)
   const id = created.id
-  const updated = await call('task_update', { task_id: id, notes: long, testing: long })
-  expect(updated.changed).toEqual(['notes', 'testing'])
-  expect(updated).not.toHaveProperty('notes')
+  const updated = await call('task_update', { task_id: id, testing: long })
+  expect(updated.changed).toEqual(['testing'])
   const detail = await call('task_get', { task_id: id })
-  for (const field of ['notes', 'plan', 'testing'] as const) {
+  for (const field of ['plan', 'testing'] as const) {
     expect(detail.task[field]).toContain('8000 characters omitted')
     expect(detail.task[field]).toContain('full=true')
   }
   const full = await call('task_get', { task_id: id, full: true })
-  expect(full.task).toMatchObject({ plan: long, notes: long, testing: long })
-  expect(tasks.get(id).task.notes).toBe(long)
+  expect(full.task).toMatchObject({ plan: long, testing: long })
   const completed = await call('task_update', { task_id: id, status: 'completed', how_to_try: long })
   expect(completed).toMatchObject({ id, status: 'completed', revision: null })
   expect(JSON.stringify(completed).length).toBeLessThan(500)
   const reopened = await call('task_update', { task_id: id, status: 'in_progress', feedback: 'Keep going' })
-  expect(reopened).toMatchObject({ id, status: 'in_progress', changed: ['status', 'notes'] })
-  expect(reopened).not.toHaveProperty('notes')
-  expect((await call('task_get', { task_id: id, full: true })).task.howToTry).toBe(long)
+  expect(reopened).toMatchObject({ id, status: 'in_progress', changed: ['status', 'feedback'] })
+  expect(reopened).not.toHaveProperty('feedback')
+  const after = await call('task_get', { task_id: id, full: true })
+  expect(after.task.howToTry).toBe(long)
+  expect(after.noteRefs).toHaveLength(1)
+  const ref = after.noteRefs[0]
+  if (!ref) throw new Error('Expected a feedback note reference')
+  expect(JSON.stringify(after)).not.toContain('Keep going')
+  expect(notes.read({ id: ref.id }).body).toContain('Keep going')
 })
 
 it('caps worker_result text and diff, marks omitted turns and supports full and selected turn retrieval', async () => {

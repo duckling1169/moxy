@@ -13,8 +13,8 @@ The rules for changing the code are in [AGENTS.md](AGENTS.md). Setup and checks 
 | `src/contracts/`        | Types and Zod schemas shared with the web app.                                                      |
 | `src/orchestrator/`     | The orchestrator: turn loop, inbox, prompt, context handoff and follow-up timers.                   |
 | `src/workers/`          | Workers: start, message, stop, resume, and reconcile after a restart.                               |
-| `src/tasks/`            | Tasks: plan, notes, testing steps, delivery and status.                                             |
-| `src/recall/`           | Preferences, per-repository project notes and conversation search.                                  |
+| `src/tasks/`            | Tasks: plan, testing steps, delivery and status.                                                    |
+| `src/recall/`           | Notes, internal projects, preferences and conversation search.                                      |
 | `src/usage/`            | Per-turn token usage: session log readers, the `turn_usage` store and the usage line.               |
 | `src/learn/`            | Learn: topics, objective scores, review schedule and the tutor. See [docs/learn.md](docs/learn.md). |
 | `src/engines/`          | Engine specs, model catalog, limit readers and recovery, and `adapters/`.                           |
@@ -78,6 +78,12 @@ Limit readers that fail with an upstream outage (HTTP 408, 429 or 5xx, or a netw
 
 Version 15 is the baseline for existing databases. Version 17 adds `workers.why`. For a supported upgrade, Moxy first copies the database to `moxy.db.v<old>.bak`. It then runs the missing steps in one transaction and checks the foreign keys. A failed upgrade rolls back, so the old data stays as it was. Moxy refuses a database from a newer version.
 
+Version 18 imports each nonempty task notes field and repository notes document verbatim as one independent note. It records available source timestamps and provenance and starts note history at import. It also records a baseline revision for each saved preference. The upgrade creates no projects.
+
+The orchestrator manages notes and projects through MCP. Notes are versioned Markdown documents. Links to tasks, projects and repositories aid discovery, and the body explains where the note applies. Note edits, link changes and deletion create revisions, and restore creates a new current revision. Preferences keep their own tools and startup behavior, with revision history for edits, deletion and restoration.
+
+Projects describe ongoing purposes. Tasks and repositories can belong to several projects or none. Retirement preserves links. A task may link to several repositories while its execution repository continues to supply the default worker location and delivery path. Task details include a bounded page of note references. The task screen fetches note text in revision-pinned pages when opened. A fresh orchestrator session gets task pointers and can retrieve the associated notes with `task_get`, `note_search` and `note_read`.
+
 ## Adapters
 
 `src/engines/adapters/adapter.ts` defines one `Adapter` shape: `newSession`, `loadSession`, and a session with `prompt`, `cancel`, `latestStep` and `close`. `acp/` implements it with the ACP SDK, and `claw/` with Claw. The orchestrator, workers and the Learn tutor all use it, so domain code never knows which engine runs.
@@ -92,7 +98,7 @@ The Claude orchestrator limits built-in tool definitions at startup through Claw
 | Worker turn, orchestrator turn, merge | `in_progress`, `completed`, `failed`, `cancelled` |
 | Follow-up                             | `pending`, `completed`, `cancelled`               |
 
-A worker shows the status of its latest turn. Feedback on a `completed` task reopens it as `in_progress`.
+A worker shows the status of its latest turn. Feedback on a `completed` task reopens it as `in_progress` and is saved in a linked note.
 
 ## Glossary
 
@@ -104,11 +110,12 @@ A worker shows the status of its latest turn. Feedback on a `completed` task reo
 | model         | A model that an engine offers.                                                                                                                                            |
 | effort        | A reasoning level that a model offers.                                                                                                                                    |
 | `ModelChoice` | `{ engine, model, effort }`. `model` and `effort` can be `null`.                                                                                                          |
-| task          | The record of the work: repository, plan, notes, testing steps, status and the delivered revision.                                                                        |
+| task          | The record of the work: plan, testing steps, status, optional execution repository and delivered revision.                                                                |
 | session       | An engine's native conversation. The next prompt turn resumes it with `loadSession`.                                                                                      |
 | prompt turn   | One prompt sent to a session, run until the engine stops.                                                                                                                 |
 | stop reason   | Why a prompt turn ended: `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`.                                                                         |
 | follow-up     | A timer the orchestrator sets. When it comes due, it wakes the orchestrator.                                                                                              |
-| project note  | One short note per repository, with the overview, decisions and open threads.                                                                                             |
+| project       | An internal record of an ongoing purpose with optional task and repository associations.                                                                                  |
+| note          | A searchable, versioned Markdown document with optional task, project and repository links.                                                                               |
 | preference    | A standing rule saved as its own entry. A fresh session loads the entries switched on and lists the titles of the rest; the orchestrator searches those.                  |
 | skill         | A folder of instructions with a `SKILL.md`. Built-in skills are in `skills/`; user skills are in the `skills` folder of Moxy's data directory and override built-in ones. |

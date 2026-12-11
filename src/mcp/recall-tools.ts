@@ -3,8 +3,6 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import type { ConversationHistory } from '../recall/history.js'
-import { PROJECT_NOTE_LIMIT } from '../recall/notes.js'
-import type { ProjectNotes } from '../recall/notes.js'
 import { PREFERENCE_LIMITS } from '../recall/preferences.js'
 import type { Preferences } from '../recall/preferences.js'
 
@@ -12,13 +10,12 @@ const readOnly = { annotations: { readOnlyHint: true } }
 
 type RecallToolsDeps = {
   preferences: Preferences
-  notes: ProjectNotes
   history: ConversationHistory
 }
 
 export function registerRecallTools(
   server: McpServer,
-  { preferences, notes, history }: RecallToolsDeps,
+  { preferences, history }: RecallToolsDeps,
   asToolResult: (work: () => unknown) => Promise<CallToolResult>,
 ): void {
   server.registerTool(
@@ -34,11 +31,11 @@ export function registerRecallTools(
     'preference_get',
     {
       title: 'Get a preference',
-      description: 'Read the full saved preference by id from preference_list or preference_search.',
-      inputSchema: { id: z.number().int() },
+      description: 'Read the saved preference by id. Specify a revision from preference_history to read an older or deleted entry.',
+      inputSchema: { id: z.number().int(), revision: z.number().int().positive().optional() },
       ...readOnly,
     },
-    ({ id }) => asToolResult(() => preferences.get(id)),
+    ({ id, revision }) => asToolResult(() => preferences.get(id, revision)),
   )
   server.registerTool(
     'preference_search',
@@ -66,26 +63,29 @@ export function registerRecallTools(
     change => asToolResult(() => preferences.update(change)),
   )
   server.registerTool(
-    'notes_read',
+    'preference_history',
     {
-      title: 'Read project notes',
-      description: 'Read lasting notes for a repository, or list repositories that have saved notes.',
-      inputSchema: { repo: z.string().optional().describe('A folder in the repository; omit to list saved notes') },
+      description: 'Read saved revisions of a preference, including deleted entries.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        limit: z.number().int().positive().optional(),
+        offset: z.number().int().nonnegative().optional(),
+      },
       ...readOnly,
     },
-    ({ repo }) => asToolResult(() => (repo === undefined ? notes.list() : notes.read(repo))),
+    args => asToolResult(() => preferences.history(args)),
   )
   server.registerTool(
-    'notes_update',
+    'preference_restore',
     {
-      title: 'Update project notes',
-      description: 'Replace a repository note with short lasting context and decisions. Pass an empty body to delete it.',
-      inputSchema: {
-        repo: z.string().describe('A folder in the repository'),
-        body: z.string().max(PROJECT_NOTE_LIMIT),
-      },
+      description: 'Restore a preference revision and its startup flag as a new revision.',
+      inputSchema: { id: z.number().int().positive(), revision: z.number().int().positive() },
     },
-    ({ repo, body }) => asToolResult(() => notes.update(repo, body)),
+    args =>
+      asToolResult(() => {
+        const { id, title, loadOnStartup, updatedAt } = preferences.restore(args)
+        return { id, title, loadOnStartup, updatedAt }
+      }),
   )
   server.registerTool(
     'history_search',

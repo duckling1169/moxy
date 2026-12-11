@@ -1,106 +1,86 @@
-import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-
-import { describe, expect, it, onTestFinished } from 'vitest'
-
+import { expect, it, onTestFinished } from 'vitest'
 import { Database } from '../db/database.js'
 import { MOXY_SCHEMA } from '../db/schema.js'
-import { Worktrees } from '../repos/worktrees.js'
-import { temporaryHome, temporaryRepo } from '../testing/harness.js'
-import { PROJECT_NOTE_LIMIT, ProjectNotes } from './notes.js'
+import { temporaryHome } from '../testing/harness.js'
+import { Notes } from './notes.js'
+import { Projects } from './projects.js'
 
 async function setup() {
-  const path = join(await temporaryHome(), 'moxy.db')
-  const database = Database.open(path, MOXY_SCHEMA)
+  const database = Database.open(join(await temporaryHome(), 'moxy.db'), MOXY_SCHEMA)
   onTestFinished(() => database.close())
-  return { path, database, notes: new ProjectNotes(database, new Worktrees()) }
+  database.prepare("INSERT INTO tasks (id, title, status, created_at, updated_at) VALUES ('task', 'Task', 'in_progress', 'at', 'at')").run()
+  return { database, notes: new Notes(database), projects: new Projects(database) }
 }
 
-describe('ProjectNotes', () => {
-  it('returns an empty body when no note exists, then updates, replaces and deletes with empty or whitespace body', async () => {
-    const { notes } = await setup()
-    const repo = await temporaryRepo()
-
-    expect(await notes.read(repo)).toEqual({ repo, body: '', updatedAt: '' })
-
-    const first = await notes.update(repo, 'Overview: CLI tool\nDecision: use SQLite')
-    expect(first.repo).toBe(repo)
-    expect(first.body).toBe('Overview: CLI tool\nDecision: use SQLite')
-    expect(first.updatedAt).toBeTruthy()
-    expect(await notes.read(repo)).toEqual(first)
-
-    const replaced = await notes.update(repo, 'Updated overview')
-    expect(replaced.body).toBe('Updated overview')
-    expect(await notes.read(repo)).toEqual(replaced)
-
-    const deleted = await notes.update(repo, '   \n\t  ')
-    expect(deleted).toEqual({ repo, body: '', updatedAt: '' })
-    expect(await notes.read(repo)).toEqual({ repo, body: '', updatedAt: '' })
-    expect(notes.list()).toEqual([])
-
-    await notes.update(repo, 'Saved again')
-    await notes.update(repo, '')
-    expect(notes.list()).toEqual([])
+it('searches notes by words and independent links with bounded excerpts and pagination', async () => {
+  const { notes, projects } = await setup()
+  const project = projects.create({ name: 'Internal', purpose: 'Decisions' })
+  const repo = '/repo'
+  const ids = Array.from(
+    { length: 7 },
+    (_, index) =>
+      notes.create({
+        title: `Searchable ${index}`,
+        body: `${'x'.repeat(600)}\u0000 **markdown** 100% literal_`,
+        taskIds: ['task'],
+        projectIds: [project.id],
+        repos: [repo],
+      }).id,
+  )
+  notes.create({ title: 'Searchable elsewhere', body: '100%' })
+  const query = { query: 'searchable 100%', taskId: 'task', projectId: project.id, repo }
+  const first = notes.search(query)
+  expect(first).toMatchObject({ nextOffset: 5, omittedCount: 2 })
+  expect(first.items.map(item => item.id)).toEqual(ids.slice(2).reverse())
+  expect(first.items.every(item => item.excerpt.includes('markdown') && item.excerptCharacters <= 300)).toBe(true)
+  expect(notes.search({ ...query, offset: 5 })).toMatchObject({
+    items: [{ id: ids[1] }, { id: ids[0] }],
+    nextOffset: null,
+    omittedCount: 0,
   })
+  expect(notes.search({ query: 'literalZ' }).items).toEqual([])
+  expect(notes.search({ query: 'elsewhere' }).items[0]?.excerpt).toBe('Searchable elsewhere')
+  expect(notes.listForTask('task').items[0]).toEqual({ id: ids[6], title: 'Searchable 6', revision: 1 })
+})
 
-  it('enforces the 8000-character limit', async () => {
-    const { notes } = await setup()
-    const repo = await temporaryRepo()
-    await notes.update(repo, 'Initial note')
-
-    await expect(notes.update(repo, 'x'.repeat(PROJECT_NOTE_LIMIT + 1))).rejects.toThrow(String(PROJECT_NOTE_LIMIT))
-    expect((await notes.read(repo)).body).toBe('Initial note')
+it('pages one immutable UTF-16 revision across writes, deletion and restore', async () => {
+  const { notes } = await setup()
+  const original = `  ${'x'.repeat(3997)}🌱\n**one**\n`
+  const { id } = notes.create({ title: 'Versioned', body: original, taskIds: ['task'], repos: ['/first'] })
+  const first = notes.read({ id })
+  expect(first).toMatchObject({ revision: 1, bodyLength: original.length, returnedCharacters: 3999, nextOffset: 3999 })
+  notes.update({ id, body: 'Second', repos: ['/second'] })
+  expect(() => notes.read({ id, offset: 3999 })).toThrow()
+  const next = notes.read({ id, revision: 1, offset: 3999 })
+  expect(first.body + next.body).toBe(original)
+  expect(next.nextOffset).toBeNull()
+  expect(notes.delete(id)).toMatchObject({ revision: 3, bodyLength: 6 })
+  expect(notes.list().items).toEqual([])
+  expect(() => notes.read({ id })).toThrow()
+  expect(notes.getForTask('task', { id })).toBeNull()
+  expect(notes.read({ id, revision: 3 }).body).toBe('Second')
+  expect(notes.restore({ id, revision: 1 })).toMatchObject({ revision: 4, repos: ['/first'], deletedAt: null })
+  expect(notes.history({ id, limit: 2 })).toMatchObject({
+    items: [{ revision: 4, bodyLength: original.length }, { revision: 3 }],
+    omittedCount: 2,
   })
+  expect(notes.history({ id }).items[0]).not.toHaveProperty('body')
+  expect(notes.getForTask('task', { id })?.body).toBe(first.body)
+})
 
-  it('maps different path spellings and subfolders of a repository to one note', async () => {
-    const { notes } = await setup()
-    const repo = await temporaryRepo()
-    const subfolder = join(repo, 'packages', 'core')
-    await mkdir(subfolder, { recursive: true })
-
-    await notes.update(subfolder, 'Shared note')
-
-    const forwardSlashes = repo.replace(/\\/g, '/')
-    const flippedDrive =
-      process.platform === 'win32' && /^[a-z]:/i.test(forwardSlashes)
-        ? `${forwardSlashes.charAt(0) === forwardSlashes.charAt(0).toUpperCase() ? forwardSlashes.charAt(0).toLowerCase() : forwardSlashes.charAt(0).toUpperCase()}${forwardSlashes.slice(1)}`
-        : forwardSlashes
-
-    expect((await notes.read(repo)).body).toBe('Shared note')
-    expect((await notes.read(forwardSlashes)).body).toBe('Shared note')
-    expect((await notes.read(flippedDrive)).body).toBe('Shared note')
-    expect(notes.list()).toHaveLength(1)
-  })
-
-  it('rejects paths outside a git repository', async () => {
-    const { notes } = await setup()
-    const plainFolder = await temporaryHome()
-
-    await expect(notes.read(plainFolder)).rejects.toThrow('git repository')
-    await expect(notes.update(plainFolder, 'Nope')).rejects.toThrow('git repository')
-    await expect(notes.read(join(plainFolder, 'missing'))).rejects.toThrow('folder not found')
-  })
-
-  it('lists notes newest first', async () => {
-    const { database, notes } = await setup()
-    const first = await temporaryRepo()
-    const second = await temporaryRepo()
-    const third = await temporaryRepo()
-
-    database
-      .prepare('INSERT INTO project_notes (repo_root, body, updated_at) VALUES (?, ?, ?)')
-      .run(first, 'First', '2026-11-19T10:00:00.000Z')
-    database
-      .prepare('INSERT INTO project_notes (repo_root, body, updated_at) VALUES (?, ?, ?)')
-      .run(second, 'Second', '2026-11-19T12:00:00.000Z')
-    database
-      .prepare('INSERT INTO project_notes (repo_root, body, updated_at) VALUES (?, ?, ?)')
-      .run(third, 'Third', '2026-11-19T11:00:00.000Z')
-
-    expect(notes.list()).toEqual([
-      { repo: second, updatedAt: '2026-11-19T12:00:00.000Z' },
-      { repo: third, updatedAt: '2026-11-19T11:00:00.000Z' },
-      { repo: first, updatedAt: '2026-11-19T10:00:00.000Z' },
-    ])
-  })
+it('keeps project links after retirement and rolls back invalid note and project writes', async () => {
+  const { notes, projects } = await setup()
+  const project = projects.create({ name: 'Internal', purpose: 'Decisions', taskIds: ['task'], repos: ['/project', '/project'] })
+  expect(projects.list({ repo: '/project' }).items).toEqual([project])
+  const retired = projects.retire(project.id)
+  expect(retired).toMatchObject({ taskIds: ['task'], repos: ['/project'] })
+  expect(retired.retiredAt).toBeTruthy()
+  expect(projects.list({ taskId: 'task' }).items).toEqual([])
+  expect(projects.list({ taskId: 'task', includeRetired: true }).items).toHaveLength(1)
+  expect(projects.listForTask('task')).toHaveLength(1)
+  expect(() => projects.create({ name: 'Bad links', purpose: 'Invalid', taskIds: ['missing'] })).toThrow()
+  expect(() => notes.create({ title: 'Bad links', body: 'Invalid', taskIds: ['missing'] })).toThrow()
+  expect(notes.list().items).toEqual([])
+  expect(projects.list({ includeRetired: true }).items).toHaveLength(1)
 })

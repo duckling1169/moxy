@@ -4,6 +4,7 @@ import { hostname } from 'node:os'
 import type { MoxyOptions } from './app-options.js'
 import type { Engine } from './contracts/engines.js'
 import { Database } from './db/database.js'
+import { repoRoots } from './db/repo-roots.js'
 import { MOXY_SCHEMA } from './db/schema.js'
 import type { EngineAdapters } from './engines/adapters/adapter.js'
 import { canRunOrchestrator, ORCHESTRATOR_SESSION_PREFIX, startEngineAdapters } from './engines/adapters/registry.js'
@@ -24,11 +25,11 @@ import { followWork, KeepAwake } from './platform/keep-awake.js'
 import { PushNotifier } from './platform/push.js'
 import { createRestarter } from './platform/restart.js'
 import { openRestartRecord } from './platform/restart-record.js'
-import type { Restarter } from './platform/restart.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { ConversationHistory } from './recall/history.js'
-import { ProjectNotes } from './recall/notes.js'
+import { Notes } from './recall/notes.js'
 import { Preferences } from './recall/preferences.js'
+import { Projects } from './recall/projects.js'
 import { protectedFolders } from './repos/folders.js'
 import { Merger } from './repos/merge.js'
 import { Worktrees } from './repos/worktrees.js'
@@ -36,7 +37,7 @@ import { loadConfig } from './shared/config.js'
 import { errorText } from './shared/errors.js'
 import { loadOrCreateToken } from './shared/files.js'
 import { fileLog } from './shared/log.js'
-import { moxyPaths, type MoxyPaths } from './shared/paths.js'
+import { moxyPaths } from './shared/paths.js'
 import { Settings } from './shared/settings.js'
 import { SkillLibrary, skillsRoot } from './shared/skills.js'
 import { MOXY_VERSION } from './shared/version.js'
@@ -52,29 +53,9 @@ import { WorkerStore } from './workers/store.js'
 
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
 
-export type Moxy = {
-  paths: MoxyPaths
-  database: Database
-  workers: Workers
-  tasks: Tasks
-  learn: LearnService
-  orchestrator: Orchestrator
-  conversation: ConversationStore
-  loop: OrchestratorLoop
-  limits: Limits
-  push: PushNotifier
-  followUps: FollowUps
-  notes: ProjectNotes
-  history: ConversationHistory
-  usage: UsageStore
-  restart: Restarter
-  mcpPort: number
-  webPort: number
-  stop(): Promise<void>
-  stopped: Promise<void>
-}
+export type Moxy = Awaited<ReturnType<typeof startMoxy>>
 
-export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
+export async function startMoxy(options: MoxyOptions = {}) {
   const paths = moxyPaths(options.home)
   const log = options.log ?? fileLog(paths.moxyLog)
   const config = await loadConfig(paths.config, options.tailscaleOwner ?? (() => tailscaleOwner()))
@@ -102,7 +83,8 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     const followUps = new FollowUps(database, { wake: () => loop?.wake(), onError: error => log(`follow-up failed: ${errorText(error)}`) })
     undo.push(() => followUps.close())
     const worktrees = new Worktrees()
-    const notes = new ProjectNotes(database, worktrees)
+    const notes = new Notes(database)
+    const projects = new Projects(database)
     let activeAdapters: EngineAdapters | null = options.adapters ?? null
     const adaptersProxy: EngineAdapters = {
       forEngine: engine => {
@@ -132,6 +114,8 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     undo.push(() => workers.idle())
     const tasks = new Tasks({
       store: new TaskStore(database),
+      notes,
+      projects,
       workers,
       worktrees,
       merger: new Merger(undefined, log),
@@ -200,7 +184,21 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { orchestrator, workers, tasks, limits, models, followUps, skills, preferences, notes, history, usage: usageStore, restart },
+      tools: {
+        orchestrator,
+        workers,
+        tasks,
+        limits,
+        models,
+        followUps,
+        skills,
+        preferences,
+        notes,
+        projects,
+        history,
+        usage: usageStore,
+        restart,
+      },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -220,10 +218,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       timeoutMs,
       log,
       seed: turnId =>
-        handoffContext(
-          { tasks: tasks.list(), conversation: conversation.conversation(), preferences: preferences.all(), notes: notes.list() },
-          turnId,
-        ),
+        handoffContext({ tasks: tasks.list(), conversation: conversation.conversation(), preferences: preferences.all() }, turnId),
       limits: () => limits.snapshot(),
       available,
       usage,
@@ -239,6 +234,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       workers,
       learn,
       changes: database,
+      repoRoots: () => repoRoots(database),
       allowedLogins: config.allowedLogins,
       testOrPreviewTailscalePeerLookup: options.testOrPreviewTailscalePeerLookup,
       token: await loadOrCreateToken(paths.webToken),

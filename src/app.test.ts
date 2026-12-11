@@ -132,12 +132,25 @@ describe('startMoxy', () => {
       'limit_list',
       'model_list',
       'moxy_restart',
-      'notes_read',
-      'notes_update',
+      'note_create',
+      'note_delete',
+      'note_history',
+      'note_list',
+      'note_read',
+      'note_restore',
+      'note_search',
+      'note_update',
       'preference_get',
+      'preference_history',
       'preference_list',
+      'preference_restore',
       'preference_search',
       'preference_update',
+      'project_create',
+      'project_list',
+      'project_read',
+      'project_retire',
+      'project_update',
       'skill_delete',
       'skill_list',
       'skill_save',
@@ -177,14 +190,6 @@ describe('startMoxy', () => {
     })
     expect(await mcp.callTool({ name: 'preference_search', arguments: { query: 'REPO preview' } })).toMatchObject({
       content: [{ text: expect.stringContaining('Use the repo preview') as unknown }],
-    })
-    const repo = await temporaryRepo()
-    expect(await mcp.callTool({ name: 'notes_update', arguments: { repo, body: 'Repo overview' } })).not.toHaveProperty('isError')
-    expect(await mcp.callTool({ name: 'notes_read', arguments: { repo } })).toMatchObject({
-      content: [{ text: expect.stringContaining('Repo overview') as unknown }],
-    })
-    expect(await mcp.callTool({ name: 'notes_read', arguments: {} })).toMatchObject({
-      content: [{ text: expect.stringContaining('updatedAt') as unknown }],
     })
     const found = await mcp.callTool({ name: 'history_search', arguments: { words: 'Hello' } })
     const hits = JSON.parse((found.content as { text: string }[])[0]?.text ?? '[]') as { ref: string }[]

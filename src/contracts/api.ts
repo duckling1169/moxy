@@ -1,6 +1,7 @@
 import type { MessageAttachment } from './attachments.js'
 import type { Engine, ModelChoice } from './engines.js'
 import type { LearnTopic } from './learn.js'
+import type { NoteReference, Project } from './recall.js'
 
 export type { ModelChoice }
 
@@ -15,7 +16,6 @@ export type Task = {
   title: string
   repoRoot: string | null
   plan: string
-  notes: string
   testing: string
   status: TaskStatus
   revision: string | null
@@ -200,7 +200,15 @@ export type StateDelta = {
   learnHomeRunning?: boolean
 }
 
-export type TaskDetail = { task: Task; workers: Worker[]; merges: Merge[] }
+export type TaskDetail = {
+  task: Task
+  workers: Worker[]
+  merges: Merge[]
+  noteRefs: NoteReference[]
+  noteRefsNextOffset: number | null
+  projects: Project[]
+  repoRoots: string[]
+}
 
 export type WorkerDetail = { worker: Worker; turns: Turn[] }
 

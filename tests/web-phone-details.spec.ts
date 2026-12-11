@@ -28,7 +28,6 @@ async function mockPhoneRoutes(page: Page) {
       title: 'Add system, light and dark appearance toggle in settings with persistent theme storage',
       repoRoot: REPO_ROOT,
       plan: 'Add an Appearance setting (System, Light, Dark), saved in localStorage, that sets a class on the html element.',
-      notes: 'Reuse the existing CSS variables; no theme library.',
       testing: 'npm run dev, then localhost:5173.',
       status: 'completed',
       revision: '4f2a9c1e',
@@ -41,6 +40,10 @@ async function mockPhoneRoutes(page: Page) {
     },
     workers: [],
     merges: [],
+    noteRefs: [],
+    noteRefsNextOffset: null,
+    projects: [],
+    repoRoots: [REPO_ROOT],
   }
 
   const runningWorker: WorkerDetail = {

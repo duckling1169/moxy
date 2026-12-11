@@ -3,6 +3,7 @@ import { DETAILS_BODY, DETAILS_SUBTITLE, DetailsHead, DetailsPlaceholder } from 
 import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { TimelineRow, WorkerCard } from '@/components/task-timeline'
+import { TaskNotes } from '@/components/task-notes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Clamped } from '@/components/ui/clamped'
@@ -59,7 +60,7 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
           )}
         </div>
         <Folded label="Plan" text={task.plan} />
-        <Folded label="Notes" text={task.notes} />
+        <TaskNotes key={id} taskId={id} notes={data.noteRefs} nextOffset={data.noteRefsNextOffset} />
       </div>
     </>
   )
