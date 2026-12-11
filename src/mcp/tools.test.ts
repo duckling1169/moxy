@@ -5,6 +5,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Snapshot, Task, Turn, WorktreeDiff } from '../contracts/api.js'
+import { Memory } from '../memory/memory.js'
+import { Preferences } from '../memory/preferences.js'
 import { startTestMoxy, webCall, webJson } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
 import { createOrchestratorMcpServer } from './tools.js'
@@ -28,7 +30,12 @@ type ToolReplies = {
 async function setup() {
   const moxy = await startTestMoxy()
   const server = createOrchestratorMcpServer(
-    { ...moxy, models: { get: async () => ({ engine: 'codex', models: [], error: null }) } },
+    {
+      ...moxy,
+      memory: new Memory(moxy.database),
+      preferences: new Preferences(moxy.database),
+      models: { get: async () => ({ engine: 'codex', models: [], error: null }) },
+    },
     'test',
   )
   const client = new Client({ name: 'test', version: '1' })

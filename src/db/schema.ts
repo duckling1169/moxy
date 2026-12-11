@@ -1,5 +1,18 @@
-import { LEARN_AREAS } from '../contracts/learn.js'
-import type { Schema } from './database.js'
+﻿import type { Schema } from './database.js'
+import { upgradePreferences } from './preference-upgrade.js'
+import {
+  CREATE_LEARN_EDGES,
+  CREATE_LEARN_EDGES_TARGET,
+  CREATE_LEARN_OBJECTIVES,
+  CREATE_LEARN_OBJECTIVE_EVENTS,
+  CREATE_LEARN_OBJECTIVE_EVENTS_TOPIC,
+  CREATE_LEARN_SESSIONS,
+  CREATE_LEARN_TOPICS,
+  CREATE_LEARN_TURNS,
+  CREATE_LEARN_TURNS_IN_PROGRESS,
+  CREATE_LEARN_TURNS_TOPIC,
+  SEED_LEARN_AREAS,
+} from './schema-learn.js'
 
 const CREATE_TASKS = `CREATE TABLE tasks (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, repo_root TEXT,
@@ -57,71 +70,6 @@ const CREATE_FOLLOW_UPS = `CREATE TABLE follow_ups (
 const CREATE_FOLLOW_UPS_DUE = `CREATE INDEX follow_ups_due ON follow_ups (due_at) WHERE status = 'pending'`
 
 const CREATE_PROJECT_NOTES = `CREATE TABLE project_notes (repo_root TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT`
-
-const CREATE_LEARN_TOPICS = `CREATE TABLE learn_topics (
-      id TEXT PRIMARY KEY, title TEXT NOT NULL,
-      tags_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags_json)),
-      self_assessed INTEGER NOT NULL DEFAULT 0 CHECK (self_assessed IN (0, 1)),
-      notes TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-    ) STRICT`
-
-const CREATE_LEARN_EDGES = `CREATE TABLE learn_edges (
-      source_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
-      target_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK (kind IN ('subtopic', 'related', 'prerequisite')),
-      PRIMARY KEY (source_id, target_id, kind), CHECK (source_id <> target_id)
-    ) STRICT`
-
-const CREATE_LEARN_EDGES_TARGET = `CREATE INDEX learn_edges_target ON learn_edges (target_id, kind)`
-
-const CREATE_LEARN_OBJECTIVES = `CREATE TABLE learn_objectives (
-      id INTEGER PRIMARY KEY,
-      topic_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      label TEXT NOT NULL, pass_bar TEXT NOT NULL,
-      state TEXT NOT NULL DEFAULT 'untested' CHECK (state IN ('untested', 'limited', 'proficient')),
-      last_tested_at TEXT, next_review_at TEXT,
-      review_streak INTEGER NOT NULL DEFAULT 0 CHECK (review_streak >= 0),
-      evidence_quote TEXT, rationale TEXT, updated_at TEXT NOT NULL,
-      UNIQUE (topic_id, position)
-    ) STRICT`
-
-const CREATE_LEARN_SESSIONS = `CREATE TABLE learn_sessions (
-      scope TEXT PRIMARY KEY, engine TEXT NOT NULL, model TEXT, effort TEXT,
-      native_session_id TEXT, session_turns INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
-    ) STRICT`
-
-const CREATE_LEARN_TURNS = `CREATE TABLE learn_turns (
-      id INTEGER PRIMARY KEY, topic_id TEXT REFERENCES learn_topics (id) ON DELETE CASCADE,
-      source TEXT NOT NULL UNIQUE, input TEXT NOT NULL, attachments_json TEXT,
-      engine TEXT NOT NULL, model TEXT, effort TEXT,
-      status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
-      output TEXT, error TEXT, recovery TEXT, retried_at TEXT, started_at TEXT NOT NULL, ended_at TEXT
-    ) STRICT`
-
-const CREATE_LEARN_TURNS_TOPIC = `CREATE INDEX learn_turns_topic ON learn_turns (topic_id, id)`
-
-const CREATE_LEARN_TURNS_IN_PROGRESS = `CREATE INDEX learn_turns_in_progress ON learn_turns (status) WHERE status = 'in_progress'`
-
-const CREATE_LEARN_OBJECTIVE_EVENTS = `CREATE TABLE learn_objective_events (
-      id INTEGER PRIMARY KEY,
-      objective_id INTEGER NOT NULL REFERENCES learn_objectives (id) ON DELETE CASCADE,
-      topic_id TEXT NOT NULL REFERENCES learn_topics (id) ON DELETE CASCADE,
-      turn_id INTEGER REFERENCES learn_turns (id) ON DELETE SET NULL,
-      previous_state TEXT NOT NULL CHECK (previous_state IN ('untested', 'limited', 'proficient')),
-      state TEXT NOT NULL CHECK (state IN ('untested', 'limited', 'proficient')),
-      quote TEXT NOT NULL, rationale TEXT NOT NULL,
-      quick_check INTEGER NOT NULL DEFAULT 0 CHECK (quick_check IN (0, 1)),
-      created_at TEXT NOT NULL
-    ) STRICT`
-
-const CREATE_LEARN_OBJECTIVE_EVENTS_TOPIC = `CREATE INDEX learn_objective_events_topic ON learn_objective_events (topic_id, id)`
-
-const SEED_LEARN_AREAS = `INSERT INTO learn_topics (id, title, created_at, updated_at) VALUES ${LEARN_AREAS.map(
-  area =>
-    `('${area.id}', '${area.title.replaceAll("'", "''")}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
-).join(', ')}`
 
 const TURN_STATUS_SQL = `CASE status
         WHEN 'running' THEN 'in_progress'
@@ -257,8 +205,10 @@ const UPGRADE_V12_TO_V13 = [
   'ALTER TABLE orchestrator ADD COLUMN context_tokens INTEGER',
 ]
 
+const UPGRADE_V13_TO_V14 = [upgradePreferences]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 13,
+  version: 14,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -283,6 +233,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V10_TO_V11,
     ...UPGRADE_V11_TO_V12,
     ...UPGRADE_V12_TO_V13,
+    ...UPGRADE_V13_TO_V14,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -296,5 +247,6 @@ export const MOXY_SCHEMA: Schema = {
     11: UPGRADE_V10_TO_V11,
     12: UPGRADE_V11_TO_V12,
     13: UPGRADE_V12_TO_V13,
+    14: UPGRADE_V13_TO_V14,
   },
 }

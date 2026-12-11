@@ -256,7 +256,9 @@ describe('Database', () => {
       { id: 'f2', status: 'completed' },
       { id: 'f3', status: 'cancelled' },
     ])
-    expect(upgraded.prepare('SELECT preferences FROM memory WHERE id = 1').get()?.preferences).toBe('Keep tests focused')
+    expect(upgraded.prepare('SELECT title, body, load_on_startup FROM preferences').all()).toEqual([
+      { title: 'Keep tests focused', body: 'Keep tests focused', load_on_startup: 0 },
+    ])
     expect(upgraded.prepare('SELECT body FROM project_notes WHERE repo_root = ?').get('/r')?.body).toBe('Repo note')
 
     const freshPath = join(await temporaryHome(), 'fresh.db')

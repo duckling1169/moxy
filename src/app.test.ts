@@ -134,6 +134,9 @@ describe('startMoxy', () => {
       'moxy_restart',
       'notes_read',
       'notes_update',
+      'preference_list',
+      'preference_search',
+      'preference_update',
       'task_create',
       'task_get',
       'task_list',
@@ -156,11 +159,23 @@ describe('startMoxy', () => {
     expect(
       await mcp.callTool({
         name: 'memory_update',
-        arguments: { instructions: 'Keep changes focused', preferences: 'Use the repo preview' },
+        arguments: { instructions: 'Keep changes focused' },
       }),
     ).not.toHaveProperty('isError')
     expect(await mcp.callTool({ name: 'memory_read', arguments: {} })).toMatchObject({
       content: [{ text: expect.stringContaining('Keep changes focused') as unknown }],
+    })
+    expect(
+      await mcp.callTool({
+        name: 'preference_update',
+        arguments: { title: 'Preview', body: 'Use the repo preview', loadOnStartup: false },
+      }),
+    ).not.toHaveProperty('isError')
+    expect(await mcp.callTool({ name: 'preference_list', arguments: {} })).toMatchObject({
+      content: [{ text: expect.stringContaining('Preview') as unknown }],
+    })
+    expect(await mcp.callTool({ name: 'preference_search', arguments: { query: 'REPO preview' } })).toMatchObject({
+      content: [{ text: expect.stringContaining('Use the repo preview') as unknown }],
     })
     const repo = await temporaryRepo()
     expect(await mcp.callTool({ name: 'notes_update', arguments: { repo, body: 'Repo overview' } })).not.toHaveProperty('isError')

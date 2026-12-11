@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+﻿import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { expect, it, onTestFinished } from 'vitest'
@@ -176,7 +176,7 @@ it('preserves the baseline across a restart and does not invent one for an upgra
 it('upgrades a version 12 database in place without a baseline', async () => {
   const home = await temporaryHome()
   const path = join(home, 'moxy.db')
-  const old = Database.open(path, { version: 12, statements: MOXY_SCHEMA.statements.slice(0, -2), upgrades: {} })
+  const old = Database.open(path, { version: 12, statements: MOXY_SCHEMA.statements.slice(0, -3), upgrades: {} })
   old.prepare(`UPDATE orchestrator SET native_session_id = 'live', session_turns = 9 WHERE id = 1`).run()
   old.close()
   const upgraded = Database.open(path, MOXY_SCHEMA)
