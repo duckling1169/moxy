@@ -17,6 +17,7 @@ export type Task = {
   testing: string
   status: TaskStatus
   needsYou?: boolean
+  waitingOn?: string
   revision: string | null
   howToTry: string | null
   supersededBy: string | null

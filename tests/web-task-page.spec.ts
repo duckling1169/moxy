@@ -70,6 +70,35 @@ test('task page orders state, current worker, testing, timeline, then folded pla
   expect(testInfo.project.name).toBeTruthy()
 })
 
+test('long Testing text is capped with Show more, and short Testing has no toggle', async ({ page }) => {
+  const details = await open(page, 'sample-task')
+  const testing = details.getByRole('heading', { name: 'Testing', exact: true }).locator('xpath=..')
+  const more = testing.getByRole('button', { name: 'Show more', exact: true })
+  await expect(more).toBeVisible()
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  const collapsed = (await testing.boundingBox())?.height ?? 0
+  expect(collapsed).toBeLessThan(220)
+  expect(await details.getByRole('heading', { name: 'Timeline', exact: true }).boundingBox()).not.toBeNull()
+  await more.click()
+  const less = testing.getByRole('button', { name: 'Show less', exact: true })
+  await expect(less).toHaveAttribute('aria-expanded', 'true')
+  expect((await testing.boundingBox())?.height ?? 0).toBeGreaterThan(collapsed + 100)
+  await less.click()
+  await expect(more).toBeVisible()
+
+  const short = await open(page, 'sample-review')
+  await expect(short.getByText('Run the unit tests.')).toBeVisible()
+  await expect(short.getByRole('button', { name: /Show (more|less)/ })).toHaveCount(0)
+})
+
+test('Needs you shows what it waits on, only when there is text', async ({ page }) => {
+  const review = await open(page, 'sample-review')
+  await expect(review.getByLabel('Task state')).toContainText('Waiting on: Your OK on the new onboarding copy')
+  const failed = await open(page, 'sample-failed')
+  await expect(failed.getByLabel('Task state')).toContainText('Needs you')
+  await expect(failed.getByText('Waiting on:')).toHaveCount(0)
+})
+
 test('task page shows derived badges for each state', async ({ page }) => {
   const expected: Record<string, [string, string[]]> = {
     'sample-review': ['Active', ['Needs you']],
@@ -105,6 +134,9 @@ test('task list outlines Needs you in yellow and lets red win', async ({ page })
   await expect(list.getByText('Done', { exact: true })).toBeVisible()
   await expect(list.getByText('Dropped', { exact: true })).toBeVisible()
   await expect(list.getByText('Working')).toHaveCount(0)
-  await expect(list.getByRole('button', { name: /Sample polish/ })).toBeVisible()
+  const done = list.getByRole('button', { name: /Sample polish/ })
+  await expect(done).toBeVisible()
+  await done.scrollIntoViewIfNeeded()
+  await expect(done).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: `${SHOTS}/task-list-${isMobile(page) ? '390' : 'desktop'}.png` })
 })

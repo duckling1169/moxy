@@ -45,6 +45,7 @@ type TaskSeed = {
   title: string
   status: TaskStatus
   needsYou?: boolean
+  waitingOn?: string
   updated: number
   plan?: string
   notes?: string
@@ -63,6 +64,7 @@ function task(seed: TaskSeed): Task {
     testing: seed.testing ?? 'Run the unit tests.',
     status: seed.status,
     ...(seed.needsYou ? { needsYou: true } : {}),
+    ...(seed.waitingOn ? { waitingOn: seed.waitingOn } : {}),
     revision: seed.revision ?? null,
     howToTry: seed.howToTry ?? null,
     supersededBy: null,
@@ -86,6 +88,7 @@ export const sampleTasks: Task[] = [
     title: 'Sample review: confirm the new onboarding copy',
     status: 'in_progress',
     needsYou: true,
+    waitingOn: 'Your OK on the new onboarding copy',
     updated: 40,
   }),
   task({

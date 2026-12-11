@@ -4,6 +4,7 @@ import type { DetailsProps } from '@/components/details'
 import { Markdown } from '@/components/markdown'
 import { TimelineRow, WorkerCard } from '@/components/task-timeline'
 import { Badge } from '@/components/ui/badge'
+import { Clamped } from '@/components/ui/clamped'
 import { Disclosure } from '@/components/ui/disclosure'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SectionTitle } from '@/components/ui/section-title'
@@ -64,16 +65,24 @@ export function TaskDetails({ id, ...props }: DetailsProps & { id: string }) {
 }
 
 function StatusLine({ task, badges }: { task: Task; badges: TaskBadge[] }) {
+  const waitingOn = badges.includes('needsYou') ? task.waitingOn?.trim() : ''
   return (
-    <div className={cn(meta, 'gap-1.5')} aria-label="Task state">
-      <Text size="sm" weight="semibold">
-        {TASK_STATUS_LABELS[task.status]}
-      </Text>
-      {badges.map(badge => (
-        <Badge key={badge} tone={BADGE_TONES[badge]}>
-          {TASK_BADGE_LABELS[badge]}
-        </Badge>
-      ))}
+    <div className={stack} aria-label="Task state" role="group">
+      <div className={cn(meta, 'gap-1.5')}>
+        <Text size="sm" weight="semibold">
+          {TASK_STATUS_LABELS[task.status]}
+        </Text>
+        {badges.map(badge => (
+          <Badge key={badge} tone={BADGE_TONES[badge]}>
+            {TASK_BADGE_LABELS[badge]}
+          </Badge>
+        ))}
+      </div>
+      {waitingOn && (
+        <Text as="div" size="xs" tone="muted" className="truncate" title={waitingOn}>
+          Waiting on: {waitingOn}
+        </Text>
+      )}
     </div>
   )
 }
@@ -106,7 +115,9 @@ function Testing({ text }: { text: string }) {
         Testing
       </SectionTitle>
       {text.trim() ? (
-        <Markdown text={text} />
+        <Clamped>
+          <Markdown text={text} />
+        </Clamped>
       ) : (
         <Text as="div" size="xs" tone="faint">
           Nothing recorded yet.
