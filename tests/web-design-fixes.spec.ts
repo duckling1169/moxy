@@ -53,7 +53,7 @@ test('main and worker composers share textarea parity and switch Stop to Send wh
   await expect(workerInput).toHaveValue('Line one\nLine two')
 })
 
-test('worker inspector collapses long prompts, labels Prompt/You/Response, and uses Segmented tabs with counts', async ({ page }) => {
+test('worker inspector collapses long prompts, labels Prompt/You/Response, and uses underline tabs with counts', async ({ page }) => {
   const longPrompt =
     'Please audit the entire rendering pipeline, review every component across desktop and mobile viewports, document all spacing inconsistencies, and provide a prioritized list of actionable fixes with concrete file and line references for each issue.'
   const at = '2026-11-21T18:00:00.000Z'
@@ -62,6 +62,7 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
       id: 'codex-dark-mode',
       taskId: 'dark-mode',
       title: 'Dark mode toggle',
+      why: 'Sample reason.',
       engine: 'codex',
       model: 'gpt-5.5',
       effort: 'high',
@@ -139,16 +140,21 @@ test('worker inspector collapses long prompts, labels Prompt/You/Response, and u
   await expect(turn2.getByRole('button', { name: 'Copy response' })).toBeVisible()
 
   const turn1 = details.getByTestId('worker-turn-1')
+  await expect(turn1.getByText('Prompt', { exact: true })).toHaveCount(0)
+  await turn1.getByRole('button', { name: /^Turn 1/ }).click()
   await expect(turn1.getByText('Prompt', { exact: true })).toBeVisible()
-  const expand = turn1.getByRole('button', { name: 'Show full prompt' })
+  await expect(turn1.getByText('Sample reason.')).toBeVisible()
+  const expand = turn1.getByRole('button', { name: 'Full brief' })
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
   await expand.click()
-  await expect(turn1.getByRole('button', { name: 'Hide prompt' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(turn1.getByText(longPrompt)).toBeVisible()
+  await expect(turn1.getByRole('button', { name: 'Show less' }).first()).toHaveAttribute('aria-expanded', 'true')
   await expect(turn1.getByRole('button', { name: 'Copy code' })).toBeVisible()
 
-  const switcher = details.getByRole('radiogroup', { name: 'Worker detail' })
-  await expect(switcher.getByRole('radio', { name: 'Turns (2)' })).toBeChecked()
-  await switcher.getByRole('radio', { name: 'Changes (1)' }).click()
+  const switcher = details.getByRole('tablist', { name: 'Worker detail' })
+  await expect(switcher.getByRole('tab', { name: 'Turns (2)' })).toHaveAttribute('aria-selected', 'true')
+  await switcher.getByRole('tab', { name: 'Files changed (1)' }).click()
+  await expect(details.getByText('moxy/codex-dark-mode-1234')).toBeVisible()
   await expect(details.getByText('theme.ts').first()).toBeVisible()
   await expect(details.getByRole('button', { name: 'Refresh' })).toBeVisible()
 })

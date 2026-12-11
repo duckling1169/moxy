@@ -8,6 +8,7 @@ export type { ChatTransport } from '../lib/api'
 import { initialSnapshot } from './data'
 import { sampleHistory, sampleObjectives, sampleReply, topicRequest } from './learn'
 import { sampleMerges, sampleSteps } from './tasks'
+import { sampleTurns } from './worker-turns'
 
 let snapshot: Snapshot = structuredClone(initialSnapshot)
 const listeners = new Set<() => void>()
@@ -152,7 +153,7 @@ export const api = {
   },
   worker: async id => ({
     worker: worker(id),
-    turns: [
+    turns: sampleTurns[id] ?? [
       {
         number: 1,
         input: 'Illustrative worker; no worker is running.',

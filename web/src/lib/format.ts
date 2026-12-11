@@ -13,11 +13,16 @@ export function resetDateTime(iso: string | null): string | null {
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const start = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export function clockTime(iso: string): string {
   const date = new Date(iso)
   return date.toDateString() === new Date().toDateString() ? time.format(date) : day.format(date)
+}
+
+export function startTime(iso: string): string {
+  return start.format(new Date(iso))
 }
 
 export function shortClockTime(iso: string): string {

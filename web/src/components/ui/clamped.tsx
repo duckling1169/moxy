@@ -4,7 +4,15 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function Clamped({ children }: { children: ReactNode }) {
+export function Clamped({
+  children,
+  heightClass = 'max-h-32',
+  buttonClass,
+}: {
+  children: ReactNode
+  heightClass?: string
+  buttonClass?: string
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
@@ -20,11 +28,17 @@ export function Clamped({ children }: { children: ReactNode }) {
   }, [expanded])
   return (
     <div>
-      <div ref={ref} className={cn(!expanded && 'max-h-32 overflow-hidden')}>
+      <div ref={ref} className={cn(!expanded && heightClass, !expanded && 'overflow-hidden')}>
         {children}
       </div>
       {(overflowing || expanded) && (
-        <Button variant="link" size="sm" className="-mx-2 mt-0.5" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <Button
+          variant="link"
+          size="sm"
+          className={cn('-mx-2 mt-0.5', buttonClass)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
           {expanded ? 'Show less' : 'Show more'}
         </Button>
       )}

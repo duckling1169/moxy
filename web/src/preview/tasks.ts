@@ -17,6 +17,8 @@ type WorkerSeed = {
   ended?: number
   turns?: number
   limited?: boolean
+  why?: string
+  branch?: string
 }
 
 function worker(taskId: string, seed: WorkerSeed): Worker {
@@ -24,12 +26,13 @@ function worker(taskId: string, seed: WorkerSeed): Worker {
     id: seed.id,
     taskId,
     title: seed.title,
+    why: seed.why ?? `Sample work: ${seed.title}.`,
     engine: seed.engine,
     model: seed.model,
     effort: seed.effort,
     folder: WORKSPACE,
     cwd: WORKSPACE,
-    repo: null,
+    repo: seed.branch ? { root: WORKSPACE, branch: seed.branch, base: 'main', baseCommit: '3f9a1c7b2d4' } : null,
     nativeSessionId: null,
     createdAt: ago(seed.started),
     status: seed.status,
@@ -134,7 +137,9 @@ const SEEDS: Record<string, WorkerSeed[]> = {
       effort: 'medium',
       status: 'in_progress',
       started: 6,
-      turns: 2,
+      turns: 4,
+      branch: 'moxy/codex-add-keyboard-reordering-and-live-announcements-4a1f09c2',
+      why: 'The user wants saved routes to be reordered from the keyboard, with screen reader announcements. Drag and drop alone locks out keyboard users.',
     },
     {
       id: 'sample-sync',
@@ -145,6 +150,9 @@ const SEEDS: Record<string, WorkerSeed[]> = {
       status: 'completed',
       started: 70,
       ended: 38,
+      turns: 2,
+      branch: 'moxy/claude-sync-the-saved-route-order-to-the-server-9c3e7b10',
+      why: 'Saved route order only lives in the browser, so it resets on another device. The user wants it stored on the server.',
     },
     {
       id: 'sample-layout',
@@ -165,6 +173,9 @@ const SEEDS: Record<string, WorkerSeed[]> = {
       status: 'failed',
       started: 260,
       ended: 240,
+      turns: 2,
+      branch: 'moxy/agy-stabilise-the-reorder-end-to-end-test-71d0a5e8',
+      why: 'The reorder end-to-end test fails about one run in five. The user wants it stable before more reorder work lands.',
     },
     {
       id: 'sample-restart',

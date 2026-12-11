@@ -10,6 +10,7 @@ function worker(id: string, patch: Partial<Worker> = {}): Worker {
     id,
     taskId: 't',
     title: id,
+    why: '',
     engine: 'codex',
     model: null,
     effort: null,
