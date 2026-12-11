@@ -28,6 +28,8 @@ import { registerSkillTools } from './skill-tools.js'
 import { asToolResult } from './tool-result.js'
 import { registerRestartTool } from './restart-tool.js'
 import { registerUsageTools } from './usage-tools.js'
+import { registerAuditTools } from './audit-tools.js'
+import type { UsageAudit } from '../usage/audit.js'
 import { registerWorkerReadTools, summarizeWorker } from './worker-tools.js'
 
 export type OrchestratorToolsDeps = {
@@ -43,6 +45,7 @@ export type OrchestratorToolsDeps = {
   projects: Projects
   history: ConversationHistory
   usage: UsageStore
+  audit: UsageAudit
   restart: Pick<Restarter, 'request'>
 }
 
@@ -63,6 +66,7 @@ export function createOrchestratorMcpServer(
     projects,
     history,
     usage,
+    audit,
     restart,
   }: OrchestratorToolsDeps,
   version: string,
@@ -81,6 +85,7 @@ export function createOrchestratorMcpServer(
   registerSkillTools(server, skills, asToolResult)
   registerWorkerReadTools(server, { workers, usage }, asToolResult)
   registerUsageTools(server, usage, asToolResult)
+  registerAuditTools(server, audit)
   registerRestartTool(server, restart, asToolResult)
 
   server.registerTool(

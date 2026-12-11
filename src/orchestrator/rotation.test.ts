@@ -32,6 +32,29 @@ it('rotates at exactly four times the baseline and above it', async () => {
   }
 })
 
+it('records threshold and reset reasons with linked local sessions', async () => {
+  const { conversation, database } = await open()
+  turn(conversation, 'one', measured(10, 40))
+  const rotated = begin(conversation, 'two')
+  conversation.endTurn(rotated.turn.id, { status: 'completed', output: 'ok', error: null, nativeSessionId: 'native' })
+  const failed = begin(conversation, 'three')
+  conversation.endTurn(failed.turn.id, { status: 'failed', output: null, error: 'failed', nativeSessionId: null })
+  turn(conversation, 'four')
+  conversation.configure({ engine: 'codex', model: null, effort: null })
+  turn(conversation, 'five')
+  begin(conversation, 'six')
+  conversation.stopRunningTurn('cancelled')
+  turn(conversation, 'seven')
+  begin(conversation, 'eight')
+  conversation.interruptRunningTurn('restart', 'restart')
+  const rows = database
+    .prepare('SELECT reason, session_id, next_session_id, context_used, threshold FROM rotation_events ORDER BY id')
+    .all()
+  expect(rows.map(row => row.reason)).toEqual(['baseline', 'failure', 'configuration', 'cancellation', 'restart'])
+  expect(rows[0]).toMatchObject({ session_id: 'orchestrator:0', next_session_id: 'orchestrator:1', context_used: 40, threshold: 40 })
+  expect(rows.slice(1).every(row => row.threshold === null)).toBe(true)
+})
+
 it('keeps a Claude session past twenty turns while context stays under the threshold', async () => {
   const { conversation } = await open()
   turn(conversation, 'turn-1', measured(20_000, 25_000))

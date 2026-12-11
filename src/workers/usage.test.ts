@@ -29,6 +29,15 @@ it('records the usage an engine reports for a worker turn and leaves the rest nu
   })
   const row = database().prepare(`SELECT role, engine, model, effort, started_at <= ended_at AS ordered FROM turn_usage`).get()
   expect(row).toEqual({ role: 'worker', engine: 'agy', model: 'gem', effort: 'high', ordered: 1 })
+  await workers.message(worker.id, 'Continue')
+  await adapter.turnStarted(sessionName(worker.id))
+  adapter.answer(sessionName(worker.id), { output: 'Done again', nativeSessionId: 'native-1', context: { used: 12_000, limit: 1_000_000 } })
+  await workers.settled(worker.id)
+  const rows = database().prepare('SELECT session_id, session_state, context_first, context_last FROM turn_usage ORDER BY turn').all()
+  expect(rows).toEqual([
+    { session_id: `worker:${worker.id}:1`, session_state: 'fresh', context_first: null, context_last: 10_200 },
+    { session_id: `worker:${worker.id}:1`, session_state: 'resumed', context_first: null, context_last: 12_000 },
+  ])
 })
 
 it('keeps a worker turn working and adds a warning when no session log can be read', async () => {

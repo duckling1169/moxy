@@ -1,4 +1,3 @@
-import { MOXY_MCP_TOOLS } from '../contracts/mcp.js'
 import type { Worker } from '../contracts/api.js'
 import type { Skill } from '../shared/skills.js'
 
@@ -21,7 +20,7 @@ const WORKER_PROMPT = [
     'Name files and commands where they help, but say what they are for.',
 ].join('\n\n')
 
-export const WORKER_SESSION_OPTIONS = { disallowedTools: [MOXY_MCP_TOOLS], systemPrompt: WORKER_PROMPT }
+export const WORKER_SESSION_OPTIONS = { systemPrompt: WORKER_PROMPT }
 
 function skillBlock(skills: Skill[]): string[] {
   if (skills.length === 0) return []

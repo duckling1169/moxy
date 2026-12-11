@@ -261,3 +261,36 @@ describe('worker why upgrade', () => {
     expect(columns(upgraded)).toEqual(columns(created))
   })
 })
+
+describe('context audit upgrade', () => {
+  it('preserves historical usage with unknown measurements and creates a backup', async () => {
+    const path = join(await temporaryHome(), 'moxy.db')
+    openV17(path).close()
+    const v18 = Database.open(path, { ...MOXY_SCHEMA, version: 18 })
+    v18
+      .prepare(
+        `INSERT INTO turn_usage (role, turn, engine, started_at, ended_at, input_tokens)
+      VALUES ('orchestrator', 1, 'codex', 'then', 'then', 42)`,
+      )
+      .run()
+    v18.close()
+
+    const upgraded = Database.open(path, MOXY_SCHEMA)
+    onTestFinished(() => upgraded.close())
+    expect(upgraded.prepare('SELECT input_tokens, session_id, session_state, context_first, context_last FROM turn_usage').get()).toEqual({
+      input_tokens: 42,
+      session_id: null,
+      session_state: null,
+      context_first: null,
+      context_last: null,
+    })
+    expect(existsSync(`${path}.v18.bak`)).toBe(true)
+    const fresh = Database.open(join(await temporaryHome(), 'moxy.db'), MOXY_SCHEMA)
+    onTestFinished(() => fresh.close())
+    for (const table of ['turn_usage', 'rotation_events']) {
+      const columns = (database: Database) =>
+        database.prepare(`SELECT name, type, "notnull", dflt_value FROM pragma_table_info('${table}')`).all()
+      expect(columns(upgraded)).toEqual(columns(fresh))
+    }
+  })
+})

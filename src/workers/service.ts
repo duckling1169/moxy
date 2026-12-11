@@ -47,6 +47,7 @@ export type WorkersOptions = {
   log: Log
   turnTimeoutMs?: number
   usage?: UsageRecorder
+  mcp?: () => { url: string; token: string }
   onTurnEnded?: (worker: Worker, turn: Turn) => void
 }
 
@@ -259,6 +260,7 @@ export class Workers {
       sessionKey: sessionName(worker.id),
       timeoutMs: this.options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS,
       ...WORKER_SESSION_OPTIONS,
+      ...(this.options.mcp ? { mcp: this.options.mcp() } : {}),
     }
     let session: AdapterSession | null = null
     let ending: TurnEnding
@@ -281,6 +283,8 @@ export class Workers {
       const recorded = await this.options.usage?.record(
         {
           role: 'worker',
+          sessionState: session.loaded ? 'resumed' : 'fresh',
+          resumeAttempted: Boolean(worker.nativeSessionId),
           workerId: worker.id,
           turn: turn.number,
           engine: worker.engine,

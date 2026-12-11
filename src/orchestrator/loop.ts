@@ -14,6 +14,7 @@ import type { MeasuredContext, UsageRecorder } from '../usage/recorder.js'
 import { failoverNote, interruptedHandoff, limitText } from './failover.js'
 import { renderInbox, withContext } from './inbox.js'
 import type { ConversationStore, OrchestratorTurnEnding, ReceivedItem } from './store.js'
+import { orchestratorSession } from './rotation-events.js'
 
 const CLOSE_TIMEOUT_MS = 5000
 
@@ -129,10 +130,12 @@ export class OrchestratorLoop {
     return true
   }
 
-  private async recordUsage(turn: OrchestratorTurn, reply: TurnResult): Promise<MeasuredContext | undefined> {
+  private async recordUsage(turn: OrchestratorTurn, reply: TurnResult, loaded: boolean): Promise<MeasuredContext | undefined> {
     const recorded = await this.options.usage?.record(
       {
         role: 'orchestrator',
+        sessionId: orchestratorSession(this.options.conversation.turnEpoch(turn.id) ?? 0),
+        sessionState: loaded ? 'resumed' : 'fresh',
         workerId: null,
         turn: turn.id,
         engine: turn.engine,
@@ -146,6 +149,10 @@ export class OrchestratorLoop {
     )
     for (const warning of recorded?.warnings ?? []) this.options.log(`orchestrator turn ${turn.id}: ${warning}`)
     return recorded?.measured
+  }
+
+  private noteResume(turnId: number, nativeSessionId: string | null, session: AdapterSession): void {
+    if (nativeSessionId && !session.loaded) this.options.conversation.resumeFallback(turnId)
   }
 
   private async attempt(
@@ -193,12 +200,13 @@ export class OrchestratorLoop {
       session = nativeSessionId ? await adapter.loadSession(nativeSessionId, sessionOptions) : await adapter.newSession(sessionOptions)
       this.session = session
       if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
+      this.noteResume(turn.id, nativeSessionId, session)
       const prefix = [session.loaded ? '' : freshContext, this.handoff].filter(Boolean).join('\n\n')
       prompted = true
       const reply = await session.prompt(withContext(prefix, renderInbox(items)), update => {
         if (update.kind === 'text') this.options.conversation.appendOutput(turn.id, update.text)
       })
-      const measured = await this.recordUsage(turn, reply)
+      const measured = await this.recordUsage(turn, reply, session.loaded)
       const limited = reply.error ? limitText(reply.error, reply.output) : null
       return {
         ending: {

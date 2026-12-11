@@ -28,7 +28,6 @@ describe('Workers', () => {
       cwd: worker.cwd,
       engine: 'claude',
       model: 'opus',
-      disallowedTools: ['mcp__moxy'],
     })
     expect(adapter.records[0]?.options.systemPrompt).toContain('Keep each one plain and literal')
     expect(adapter.records[0]?.options.systemPrompt).toContain('Run commands in the foreground and wait')

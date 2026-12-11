@@ -7,6 +7,9 @@ import type { LogUsage } from './sum.js'
 import type { UsageStore } from './store.js'
 
 export type UsedTurn = {
+  sessionId?: string | null
+  sessionState?: 'fresh' | 'resumed' | 'unknown'
+  resumeAttempted?: boolean
   role: UsageRole
   workerId: string | null
   turn: number
@@ -66,13 +69,40 @@ export class UsageRecorder {
         ...(reply.context && !contextIsPercent ? { context: reply.context } : {}),
       }
       const usage = mergeUsage(reported, log.usage)
-      this.store.record({ ...turn, ...usage })
+      const measured = measuredContext(turn.engine, log.usage, reply.context)
+      const sessionId = this.sessionOf(turn)
+      const sessionState = turn.sessionState === 'resumed' && !sessionId ? 'unknown' : turn.sessionState
+      this.store.record({
+        ...turn,
+        ...usage,
+        sessionId,
+        sessionState,
+        contextFirst: turn.engine === 'agy' ? null : measured.first,
+        contextLast: measured.last,
+      })
       return {
         warnings: log.warning ? [log.warning] : [],
-        measured: measuredContext(turn.engine, log.usage, reply.context),
+        measured,
       }
     } catch (error) {
       return { warnings: [`token usage was not recorded: ${errorText(error)}`], measured: UNMEASURED }
     }
+  }
+
+  private sessionOf(turn: UsedTurn): string | null {
+    if (turn.sessionId || turn.role !== 'worker' || !turn.workerId) return turn.sessionId ?? null
+    const prior = this.store.workerSession(turn.workerId, turn.turn)
+    if (turn.sessionState === 'resumed') return prior
+    const fresh = `worker:${turn.workerId}:${turn.turn}`
+    if (prior) {
+      this.store.recordRotation({
+        role: 'worker',
+        engine: turn.engine,
+        sessionId: prior,
+        nextSessionId: fresh,
+        reason: turn.resumeAttempted ? 'resume_fallback' : 'unknown',
+      })
+    }
+    return fresh
   }
 }

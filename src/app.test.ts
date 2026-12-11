@@ -123,6 +123,7 @@ describe('startMoxy', () => {
     const registered = (await mcp.listTools()).tools
     expect(registered.find(tool => tool.name === 'preference_get')?.annotations?.readOnlyHint).toBe(true)
     expect(registered.map(tool => tool.name).sort()).toEqual([
+      'context_list',
       'follow_up_cancel',
       'follow_up_create',
       'follow_up_list',
@@ -151,6 +152,7 @@ describe('startMoxy', () => {
       'project_read',
       'project_retire',
       'project_update',
+      'rotation_list',
       'skill_delete',
       'skill_list',
       'skill_save',
