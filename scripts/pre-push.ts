@@ -37,8 +37,6 @@ if (!diff.trim()) {
   })
   if (result.error || result.status !== 0) console.error('Warning: Claude review unavailable; allowing push.')
   else {
-    // A reply whose first line is exactly "OK" passes; anything after it is a non-blocking note.
-    // Any other reply blocks, so a finding without a file:line still stops the push.
     const [first = '', ...rest] = result.stdout.trim().split(/\r?\n/)
     const notes = rest.join('\n').trim()
     if (first.trim() !== 'OK') {
