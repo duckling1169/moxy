@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { listenOnLoopback, readJsonBody, sendJson } from '../../../shared/http.js'
 import { temporaryHome } from '../../../testing/harness.js'
-import { ORCHESTRATOR_DISALLOWED_TOOLS } from '../adapter.js'
+import { ORCHESTRATOR_BUILT_IN_TOOLS, ORCHESTRATOR_DISALLOWED_TOOLS } from '../adapter.js'
 import type { SessionOptions } from '../adapter.js'
 import { ClawAdapter, LEARN_SESSION_PREFIX, ORCHESTRATOR_SESSION_PREFIX } from './adapter.js'
 import { ClawClient } from './client.js'
@@ -119,7 +119,10 @@ describe('ClawAdapter', () => {
   it('runs an orchestrator turn with MCP config, unique transport names and permission denial notes', async () => {
     const { state, configPath, adapter } = await mockClawServer()
     state.nextSend = () => ({ output: 'Hi.', sessionId: 'native-1', permissionDenials: [{ toolName: 'Bash' }] })
-    const session = await adapter.loadSession('native-0', sessionOptions({ model: 'opus', sessionKey: 'turn-1' }))
+    const session = await adapter.loadSession(
+      'native-0',
+      sessionOptions({ model: 'opus', sessionKey: 'turn-1', builtInTools: ORCHESTRATOR_BUILT_IN_TOOLS }),
+    )
     expect(session.loaded).toBe(true)
     const reply = await session.prompt('Hello')
     await session.close()
@@ -138,6 +141,7 @@ describe('ClawAdapter', () => {
       resumeSessionId: 'native-0',
       mcpConfig: configPath,
       allowedTools: ['mcp__moxy'],
+      tools: ['Bash', 'Read', 'Edit', 'Write', 'Grep', 'Glob', 'ToolSearch', 'WebSearch', 'WebFetch'],
       disallowedTools: ['Agent', 'Task'],
       appendSystemPrompt: SYSTEM_PROMPT,
     })
@@ -163,6 +167,7 @@ describe('ClawAdapter', () => {
     const start = state.starts.at(-1)
     if (!start) throw new Error('Expected start call')
     expect(start.name).toBe('moxy-w-claude')
+    expect(start).not.toHaveProperty('tools')
     expect(start.engine).toBe('claude')
     expect(start.permissionMode).toBe('auto')
     await expect(adapter.newSession(sessionOptions({ engine: 'codex', mcp: undefined }))).rejects.toThrow(

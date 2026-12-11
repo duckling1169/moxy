@@ -16,6 +16,7 @@ export type SessionOptions = {
   systemPrompt: string
   mcp?: McpEndpoint
   allowedTools?: readonly string[]
+  builtInTools?: readonly string[]
   disallowedTools?: readonly string[]
   structuredReply?: boolean
   sessionKey?: string
@@ -55,6 +56,8 @@ export interface EngineAdapters {
   reconcileSessions(prefix: string): Promise<string[]>
   stop(): Promise<void>
 }
+
+export const ORCHESTRATOR_BUILT_IN_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Grep', 'Glob', 'ToolSearch', 'WebSearch', 'WebFetch'] as const
 
 export const ORCHESTRATOR_DISALLOWED_TOOLS = ['Agent', 'Task']
 export const LEARN_ALLOWED_TOOLS = ['WebSearch', 'WebFetch', 'Read']
