@@ -15,13 +15,12 @@ import { LearnService } from './learn/service.js'
 import { LearnStore } from './learn/store.js'
 import { DEFAULT_MCP_PORT, startMcpServer } from './mcp/server.js'
 import { ConversationHistory } from './memory/history.js'
-import { Memory } from './memory/memory.js'
 import { ProjectNotes } from './memory/notes.js'
 import { Preferences } from './memory/preferences.js'
 import { handoffContext } from './orchestrator/context.js'
 import { FollowUps } from './orchestrator/follow-ups.js'
 import { OrchestratorLoop } from './orchestrator/loop.js'
-import { orchestratorPrompt } from './orchestrator/prompt.js'
+import { ORCHESTRATOR_PROMPT } from './orchestrator/prompt.js'
 import { Orchestrator } from './orchestrator/service.js'
 import { ConversationStore } from './orchestrator/store.js'
 import { followWork, KeepAwake } from './platform/keep-awake.js'
@@ -31,7 +30,6 @@ import { openRestartRecord } from './platform/restart-record.js'
 import type { Restarter } from './platform/restart.js'
 import { tailscaleOwner } from './platform/tailscale.js'
 import { protectedFolders } from './repos/folders.js'
-import { knownRepos } from './repos/known.js'
 import { Merger } from './repos/merge.js'
 import { Worktrees } from './repos/worktrees.js'
 import { loadConfig } from './shared/config.js'
@@ -40,6 +38,7 @@ import { loadOrCreateToken } from './shared/files.js'
 import { fileLog } from './shared/log.js'
 import { moxyPaths, type MoxyPaths } from './shared/paths.js'
 import { Settings } from './shared/settings.js'
+import { SkillLibrary, skillsRoot } from './shared/skills.js'
 import { MOXY_VERSION } from './shared/version.js'
 import { Tasks } from './tasks/service.js'
 import { TaskStore } from './tasks/store.js'
@@ -97,7 +96,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     const uploads = new Uploads(paths.uploads)
     const orchestrator = new Orchestrator(conversation, (input, attach) => uploads.importImage(input, attach))
     let loop: OrchestratorLoop | null = null
-    const memory = new Memory(database)
+    const skills = new SkillLibrary(skillsRoot, paths.skills)
     const preferences = new Preferences(database)
     const history = new ConversationHistory(database)
     const followUps = new FollowUps(database, { wake: () => loop?.wake(), onError: error => log(`follow-up failed: ${errorText(error)}`) })
@@ -201,7 +200,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
     }
 
     const mcp = await startMcpServer({
-      tools: { orchestrator, workers, tasks, limits, models, followUps, memory, preferences, notes, history, usage: usageStore, restart },
+      tools: { orchestrator, workers, tasks, limits, models, followUps, skills, preferences, notes, history, usage: usageStore, restart },
       learn,
       token: mcpToken,
       port: mcpPort,
@@ -217,8 +216,7 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
       adapters: adaptersProxy,
       mcp: { url: `http://127.0.0.1:${mcp.port}/mcp`, token: mcpToken },
       cwd: workspace,
-      systemPrompt: async engine =>
-        orchestratorPrompt({ machine: hostname(), engine, repoFolders: config.repoFolders, repos: await knownRepos(config.repoFolders) }),
+      systemPrompt: async () => ORCHESTRATOR_PROMPT,
       timeoutMs,
       log,
       seed: turnId =>
@@ -226,7 +224,6 @@ export async function startMoxy(options: MoxyOptions = {}): Promise<Moxy> {
           { tasks: tasks.list(), conversation: conversation.conversation(), preferences: preferences.all(), notes: notes.list() },
           turnId,
         ),
-      instructions: () => (memory.read().instructions ? `[User standing instructions]\n${memory.read().instructions}` : ''),
       limits: () => limits.snapshot(),
       available,
       usage,

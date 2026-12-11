@@ -1,12 +1,13 @@
-import { writeFile, utimes } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Snapshot, Task, Turn, WorktreeDiff } from '../contracts/api.js'
-import { Memory } from '../memory/memory.js'
 import { Preferences } from '../memory/preferences.js'
+import { SkillLibrary } from '../shared/skills.js'
+import { temporaryHome } from '../testing/harness.js'
 import { startTestMoxy, webCall, webJson } from '../testing/test-moxy.js'
 import { WorkerStore } from '../workers/store.js'
 import { createOrchestratorMcpServer } from './tools.js'
@@ -29,10 +30,11 @@ type ToolReplies = {
 
 async function setup() {
   const moxy = await startTestMoxy()
+  const root = await temporaryHome()
   const server = createOrchestratorMcpServer(
     {
       ...moxy,
-      memory: new Memory(moxy.database),
+      skills: new SkillLibrary(join(root, 'built-in'), join(root, 'user')),
       preferences: new Preferences(moxy.database),
       models: { get: async () => ({ engine: 'codex', models: [], error: null }) },
     },
@@ -53,7 +55,7 @@ async function setup() {
     if (firstText === undefined) throw new Error(`Expected text reply from ${name}`)
     return JSON.parse(firstText) as ToolReplies[Name]
   }
-  return { ...moxy, call, client, store: new WorkerStore(moxy.database) }
+  return { ...moxy, call, client, root, store: new WorkerStore(moxy.database) }
 }
 
 it('attaches a local image only to a running reply and serves it after restart', async () => {
@@ -238,4 +240,42 @@ it('moxy_restart refuses without a logon task and reports what it waits for othe
   expect(refused.isError).toBe(true)
   const badNote = await client.callTool({ name: 'moxy_restart', arguments: { note: 5 } })
   expect(badNote.isError).toBe(true)
+})
+
+async function writeSkill(root: string, name: string, description: string) {
+  await mkdir(join(root, name), { recursive: true })
+  await writeFile(join(root, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\nBody\n`)
+}
+
+it('lists, saves and deletes user skills over built-in ones, and refuses to delete built-in skills', async () => {
+  const { client, root } = await setup()
+  await writeSkill(join(root, 'built-in'), 'audit', 'Built-in audit')
+  await writeSkill(join(root, 'built-in'), 'plan', 'Built-in plan')
+  const list = async () =>
+    JSON.parse(((await client.callTool({ name: 'skill_list', arguments: {} })).content as { text: string }[])[0]?.text ?? '[]') as {
+      source: string
+    }[]
+  expect(await list()).toEqual([
+    { name: 'audit', description: 'Built-in audit', path: join(root, 'built-in', 'audit', 'SKILL.md'), source: 'built-in' },
+    { name: 'plan', description: 'Built-in plan', path: join(root, 'built-in', 'plan', 'SKILL.md'), source: 'built-in' },
+  ])
+  const saved = await client.callTool({
+    name: 'skill_save',
+    arguments: { name: 'audit', description: 'My audit: v2', body: 'Do it my way' },
+  })
+  expect(saved.isError).not.toBe(true)
+  expect(await list()).toEqual([
+    { name: 'audit', description: 'My audit: v2', path: join(root, 'user', 'audit', 'SKILL.md'), source: 'user' },
+    { name: 'plan', description: 'Built-in plan', path: join(root, 'built-in', 'plan', 'SKILL.md'), source: 'built-in' },
+  ])
+  expect(await readFile(join(root, 'user', 'audit', 'SKILL.md'), 'utf8')).toBe(
+    '---\nname: audit\ndescription: "My audit: v2"\n---\n\nDo it my way\n',
+  )
+  const invalid = await client.callTool({ name: 'skill_save', arguments: { name: '../escape', description: 'x', body: 'y' } })
+  expect(invalid.isError).toBe(true)
+  const refused = await client.callTool({ name: 'skill_delete', arguments: { name: 'plan' } })
+  expect(refused.isError).toBe(true)
+  expect(JSON.stringify(refused.content)).toContain('built-in')
+  expect((await client.callTool({ name: 'skill_delete', arguments: { name: 'audit' } })).isError).not.toBe(true)
+  expect((await list()).map(item => item.source)).toEqual(['built-in', 'built-in'])
 })

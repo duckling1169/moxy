@@ -128,8 +128,6 @@ describe('startMoxy', () => {
       'history_search',
       'image_attach',
       'limit_list',
-      'memory_read',
-      'memory_update',
       'model_list',
       'moxy_restart',
       'notes_read',
@@ -137,6 +135,9 @@ describe('startMoxy', () => {
       'preference_list',
       'preference_search',
       'preference_update',
+      'skill_delete',
+      'skill_list',
+      'skill_save',
       'task_create',
       'task_get',
       'task_list',
@@ -155,15 +156,6 @@ describe('startMoxy', () => {
     })
     expect(await mcp.callTool({ name: 'limit_list', arguments: {} })).toMatchObject({
       content: [{ text: expect.stringContaining('checkedAt') as unknown }],
-    })
-    expect(
-      await mcp.callTool({
-        name: 'memory_update',
-        arguments: { instructions: 'Keep changes focused' },
-      }),
-    ).not.toHaveProperty('isError')
-    expect(await mcp.callTool({ name: 'memory_read', arguments: {} })).toMatchObject({
-      content: [{ text: expect.stringContaining('Keep changes focused') as unknown }],
     })
     expect(
       await mcp.callTool({

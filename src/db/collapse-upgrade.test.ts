@@ -6,10 +6,10 @@ import { Database } from './database.js'
 import { MOXY_SCHEMA } from './schema.js'
 
 it.each([
-  [6, 11],
-  [7, 9],
-  [8, 8],
-  [9, 7],
+  [6, 12],
+  [7, 10],
+  [8, 9],
+  [9, 8],
 ])('upgrades v%i and preserves historical replies', async (version, omitted) => {
   const path = join(await temporaryHome(), 'moxy.db')
   const old = Database.open(path, { version, statements: MOXY_SCHEMA.statements.slice(0, -omitted), upgrades: {} })

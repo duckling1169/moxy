@@ -27,7 +27,6 @@ export type OrchestratorLoopOptions = {
   log: Log
   onTurnEnded?: (turn: OrchestratorTurn) => void
   seed?: (turnId: number) => string
-  instructions?: () => string
   limits?: () => EngineLimits[]
   available?: (engine: Engine) => boolean
   usage?: UsageRecorder
@@ -174,7 +173,6 @@ export class OrchestratorLoop {
       }
       if (!isOrchestratorEngine(turn.engine)) throw new Error(`${engineSpec(turn.engine).name} cannot orchestrate Moxy`)
       const freshContext = this.options.seed?.(turn.id) ?? ''
-      const instructions = this.options.instructions?.() ?? ''
       const systemPrompt = await this.options.systemPrompt(turn.engine)
       if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
       const adapter = this.options.adapters.forEngine(turn.engine)
@@ -195,7 +193,7 @@ export class OrchestratorLoop {
       session = nativeSessionId ? await adapter.loadSession(nativeSessionId, sessionOptions) : await adapter.newSession(sessionOptions)
       this.session = session
       if (this.isClosed() || this.options.conversation.runningTurn()?.id !== turn.id) return null
-      const prefix = [instructions, session.loaded ? '' : freshContext, this.handoff].filter(Boolean).join('\n\n')
+      const prefix = [session.loaded ? '' : freshContext, this.handoff].filter(Boolean).join('\n\n')
       prompted = true
       const reply = await session.prompt(withContext(prefix, renderInbox(items)), update => {
         if (update.kind === 'text') this.options.conversation.appendOutput(turn.id, update.text)

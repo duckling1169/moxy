@@ -11,6 +11,7 @@ export const moxyPaths = (home = moxyHome()) => ({
   home,
   database: join(home, 'moxy.db'),
   uploads: join(home, 'uploads'),
+  skills: join(home, 'skills'),
   config: join(home, 'config.json'),
   limits: join(home, 'limits.json'),
   push: join(home, 'push.json'),

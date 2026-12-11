@@ -1,5 +1,5 @@
 ﻿import type { Schema } from './database.js'
-import { upgradePreferences } from './preference-upgrade.js'
+import { upgradeInstructions, upgradePreferences } from './preference-upgrade.js'
 import {
   CREATE_LEARN_EDGES,
   CREATE_LEARN_EDGES_TARGET,
@@ -207,8 +207,10 @@ const UPGRADE_V12_TO_V13 = [
 
 const UPGRADE_V13_TO_V14 = [upgradePreferences]
 
+const UPGRADE_V14_TO_V15 = [upgradeInstructions]
+
 export const MOXY_SCHEMA: Schema = {
-  version: 14,
+  version: 15,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -234,6 +236,7 @@ export const MOXY_SCHEMA: Schema = {
     ...UPGRADE_V11_TO_V12,
     ...UPGRADE_V12_TO_V13,
     ...UPGRADE_V13_TO_V14,
+    ...UPGRADE_V14_TO_V15,
   ],
   upgrades: {
     3: [CREATE_PROJECT_NOTES],
@@ -248,5 +251,6 @@ export const MOXY_SCHEMA: Schema = {
     12: UPGRADE_V11_TO_V12,
     13: UPGRADE_V12_TO_V13,
     14: UPGRADE_V13_TO_V14,
+    15: UPGRADE_V14_TO_V15,
   },
 }

@@ -176,7 +176,7 @@ it('preserves the baseline across a restart and does not invent one for an upgra
 it('upgrades a version 12 database in place without a baseline', async () => {
   const home = await temporaryHome()
   const path = join(home, 'moxy.db')
-  const old = Database.open(path, { version: 12, statements: MOXY_SCHEMA.statements.slice(0, -3), upgrades: {} })
+  const old = Database.open(path, { version: 12, statements: MOXY_SCHEMA.statements.slice(0, -4), upgrades: {} })
   old.prepare(`UPDATE orchestrator SET native_session_id = 'live', session_turns = 9 WHERE id = 1`).run()
   old.close()
   const upgraded = Database.open(path, MOXY_SCHEMA)
@@ -242,7 +242,6 @@ it('rotates through the loop from log-measured usage, keeping every pending item
     timeoutMs: 1000,
     log: silentLog,
     seed: () => 'Preserved task plan and feedback',
-    instructions: () => 'Preserve instructions',
     adapters: adapter,
     usage: new UsageRecorder(new UsageStore(database), home),
   })
@@ -263,7 +262,6 @@ it('rotates through the loop from log-measured usage, keeping every pending item
   expect(adapter.records[2]).toMatchObject({ resumeSessionId: null, loaded: false })
   const rotated = adapter.records[2]?.prompts[0] ?? ''
   expect(rotated).toContain('Preserved task plan and feedback')
-  expect(rotated).toContain('Preserve instructions')
   expect(rotated).toContain('queued-a')
   expect(rotated).toContain('queued-b')
   expect(rotated.match(/queued-a/g)).toHaveLength(1)

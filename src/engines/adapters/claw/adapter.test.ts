@@ -151,7 +151,7 @@ describe('ClawAdapter', () => {
     expect(state.stops).toEqual([state.starts[0]?.name])
   })
 
-  it('passes plugin-off settings to Claude sessions only', async () => {
+  it('passes Claude settings to Claude sessions only', async () => {
     const settings = vi.fn(() => Promise.resolve('{"enabledPlugins":{"a@x":false}}'))
     const { state, adapter } = await mockClawServer(settings)
     await (await adapter.newSession(sessionOptions({ mcp: undefined, sessionKey: 'moxy-w-claude' }))).close()

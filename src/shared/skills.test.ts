@@ -1,15 +1,66 @@
-import { expect, it } from 'vitest'
-import { resolve } from 'node:path'
-import { attachSkills } from './skills.js'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-it('attaches selected metadata and the Impeccable usage note', () => {
-  const prompt = attachSkills('Review', ['impeccable'])
-  expect(prompt).toContain(resolve('skills', 'impeccable', 'SKILL.md'))
-  expect(prompt).toContain(resolve('skills', 'impeccable', 'MOXY.md'))
-  expect(prompt).not.toContain('creative-ideation')
-  expect(attachSkills('Review')).toBe('Review')
+import { expect, it } from 'vitest'
+
+import { SkillLibrary } from './skills.js'
+
+async function skill(folder: string, name: string, description: string) {
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\nBody\n`)
+}
+
+async function library() {
+  const root = await mkdtemp(join(tmpdir(), 'moxy-skills-'))
+  return { root, builtIn: join(root, 'built-in'), user: join(root, 'user') }
+}
+
+it('lets a user skill replace a built-in skill of the same name, reading both folders on each call', async () => {
+  const { builtIn, user } = await library()
+  const skills = new SkillLibrary(builtIn, user)
+  expect(skills.list()).toEqual([])
+  await skill(join(builtIn, 'audit'), 'audit', 'Built-in audit')
+  expect(skills.list()).toEqual([
+    { name: 'audit', description: 'Built-in audit', path: join(builtIn, 'audit', 'SKILL.md'), source: 'built-in' },
+  ])
+  await skill(join(user, 'audit'), 'audit', 'User audit')
+  await skill(join(user, 'mine'), 'mine', 'Only mine')
+  expect(skills.list()).toEqual([
+    { name: 'audit', description: 'User audit', path: join(user, 'audit', 'SKILL.md'), source: 'user' },
+    { name: 'mine', description: 'Only mine', path: join(user, 'mine', 'SKILL.md'), source: 'user' },
+  ])
 })
 
-it('reports available names for unknown skills', () => {
-  expect(() => attachSkills('Review', ['missing'])).toThrow(/Unknown skill "missing".*creative-ideation/)
+it('skips skills whose name does not match the folder', async () => {
+  const { builtIn, user } = await library()
+  await skill(join(builtIn, 'right'), 'wrong', 'Mismatch')
+  await skill(join(builtIn, 'fine'), 'fine', 'Good')
+  expect(new SkillLibrary(builtIn, user).list().map(item => item.name)).toEqual(['fine'])
+})
+
+it('attaches skills from both folders by name and reports available names for unknown ones', async () => {
+  const { builtIn, user } = await library()
+  await skill(join(builtIn, 'audit'), 'audit', 'Built-in audit')
+  await skill(join(builtIn, 'plan'), 'plan', 'Built-in plan')
+  await skill(join(user, 'audit'), 'audit', 'User audit')
+  const skills = new SkillLibrary(builtIn, user)
+  const prompt = skills.attach('Review', ['audit', 'plan', 'audit'])
+  expect(prompt).toContain(`- audit: User audit — ${join(user, 'audit', 'SKILL.md')}`)
+  expect(prompt).toContain(`- plan: Built-in plan — ${join(builtIn, 'plan', 'SKILL.md')}`)
+  expect(prompt).not.toContain('Built-in audit')
+  expect(skills.attach('Review')).toBe('Review')
+  expect(() => skills.attach('Review', ['missing'])).toThrow(/Unknown skill "missing".*audit, plan/)
+})
+
+it('validates saved skills and refuses to delete built-in or missing ones', async () => {
+  const { builtIn, user } = await library()
+  await skill(join(builtIn, 'plan'), 'plan', 'Built-in plan')
+  const skills = new SkillLibrary(builtIn, user)
+  expect(() => skills.save({ name: 'Bad Name', description: 'x', body: 'y' })).toThrow()
+  expect(() => skills.save({ name: 'ok', description: 'two\nlines', body: 'y' })).toThrow('one line')
+  expect(() => skills.save({ name: 'ok', description: '  ', body: 'y' })).toThrow()
+  expect(() => skills.remove('plan')).toThrow('built-in')
+  expect(() => skills.remove('absent')).toThrow('No user skill')
+  expect(skills.list().map(item => item.name)).toEqual(['plan'])
 })
