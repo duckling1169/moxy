@@ -15,6 +15,8 @@ const WORKER_PROMPT = [
   'Commands get checked before they run, and nobody can approve a prompt. Keep each one plain and literal: one step ' +
     'per command, no shell variables, loops or $(...). If one gets denied for needing approval, retry the same steps ' +
     'as plain commands before you call it blocked.',
+  'Edit files with your native editing tools, not shell heredocs, sed -i, or scripts that write source files. Use the ' +
+    'shell for running commands, searching, and generated output.',
   "When you're done, reply for a peer reviewing your work, in plain English. Open with two or three sentences on what you " +
     "did and how it went. Then cover what you changed, what you checked, and anything you skipped or weren't sure about. " +
     'Name files and commands where they help, but say what they are for.',
