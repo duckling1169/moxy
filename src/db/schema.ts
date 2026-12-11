@@ -144,11 +144,24 @@ const CREATE_TURN_USAGE = `CREATE TABLE turn_usage (
       worker_id TEXT NOT NULL DEFAULT '', turn INTEGER NOT NULL,
       engine TEXT NOT NULL, model TEXT, effort TEXT, started_at TEXT NOT NULL, ended_at TEXT NOT NULL,
       calls INTEGER, input_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER,
-      context_used INTEGER, context_size INTEGER,
+      context_used INTEGER, context_size INTEGER, session_id TEXT, session_state TEXT, context_first INTEGER, context_last INTEGER,
       PRIMARY KEY (role, worker_id, turn)
     ) STRICT`
 
 const CREATE_TURN_USAGE_STARTED = `CREATE INDEX turn_usage_started ON turn_usage (started_at)`
+
+const CREATE_ROTATION_EVENTS = `CREATE TABLE rotation_events (
+      id INTEGER PRIMARY KEY, occurred_at TEXT NOT NULL, role TEXT NOT NULL, engine TEXT NOT NULL,
+      session_id TEXT, next_session_id TEXT, reason TEXT NOT NULL, context_used REAL, context_unit TEXT, context_tokens INTEGER, threshold REAL
+    ) STRICT`
+
+const UPGRADE_CONTEXT_AUDIT = [
+  'ALTER TABLE turn_usage ADD COLUMN session_id TEXT',
+  'ALTER TABLE turn_usage ADD COLUMN session_state TEXT',
+  'ALTER TABLE turn_usage ADD COLUMN context_first INTEGER',
+  'ALTER TABLE turn_usage ADD COLUMN context_last INTEGER',
+  CREATE_ROTATION_EVENTS,
+]
 
 const UPGRADE_TASK_STATES = [
   'ALTER TABLE tasks RENAME TO tasks_v15',
@@ -165,7 +178,7 @@ const UPGRADE_TASK_STATES = [
 const UPGRADE_WORKER_WHY = [`ALTER TABLE workers ADD COLUMN why TEXT NOT NULL DEFAULT ''`]
 
 export const MOXY_SCHEMA: Schema = {
-  version: 18,
+  version: 19,
   statements: [
     CREATE_TASKS,
     CREATE_WORKERS,
@@ -194,6 +207,7 @@ export const MOXY_SCHEMA: Schema = {
     SEED_LEARN_AREAS,
     CREATE_TURN_USAGE,
     CREATE_TURN_USAGE_STARTED,
+    CREATE_ROTATION_EVENTS,
   ],
-  upgrades: { 16: UPGRADE_TASK_STATES, 17: UPGRADE_WORKER_WHY, 18: UPGRADE_RECALL },
+  upgrades: { 16: UPGRADE_TASK_STATES, 17: UPGRADE_WORKER_WHY, 18: UPGRADE_RECALL, 19: UPGRADE_CONTEXT_AUDIT },
 }

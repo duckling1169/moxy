@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { hostname } from 'node:os'
+import { randomBytes } from 'node:crypto'
 
 import type { MoxyOptions } from './app-options.js'
 import type { Engine } from './contracts/engines.js'
@@ -49,6 +50,7 @@ import { Uploads } from './web/uploads.js'
 import { Workers } from './workers/service.js'
 import { UsageRecorder } from './usage/recorder.js'
 import { UsageStore } from './usage/store.js'
+import { UsageAudit } from './usage/audit.js'
 import { WorkerStore } from './workers/store.js'
 
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 60 * 60_000
@@ -96,10 +98,14 @@ export async function startMoxy(options: MoxyOptions = {}) {
     }
 
     const usageStore = new UsageStore(database)
+    const audit = new UsageAudit(database)
+    const workerMcpToken = randomBytes(32).toString('hex')
+    let mcpPort = options.mcpPort ?? DEFAULT_MCP_PORT
     const usage = new UsageRecorder(usageStore)
     const workers = new Workers({
       store: new WorkerStore(database, conversation),
       usage,
+      mcp: () => ({ url: `http://127.0.0.1:${mcpPort}/mcp/audit`, token: workerMcpToken }),
       adapters: adaptersProxy,
       worktrees,
       protectedFolders: protectedFolders(paths.home),
@@ -136,7 +142,6 @@ export async function startMoxy(options: MoxyOptions = {}) {
       limits.afterTurn(turn.engine)
       log(`${label} turn ${turn.id} ${turn.status}${turn.error ? `: ${turn.error}` : ''}`)
     }
-    let mcpPort = options.mcpPort ?? DEFAULT_MCP_PORT
     await mkdir(paths.learnWorkspace, { recursive: true })
     const learn = new LearnService({
       store: new LearnStore(database),
@@ -155,7 +160,7 @@ export async function startMoxy(options: MoxyOptions = {}) {
 
     const reconcile = async (runtime: EngineAdapters) => {
       activeAdapters = runtime
-      const interrupted = conversation.interruptRunningTurn('Moxy restarted during this turn')
+      const interrupted = conversation.interruptRunningTurn('Moxy restarted during this turn', 'restart')
       if (interrupted) log(`marked orchestrator turn ${interrupted.id} interrupted; its messages will be delivered again`)
       await runtime.reconcileSessions(ORCHESTRATOR_SESSION_PREFIX)
       for (const merge of tasks.reconcile()) log(`merge of ${merge.branch} into ${merge.repoRoot} was interrupted`)
@@ -197,10 +202,12 @@ export async function startMoxy(options: MoxyOptions = {}) {
         projects,
         history,
         usage: usageStore,
+        audit,
         restart,
       },
       learn,
       token: mcpToken,
+      workerToken: workerMcpToken,
       port: mcpPort,
       version: MOXY_VERSION,
     })

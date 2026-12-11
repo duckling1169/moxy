@@ -9,6 +9,7 @@ import type { LoopbackServer } from '../shared/http.js'
 import { createLearnMcpServer, parseLearnMcpPath } from './learn-tools.js'
 import { createOrchestratorMcpServer } from './tools.js'
 import type { OrchestratorToolsDeps } from './tools.js'
+import { createAuditMcpServer } from './audit-tools.js'
 
 export const DEFAULT_MCP_PORT = 18797
 
@@ -16,6 +17,7 @@ export type McpServerOptions = {
   tools: OrchestratorToolsDeps
   learn?: LearnService
   token: string
+  workerToken: string
   port: number
   version: string
 }
@@ -24,11 +26,12 @@ export function startMcpServer(options: McpServerOptions): Promise<LoopbackServe
   return listenOnLoopback(options.port, async (req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     const learnScope = options.learn ? parseLearnMcpPath(pathname) : null
-    if (pathname !== '/mcp' && !learnScope) {
+    const workerScope = pathname === '/mcp/audit'
+    if (pathname !== '/mcp' && !learnScope && !workerScope) {
       sendJson(res, 404, { error: 'not found' })
       return
     }
-    if (refuseUnlessLocal(req, res, options.token)) return
+    if (refuseUnlessLocal(req, res, workerScope ? options.workerToken : options.token)) return
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST')
       sendJson(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null })
@@ -44,10 +47,13 @@ export function startMcpServer(options: McpServerOptions): Promise<LoopbackServe
       sendJson(res, error.status, { error: error.message })
       return
     }
-    const server =
-      learnScope && options.learn
-        ? createLearnMcpServer(options.learn, learnScope, options.version)
-        : createOrchestratorMcpServer(options.tools, options.version)
+    let server = createAuditMcpServer(options.tools.audit, options.version)
+    if (!workerScope) {
+      server =
+        learnScope && options.learn
+          ? createLearnMcpServer(options.learn, learnScope, options.version)
+          : createOrchestratorMcpServer(options.tools, options.version)
+    }
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {
       void transport.close()

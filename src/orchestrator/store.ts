@@ -9,6 +9,7 @@ import { now } from '../shared/clock.js'
 import { parseCollapse } from './collapse.js'
 import { parseSuggest } from './suggest.js'
 import { queryConversationPage, toOrchestratorTurn as toTurn } from './conversation-page.js'
+import { recordFullRotation, recordReset, resumeFallback, sessionFull, turnEpoch, validTokens } from './rotation-events.js'
 
 export type OrchestratorState = ModelChoice & {
   nativeSessionId: string | null
@@ -22,7 +23,6 @@ export type OrchestratorState = ModelChoice & {
 export type SessionPolicy = Partial<typeof DEFAULT_SESSION_POLICY>
 
 const DEFAULT_SESSION_POLICY = { maxTurns: 20 }
-const BASELINE_SESSION_POLICY = { baselineMultiple: 4, contextRatio: 0.5 }
 
 export type WorkerTurnEnded = {
   warnings?: string[]
@@ -109,7 +109,8 @@ export class ConversationStore {
       const pending = this.pendingItems()
       if (pending.length === 0) return null
       let state = this.orchestrator()
-      if (state.nativeSessionId && this.sessionFull(state)) {
+      if (state.nativeSessionId && sessionFull(state, { ...DEFAULT_SESSION_POLICY, ...this.policy }.maxTurns)) {
+        recordFullRotation(this.database, state)
         this.resetNative()
         state = this.orchestrator()
       }
@@ -154,8 +155,7 @@ export class ConversationStore {
           now(),
           turnId,
         )
-      const turn = this.database.prepare('SELECT session_epoch FROM orchestrator_turns WHERE id = ?').get(turnId) as Row | undefined
-      if (ended.changes > 0 && Number(turn?.session_epoch) === this.orchestrator().sessionEpoch) {
+      if (ended.changes > 0 && this.turnEpoch(turnId) === this.orchestrator().sessionEpoch) {
         if (ending.status === 'completed' && ending.nativeSessionId) {
           this.database
             .prepare(
@@ -168,22 +168,27 @@ export class ConversationStore {
               ending.context?.used ?? null,
               ending.context?.limit ?? null,
             )
-        } else this.resetNative()
+        } else this.resetNative('failure')
       }
     })
     return this.mustGetTurn(turnId)
   }
 
   configure(choice: ModelChoice): OrchestratorState {
-    if (!(ORCHESTRATOR_ENGINES as readonly Engine[]).includes(choice.engine)) throw new Error(`${choice.engine} cannot orchestrate Moxy`)
+    this.assertOrchestrates(choice)
     const current = this.orchestrator()
     if (current.engine !== choice.engine || current.model !== choice.model || current.effort !== choice.effort) {
-      this.database
-        .prepare('UPDATE orchestrator SET engine = ?, model = ?, effort = ? WHERE id = 1')
-        .run(choice.engine, choice.model, choice.effort)
-      this.resetNative()
+      this.switchTo(choice, 'configuration')
     }
     return this.orchestrator()
+  }
+
+  turnEpoch(turnId: number): number | null {
+    return turnEpoch(this.database, turnId)
+  }
+
+  resumeFallback(turnId: number): void {
+    this.database.transaction(() => resumeFallback(this.database, this.orchestrator(), turnId))
   }
 
   failOver(turnId: number, choice: ModelChoice, note: string): OrchestratorTurn | null {
@@ -194,8 +199,8 @@ export class ConversationStore {
         )
         .run(note, now(), turnId)
       if (!ended.changes) return null
-      this.configure(choice)
-      this.resetNative()
+      this.assertOrchestrates(choice)
+      this.switchTo(choice, 'failover')
       this.database.prepare('UPDATE inbox SET orchestrator_turn_id = NULL WHERE orchestrator_turn_id = ?').run(turnId)
       return this.mustGetTurn(turnId)
     })
@@ -206,7 +211,7 @@ export class ConversationStore {
       .prepare(`UPDATE orchestrator_turns SET status = 'cancelled', error = ?, ended_at = ? WHERE status = 'in_progress' RETURNING id`)
       .get(reason, now()) as Row | undefined
     if (!row) return null
-    this.resetNative()
+    this.resetNative('cancellation')
     return this.mustGetTurn(Number(row.id))
   }
 
@@ -238,14 +243,14 @@ export class ConversationStore {
     return row ? toTurn(row) : null
   }
 
-  interruptRunningTurn(reason: string): OrchestratorTurn | null {
+  interruptRunningTurn(reason: string, resetReason: 'restart' | 'cancellation' = 'cancellation'): OrchestratorTurn | null {
     return this.database.transaction(() => {
       const row = this.database
         .prepare(`UPDATE orchestrator_turns SET status = 'cancelled', error = ?, ended_at = ? WHERE status = 'in_progress' RETURNING id`)
         .get(reason, now()) as Row | undefined
       if (!row) return null
       const turnId = Number(row.id)
-      this.resetNative()
+      this.resetNative(resetReason)
       this.database
         .prepare(
           'UPDATE inbox SET orchestrator_turn_id = NULL, interrupted_deliveries = interrupted_deliveries + 1 WHERE orchestrator_turn_id = ?',
@@ -285,16 +290,20 @@ export class ConversationStore {
     return rows.map(toItem)
   }
 
-  private sessionFull(state: OrchestratorState): boolean {
-    const policy = { ...DEFAULT_SESSION_POLICY, ...this.policy }
-    const { contextUsed, contextLimit, baselineTokens, contextTokens } = state
-    const { baselineMultiple, contextRatio } = BASELINE_SESSION_POLICY
-    if (contextUsed !== null && contextLimit !== null && contextLimit > 0 && contextUsed / contextLimit >= contextRatio) return true
-    if (baselineTokens === null || contextTokens === null) return state.sessionTurns >= policy.maxTurns
-    return contextTokens >= baselineTokens * baselineMultiple
+  private assertOrchestrates(choice: ModelChoice): void {
+    if (!(ORCHESTRATOR_ENGINES as readonly Engine[]).includes(choice.engine)) throw new Error(`${choice.engine} cannot orchestrate Moxy`)
   }
 
-  private resetNative(): void {
+  private switchTo(choice: ModelChoice, reason: string): void {
+    this.resetNative(reason)
+    this.database
+      .prepare('UPDATE orchestrator SET engine = ?, model = ?, effort = ? WHERE id = 1')
+      .run(choice.engine, choice.model, choice.effort)
+  }
+
+  private resetNative(reason?: string): void {
+    const state = this.orchestrator()
+    if (reason && state.nativeSessionId) recordReset(this.database, state, reason)
     this.database
       .prepare(
         'UPDATE orchestrator SET native_session_id = NULL, session_epoch = session_epoch + 1, session_turns = 0, context_used = NULL, context_limit = NULL, baseline_tokens = NULL, context_tokens = NULL WHERE id = 1',
@@ -308,9 +317,6 @@ export class ConversationStore {
     return toTurn(row)
   }
 }
-
-const validTokens = (value: number | null | undefined): number | null =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 
 function toItem(row: Row): ReceivedItem {
   return {

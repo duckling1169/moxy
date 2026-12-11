@@ -8,7 +8,13 @@ export function openV17(path: string): Database {
   return Database.open(path, {
     version: 17,
     statements: [
-      ...MOXY_SCHEMA.statements.filter(step => !additions.has(step)),
+      ...MOXY_SCHEMA.statements
+        .filter(step => !additions.has(step) && !(typeof step === 'string' && step.startsWith('CREATE TABLE rotation_events')))
+        .map(step =>
+          typeof step === 'string'
+            ? step.replace(', session_id TEXT, session_state TEXT, context_first INTEGER, context_last INTEGER', '')
+            : step,
+        ),
       "ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
       'CREATE TABLE project_notes (repo_root TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT',
     ],
