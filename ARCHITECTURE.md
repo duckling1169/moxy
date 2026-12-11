@@ -96,19 +96,19 @@ A worker shows the status of its latest turn. Feedback on a `completed` task reo
 
 ## Glossary
 
-| Term          | Meaning                                                                                                                                                  |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| orchestrator  | The one long-running conversation. It plans, starts workers, reviews, merges and reports. It runs on an engine.                                          |
-| worker        | One coding run on a task, in its own worktree, with its own turns and native session.                                                                    |
-| engine        | A coding CLI Moxy drives: `claude`, `codex` or `agy`. An engine owns its login and its limits.                                                           |
-| model         | A model that an engine offers.                                                                                                                           |
-| effort        | A reasoning level that a model offers.                                                                                                                   |
-| `ModelChoice` | `{ engine, model, effort }`. `model` and `effort` can be `null`.                                                                                         |
-| task          | The record of the work: repository, plan, notes, testing steps, status and the delivered revision.                                                       |
-| session       | An engine's native conversation. The next prompt turn resumes it with `loadSession`.                                                                     |
-| prompt turn   | One prompt sent to a session, run until the engine stops.                                                                                                |
-| stop reason   | Why a prompt turn ended: `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`.                                                        |
-| follow-up     | A timer the orchestrator sets. When it comes due, it wakes the orchestrator.                                                                             |
-| project note  | One short note per repository, with the overview, decisions and open threads.                                                                            |
-| memory        | Standing instructions, plus preferences saved as separate entries. Only entries flagged for startup load at startup; the orchestrator searches the rest. |
-| skill         | A packaged folder of instructions under `skills/`. The orchestrator reads it when needed.                                                                |
+| Term          | Meaning                                                                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| orchestrator  | The one long-running conversation. It plans, starts workers, reviews, merges and reports. It runs on an engine.                                                         |
+| worker        | One coding run on a task, in its own worktree, with its own turns and native session.                                                                                   |
+| engine        | A coding CLI Moxy drives: `claude`, `codex` or `agy`. An engine owns its login and its limits.                                                                          |
+| model         | A model that an engine offers.                                                                                                                                          |
+| effort        | A reasoning level that a model offers.                                                                                                                                  |
+| `ModelChoice` | `{ engine, model, effort }`. `model` and `effort` can be `null`.                                                                                                        |
+| task          | The record of the work: repository, plan, notes, testing steps, status and the delivered revision.                                                                      |
+| session       | An engine's native conversation. The next prompt turn resumes it with `loadSession`.                                                                                    |
+| prompt turn   | One prompt sent to a session, run until the engine stops.                                                                                                               |
+| stop reason   | Why a prompt turn ended: `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`.                                                                       |
+| follow-up     | A timer the orchestrator sets. When it comes due, it wakes the orchestrator.                                                                                            |
+| project note  | One short note per repository, with the overview, decisions and open threads.                                                                                           |
+| memory        | Standing instructions, plus preferences saved as separate entries. Entries start off; off entries appear at startup as a title list and the orchestrator searches them. |
+| skill         | A packaged folder of instructions under `skills/`. The orchestrator reads it when needed.                                                                               |
