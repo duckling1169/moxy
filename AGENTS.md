@@ -43,7 +43,7 @@ ESLint enforces the first three.
 
 ## Names
 
-- Use these terms: orchestrator, worker, engine, model, effort, task, session, prompt turn, stop reason, follow-up, project note, memory, skill.
+- Use these terms: orchestrator, worker, engine, model, effort, task, session, prompt turn, stop reason, follow-up, project note, preference, skill.
 - Do not say leader, provider, agent (as a Moxy concept) or family.
 - Tool names are `noun_verb` (`task_create`, `worker_start`).
 - Statuses are `pending`, `in_progress`, `completed`, `failed`, `cancelled`.

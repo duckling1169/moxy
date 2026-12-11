@@ -110,5 +110,5 @@ A worker shows the status of its latest turn. Feedback on a `completed` task reo
 | stop reason   | Why a prompt turn ended: `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`.                                                                         |
 | follow-up     | A timer the orchestrator sets. When it comes due, it wakes the orchestrator.                                                                                              |
 | project note  | One short note per repository, with the overview, decisions and open threads.                                                                                             |
-| memory        | Preferences saved as separate entries. A fresh session loads the entries switched on and lists the titles of the rest; the orchestrator searches those.                   |
+| preference    | A standing rule saved as its own entry. A fresh session loads the entries switched on and lists the titles of the rest; the orchestrator searches those.                  |
 | skill         | A folder of instructions with a `SKILL.md`. Built-in skills are in `skills/`; user skills are in the `skills` folder of Moxy's data directory and override built-in ones. |

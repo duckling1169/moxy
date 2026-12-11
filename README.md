@@ -11,7 +11,7 @@ I built it to manage work from a phone. The daemon runs on a PC, Tailscale puts 
 - **Engine limits.** Moxy shows the quota left for Claude, Codex and Antigravity, and when each resets. When a turn hits a limit, you can switch engine and retry.
 - **Follow-ups.** The orchestrator can set a timer, such as "retry when the limit resets at 15:00".
 - **Chat updates.** When Moxy sends consecutive replies, earlier updates fold into one line above the latest reply. Tap the line to read them. The browser remembers which groups you opened.
-- **Memory.** Each repository has one short project note. Preferences are separate entries. A fresh session loads the ones switched on and lists the titles of the rest, and the orchestrator searches those when relevant. Startup lists open tasks as one-line pointers; the orchestrator reads a task with `task_get`. The orchestrator can search earlier conversation.
+- **Preferences and project notes.** Each repository has one short project note. Preferences are separate entries. A fresh session loads the ones switched on and lists the titles of the rest, and the orchestrator searches those when relevant. Startup lists open tasks as one-line pointers; the orchestrator reads a task with `task_get`. The orchestrator can search earlier conversation.
 - **Skills.** Built-in skills live in `skills/`. Your own skills live in the `skills` folder of Moxy's data directory, and one with the same name replaces a built-in skill. The orchestrator lists, saves and deletes them with `skill_list`, `skill_save` and `skill_delete`. See [skills/README.md](skills/README.md).
 - **Learn.** A topic map with a tutor chat for each topic, scores and spaced reviews. See [docs/learn.md](docs/learn.md).
 
