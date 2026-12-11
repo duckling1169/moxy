@@ -2,7 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "scripts/pre-commit.ts",
-    "scripts/pre-push.ts",
     // Service worker loaded at runtime from /sw.js.
     "web/public/sw.js",
     // Vite aliases @/lib/api and @/hooks/use-live-state to these files in sandbox preview mode.

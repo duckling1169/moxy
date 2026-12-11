@@ -40,7 +40,7 @@ moxy status
 
 `moxy install` installs Claw, adds your Tailscale login to `allowedLogins`, publishes Moxy with `tailscale serve` and registers a logon task. If your tailnet's HTTPS root already serves something else, it leaves that alone and prints the command for you to run.
 
-`npm ci` also enables the versioned Git hooks: pre-commit checks staged files and pre-push runs the project checks and a Claude review. Use `--no-verify` to bypass them when needed.
+`npm ci` also enables the versioned Git hooks: pre-commit checks staged files and pre-push runs the project checks. Use `--no-verify` to bypass them when needed.
 
 Try it from the PC:
 
