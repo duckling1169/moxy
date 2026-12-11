@@ -127,27 +127,51 @@ describe('handoffContext', () => {
     expect(context).toContain('Current inbox')
   })
 
-  it('seeds the span of the last 6 user messages, verbatim, and previews each reply', () => {
+  it('keeps the last 10 user messages and last 10 replies in timeline order, with a notice for older ones', () => {
     const conversation: Message[] = []
-    for (let i = 1; i <= 8; i++)
-      conversation.push(user(i, `message-${i} ${'u'.repeat(1500)}`, i), reply(i, `reply-${i} ${'r'.repeat(600)}`))
+    for (let i = 1; i <= 12; i++) conversation.push(user(i, `u${i} body`, i), reply(i, `r${i} body`))
     const context = handoffContext({ tasks: [], conversation, preferences, notes: [] }, 20)
     const section = context.split('Recent conversation:\n')[1] ?? ''
     expect(section.startsWith('[Older conversation clipped.] Use history_search to find it.\n')).toBe(true)
-    expect(section).not.toContain('message-2 ')
-    expect(section).not.toContain('reply-2 ')
-    for (let i = 3; i <= 8; i++) expect(section).toContain(`message-${i} ${'u'.repeat(1500)}`)
-    expect(section).toContain(`reply-8 ${'r'.repeat(292)}\n[clipped]`)
-    expect(section).not.toContain('r'.repeat(293))
+    expect(section).not.toContain('u2 body')
+    expect(section).not.toContain('r2 body')
+    const order = ['User: u3 body', 'Moxy (claude, sonnet): r3 body', 'User: u12 body', 'Moxy (claude, sonnet): r12 body'].map(text =>
+      section.indexOf(text),
+    )
+    expect(order.every(index => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 
-  it('cuts a long user message at the end with a marker and keeps the earlier replies short', () => {
-    const long = `start ${'x'.repeat(3000)} tail-end`
-    const context = handoffContext({ tasks: [], conversation: [user(1, long), reply(1, 'short reply')], preferences, notes: [] }, 5)
-    expect(context).toContain(`User: ${long.slice(0, 2000)}\n[clipped]`)
-    expect(context).not.toContain('tail-end')
-    expect(context).toContain('short reply')
+  it('shows no older-conversation notice when each side fits the window', () => {
+    const conversation = Array.from({ length: 10 }, (_, i) => [user(i + 1, `u${i + 1} body`), reply(i + 1, `r${i + 1} body`)]).flat()
+    const context = handoffContext({ tasks: [], conversation, preferences, notes: [] }, 20)
+    expect(context).toContain('User: u1 body')
+    expect(context).toContain('Moxy (claude, sonnet): r10 body')
     expect(context).not.toContain('Older conversation clipped')
+  })
+
+  it('clips a user message over 1,000 characters with a history_read marker for its inbox ref', () => {
+    const marker = '\n[clipped: history_read user:1]'
+    const long = `start ${'x'.repeat(1500)} tail-end`
+    const context = handoffContext({ tasks: [], conversation: [user(1, long)], preferences, notes: [] }, 5)
+    expect(context).toContain(`User: ${long.slice(0, 1000 - marker.length)}${marker}`)
+    expect(context).not.toContain('tail-end')
+    expect(context).not.toContain('Older conversation clipped')
+  })
+
+  it('clips a reply over 1,000 characters with a history_read marker for its turn ref', () => {
+    const marker = '\n[clipped: history_read orchestrator:1]'
+    const context = handoffContext({ tasks: [], conversation: [reply(1, `start ${'r'.repeat(1500)} tail-end`)], preferences, notes: [] }, 5)
+    expect(context).toContain(`Moxy (claude, sonnet): start ${'r'.repeat(1000 - 6 - marker.length)}${marker}`)
+    expect(context).not.toContain('tail-end')
+  })
+
+  it('leaves a message of exactly 1,000 characters unclipped and short messages whole', () => {
+    const exact = 'e'.repeat(1000)
+    const context = handoffContext({ tasks: [], conversation: [user(1, exact), reply(1, 'short reply')], preferences, notes: [] }, 5)
+    expect(context).toContain(`User: ${exact}\n\n`)
+    expect(context).toContain('Moxy (claude, sonnet): short reply')
+    expect(context).not.toContain('clipped')
   })
 
   it('does not mutate supplied task and conversation records', () => {
