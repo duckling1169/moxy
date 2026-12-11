@@ -84,6 +84,7 @@ export type TurnSender = 'moxy' | 'user'
 
 export type ToolStep = { title: string; status: string }
 export type TurnDiagnostics = {
+  endedBy?: 'engine' | 'redirect'
   stopReason: StopReason | null
   toolStepCount: number
   toolSteps: ToolStep[]

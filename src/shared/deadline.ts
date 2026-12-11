@@ -16,3 +16,12 @@ export async function withTimeout<T>(work: Promise<T>, timeoutMs: number, timedO
     timer.abort()
   }
 }
+
+export async function pollUntil(check: () => boolean | Promise<boolean>, timeoutMs: number, intervalMs = 50): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (!(await check())) {
+    if (Date.now() >= deadline) return false
+    await sleep(intervalMs)
+  }
+  return true
+}

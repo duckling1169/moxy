@@ -3,7 +3,14 @@ import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { McpServer, RequestPermissionOutcome, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
+import type {
+  ClientContext,
+  McpServer,
+  RequestPermissionOutcome,
+  SessionConfigOption,
+  SessionModeState,
+  SessionUpdate,
+} from '@agentclientprotocol/sdk'
 
 import type { SpawnPiped } from '../../../shared/exec.js'
 
@@ -23,6 +30,8 @@ export type FakeAcpOptions = {
   chunks?: { text: string; messageId?: string; phase?: unknown; tool?: boolean }[]
   askPermission?: boolean
   hang?: boolean
+  ignoreCancel?: boolean
+  runningTool?: { finishAfterMs?: number }
   toolCallFirst?: boolean
   usageUpdates?: { used: number; size: number; sessionId?: string }[]
   meta?: Record<string, unknown>
@@ -151,7 +160,9 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
             update: { sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read the diff', status: 'completed' },
           })
         }
+        if (options.runningTool) await startLongTool(client, params.sessionId, options.runningTool.finishAfterMs)
         if (options.failPrompt) throw new Error('Bridge error')
+        if (options.hang && options.ignoreCancel) await new Promise<void>(() => undefined)
         if (options.hang) {
           await new Promise<void>(resolve => cancels.add(resolve))
           return { stopReason: 'cancelled' }
@@ -182,6 +193,19 @@ export function fakeAcpAgent(options: FakeAcpOptions = {}): { spawn: SpawnPiped;
   }
 
   return { spawn, log }
+}
+
+async function startLongTool(client: Pick<ClientContext, 'notify'>, sessionId: string, finishAfterMs: number | undefined): Promise<void> {
+  await client.notify('session/update', {
+    sessionId,
+    update: { sessionUpdate: 'tool_call', toolCallId: 'long-1', title: 'Run a long command', status: 'in_progress' },
+  })
+  if (finishAfterMs === undefined) return
+  setTimeout(() => {
+    void client
+      .notify('session/update', { sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId: 'long-1', status: 'completed' } })
+      .catch(() => undefined)
+  }, finishAfterMs)
 }
 
 const promptOf = (prompt: { mode: string; content: { type: string; text?: string }[] } | null | undefined) =>

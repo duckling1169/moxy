@@ -34,11 +34,14 @@ export type TurnResult = {
   usage?: TokenUsage
 }
 
+export type InterruptOptions = { stepWaitMs: number }
+
 export interface AdapterSession {
   readonly id: string | null
   readonly loaded: boolean
   prompt(text: string, onUpdate?: (update: SessionUpdate) => void): Promise<TurnResult>
   cancel(): Promise<void>
+  interrupt?(options: InterruptOptions): Promise<void>
   latestStep?(): Promise<WorkerStep | null>
   close(): Promise<void>
 }

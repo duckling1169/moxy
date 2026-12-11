@@ -1,6 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
-import { resolve } from 'node:path'
 
 import type { Turn, TurnSender, Worker, WorkerActivity, WorkerChanges, WorkerDetail, WorkerPage, WorktreeDiff } from '../contracts/api.js'
 import { isEngine } from '../contracts/engines.js'
@@ -9,10 +7,12 @@ import { WORKTREE_IDENTITY_ERROR } from '../repos/checkout.js'
 import { WORKER_SESSION_OPTIONS, briefText, workspacePrompt } from './prompt.js'
 import type { WorkerBrief } from './prompt.js'
 import { trackDelivery } from './delivery.js'
+import { Redirector, abandonedEnding, withEnder } from './redirect.js'
+import { workableFolder } from './folder.js'
+import { endingFromReply } from './turn-ending.js'
 import type { AdapterSession, EngineAdapters, SessionOptions } from '../engines/adapters/adapter.js'
 import { engineUnavailable } from '../engines/specs.js'
 import type { UsageRecorder } from '../usage/recorder.js'
-import { protectedFolderOf } from '../repos/folders.js'
 import type { WorktreeFacts, Worktrees } from '../repos/worktrees.js'
 import { now } from '../shared/clock.js'
 import type { Skill } from '../shared/skills.js'
@@ -46,6 +46,8 @@ export type WorkersOptions = {
   isInstalled: (engine: Engine) => boolean
   log: Log
   turnTimeoutMs?: number
+  redirectStepWaitMs?: number
+  redirectSettleMs?: number
   usage?: UsageRecorder
   mcp?: () => { url: string; token: string }
   onTurnEnded?: (worker: Worker, turn: Turn) => void
@@ -59,8 +61,21 @@ export class Workers {
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly sessions = new Map<string, AdapterSession>()
   private readonly busyWorkers = new Set<string>()
+  private readonly redirector: Redirector
 
-  constructor(private readonly options: WorkersOptions) {}
+  constructor(private readonly options: WorkersOptions) {
+    this.redirector = new Redirector(
+      {
+        engine: id => this.store.mustGet(id).engine,
+        running: id => this.inFlight.has(id),
+        currentTurn: id => ({ workerId: id, number: this.store.mustGet(id).turnCount }),
+        session: id => this.sessions.get(id),
+        settled: id => this.settled(id),
+        abandon: (turn, session, error) => this.abandon(turn, session, error),
+      },
+      { stepWaitMs: options.redirectStepWaitMs, settleMs: options.redirectSettleMs },
+    )
+  }
 
   private get store(): WorkerStore {
     return this.options.store
@@ -71,7 +86,7 @@ export class Workers {
     for (const [field, value] of Object.entries(brief)) if (!value) throw new Error(`${field} is required`)
     const prompt = briefText(brief, input.skills ?? [])
     if (!this.options.isInstalled(input.engine)) throw new Error(engineUnavailable(input.engine))
-    const folder = await this.workableFolder(input.folder)
+    const folder = await workableFolder(input.folder, this.options.protectedFolders)
     const id = randomBytes(4).toString('hex')
     const { title, why } = brief
     const repo = await this.options.worktrees.repoOf(folder)
@@ -107,7 +122,7 @@ export class Workers {
   }
 
   async whileIdle<T>(id: string, work: () => Promise<T>): Promise<T> {
-    if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn`)
+    if (this.inFlight.has(id)) throw new Error(`worker ${id} is still finishing its last turn; send it with interrupt to redirect it`)
     if (this.busyWorkers.has(id)) throw new Error(`worker ${id} is already starting a turn or merging`)
     this.busyWorkers.add(id)
     try {
@@ -119,6 +134,28 @@ export class Workers {
 
   message(id: string, text: string, sender: TurnSender = 'moxy'): Promise<Worker> {
     return this.whileIdle(id, () => this.startMessage(id, text, sender))
+  }
+
+  redirect(id: string, text: string, sender: TurnSender = 'moxy'): Promise<Worker> {
+    return this.redirector.queue(id, () => this.redirectNow(id, text, sender))
+  }
+
+  private async redirectNow(id: string, text: string, sender: TurnSender): Promise<Worker> {
+    if (this.busyWorkers.has(id)) throw new Error(`worker ${id} is merging or starting a turn; redirect it after that is done`)
+    this.busyWorkers.add(id)
+    try {
+      await this.redirector.stopRunningTurn(id)
+      return await this.startMessage(id, text, sender)
+    } finally {
+      this.busyWorkers.delete(id)
+    }
+  }
+
+  private abandon(turn: TurnRef, session: AdapterSession, error: string): void {
+    this.store.endTurn(turn, abandonedEnding(error))
+    if (this.sessions.get(turn.workerId) === session) this.sessions.delete(turn.workerId)
+    this.inFlight.delete(turn.workerId)
+    void session.cancel().catch(() => undefined)
   }
 
   private async startMessage(id: string, text: string, sender: TurnSender): Promise<Worker> {
@@ -233,20 +270,12 @@ export class Workers {
     await Promise.all(this.inFlight.values())
   }
 
-  private async workableFolder(asked: string): Promise<string> {
-    const folder = await realpath(resolve(asked)).catch(() => {
-      throw new Error(`folder not found: ${asked}`)
-    })
-    if (!(await stat(folder)).isDirectory()) throw new Error(`not a folder: ${asked}`)
-    const guarded = protectedFolderOf(folder, this.options.protectedFolders)
-    if (guarded) throw new Error(`refusing to run a worker in ${folder}: it is inside protected folder ${guarded}`)
-    return folder
-  }
-
   private runInBackground(worker: Worker, turn: TurnRef, input: string): void {
     const work = this.runTurn(worker, turn, input)
       .catch((error: unknown) => this.options.log(`worker ${worker.id} turn ${turn.number} could not be recorded: ${errorText(error)}`))
-      .finally(() => this.inFlight.delete(worker.id))
+      .finally(() => {
+        if (this.inFlight.get(worker.id) === work) this.inFlight.delete(worker.id)
+      })
     this.inFlight.set(worker.id, work)
   }
 
@@ -264,6 +293,7 @@ export class Workers {
     }
     let session: AdapterSession | null = null
     let ending: TurnEnding
+    let redirected = false
     let collect: Awaited<ReturnType<typeof trackDelivery>> | undefined
     try {
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
@@ -274,44 +304,23 @@ export class Workers {
       this.sessions.set(worker.id, session)
       if (this.store.turnStatus(turn) !== 'in_progress') throw new Error('stopped before the turn began')
       const reply = await session.prompt(workspacePrompt(worker, input, turn.number === 1))
-      const diagnostics = reply.diagnostics ?? {
-        stopReason: reply.stopReason === 'end_turn' && reply.error ? null : reply.stopReason,
-        toolStepCount: 0,
-        toolSteps: [],
-        warnings: [],
-      }
-      const recorded = await this.options.usage?.record(
-        {
-          role: 'worker',
-          sessionState: session.loaded ? 'resumed' : 'fresh',
-          resumeAttempted: Boolean(worker.nativeSessionId),
-          workerId: worker.id,
-          turn: turn.number,
-          engine: worker.engine,
-          model: worker.model,
-          effort: worker.effort,
-          cwd: worker.cwd,
-          startedAt: this.store.turn(turn).startedAt,
-          endedAt: now(),
-        },
-        reply,
-      )
-      ending = {
-        status: reply.error ? 'failed' : 'completed',
-        output: reply.output,
-        error: reply.error,
-        diagnostics: { ...diagnostics, warnings: [...diagnostics.warnings, ...(recorded?.warnings ?? [])] },
-        nativeSessionId: reply.nativeSessionId,
-      }
+      redirected = this.redirector.consume(turn) && reply.stopReason === 'cancelled'
+      ending = await endingFromReply({ ...this.replyContext(worker, turn, session), reply })
     } catch (error) {
       ending = { status: 'failed', output: null, error: errorText(error) }
     } finally {
-      this.sessions.delete(worker.id)
+      this.redirector.consume(turn)
+      if (this.sessions.get(worker.id) === session) this.sessions.delete(worker.id)
       await session?.close().catch(() => undefined)
     }
+    ending = withEnder(ending, redirected)
     if (collect) await collect(ending)
     const ended = this.store.endTurn(turn, ending)
     if (ended.status === 'failed' || ended.status === 'completed') this.announce(turn)
+  }
+
+  private replyContext(worker: Worker, turn: TurnRef, session: AdapterSession) {
+    return { worker, turn, session, startedAt: this.store.turn(turn).startedAt, usage: this.options.usage }
   }
 
   private announce(turn: TurnRef): void {
