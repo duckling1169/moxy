@@ -66,9 +66,8 @@ function notesContext(notes: readonly ProjectNoteSummary[]): string {
   return `${lines.join('\n')}${notice}`
 }
 
-const RECENT_USER_MESSAGES = 6
-const USER_MESSAGE_LIMIT = 2000
-const REPLY_PREVIEW_LIMIT = 300
+const RECENT_MESSAGES_PER_ROLE = 10
+const MESSAGE_LIMIT = 1000
 
 function conversationContext(conversation: readonly Message[], currentTurnId: number): string {
   const historical = conversation.filter(entry =>
@@ -76,15 +75,25 @@ function conversationContext(conversation: readonly Message[], currentTurnId: nu
       ? entry.orchestratorTurnId !== null && entry.orchestratorTurnId < currentTurnId
       : entry.turn.id < currentTurnId && entry.turn.status !== 'in_progress' && (entry.turn.output !== null || entry.turn.error !== null),
   )
-  const userIndexes = historical.flatMap((entry, index) => (entry.role === 'user' ? [index] : []))
-  const start = userIndexes.length > RECENT_USER_MESSAGES ? (userIndexes.at(-RECENT_USER_MESSAGES) ?? 0) : 0
-  const messages = historical.slice(start).map(entry => {
-    if (entry.role === 'user') return `User: ${clipEnd(renderUserMessage(entry), USER_MESSAGE_LIMIT)}`
-    const reply = entry.turn.output ?? `Turn failed: ${entry.turn.error}`
-    return `Moxy (${entry.turn.engine}, ${clipEnd(entry.turn.model ?? 'default', 120)}): ${clipEnd(reply, REPLY_PREVIEW_LIMIT)}`
-  })
-  const notice = start > 0 ? '[Older conversation clipped.] Use history_search to find it.\n' : ''
+  const users = historical.filter(entry => entry.role === 'user')
+  const replies = historical.filter(entry => entry.role !== 'user')
+  const window = new Set([...users.slice(-RECENT_MESSAGES_PER_ROLE), ...replies.slice(-RECENT_MESSAGES_PER_ROLE)])
+  const messages = historical
+    .filter(entry => window.has(entry))
+    .map(entry => {
+      if (entry.role === 'user') return `User: ${clipMessage(renderUserMessage(entry), `user:${entry.inboxId}`)}`
+      const reply = entry.turn.output ?? `Turn failed: ${entry.turn.error}`
+      return `Moxy (${entry.turn.engine}, ${clipEnd(entry.turn.model ?? 'default', 120)}): ${clipMessage(reply, `orchestrator:${entry.turn.id}`)}`
+    })
+  const clipped = users.length > RECENT_MESSAGES_PER_ROLE || replies.length > RECENT_MESSAGES_PER_ROLE
+  const notice = clipped ? '[Older conversation clipped.] Use history_search to find it.\n' : ''
   return `${notice}${messages.join('\n\n') || '(no historical messages)'}`
+}
+
+function clipMessage(text: string, ref: string): string {
+  if (text.length <= MESSAGE_LIMIT) return text
+  const marker = `\n[clipped: history_read ${ref}]`
+  return `${text.slice(0, MESSAGE_LIMIT - marker.length)}${marker}`
 }
 
 function clipEnd(text: string, limit: number): string {
